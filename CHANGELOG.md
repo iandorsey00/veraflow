@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+- Add versioned workflows, persistent instances, a local response inbox and a background autofill queue. Desktop opens the local workflow dashboard, and the source-checkout CLI manages the same records and queue.
+- Preserve the source of transformed values and require independent checks for fields configured for verification. Separate respondents by request ID, and hold conflicting answers for review.
+- Add a fictional employment workflow and a reproduction guide. [Workflow automation](docs/workflow-automation.md) · [简体中文](docs/workflow-automation.zh-CN.md)
+
 ## 0.26.1
 
 - Seal macOS preview app bundles with ad hoc signing and verify both Apple Silicon and Intel bundles after extracting the install ZIP and updater archive.
