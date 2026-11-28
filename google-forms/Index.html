@@ -1,0 +1,123 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 600px;
+      margin: 48px auto;
+      padding: 20px;
+      color: #222;
+    }
+    h1 { font-size: 26px; }
+    p { color: #666; line-height: 1.5; }
+    input { margin: 16px 0; max-width: 100%; }
+    button {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; }
+    #status {
+      margin-top: 20px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #result a {
+      display: block;
+      margin-top: 12px;
+      color: #2563eb;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <h1>VeraFlow Google Forms Adapter</h1>
+  <p>Upload a VeraFlow collection request to create
+     a Google Forms questionnaire.</p>
+
+  <input id="request" type="file"
+         accept=".json,application/json">
+
+  <button id="create" onclick="submitRequest()">
+    Create questionnaire
+  </button>
+
+  <div id="status" role="status"
+       aria-live="polite"></div>
+  <div id="result"></div>
+
+  <script>
+    async function submitRequest() {
+      const input = document.getElementById("request");
+      const button = document.getElementById("create");
+      const status = document.getElementById("status");
+      const result = document.getElementById("result");
+
+      result.replaceChildren();
+
+      if (!input.files.length) {
+        status.textContent = "Select a request JSON file.";
+        return;
+      }
+
+      const file = input.files[0];
+
+      if (file.size > 1048576) {
+        status.textContent = "Request exceeds 1 MiB.";
+        return;
+      }
+
+      button.disabled = true;
+      status.textContent = "Creating questionnaire…";
+
+      try {
+        const content = await file.text();
+        JSON.parse(content);
+
+        google.script.run
+          .withSuccessHandler(function(data) {
+            button.disabled = false;
+            status.textContent =
+              "Questionnaire: " + data.status +
+              "\nRequest ID: " + data.requestId;
+
+            const edit = document.createElement("a");
+            edit.href = data.editUrl;
+            edit.target = "_blank";
+            edit.rel = "noopener noreferrer";
+            edit.textContent = "Review and publish questionnaire";
+            result.appendChild(edit);
+
+            const responder = document.createElement("a");
+            responder.href = data.responderUrl;
+            responder.target = "_blank";
+            responder.rel = "noopener noreferrer";
+            responder.textContent = "Open respondent link";
+            result.appendChild(responder);
+          })
+          .withFailureHandler(function(error) {
+            button.disabled = false;
+            status.textContent = error.message ||
+              String(error);
+          })
+          .ingestRequest(content);
+
+      } catch (error) {
+        button.disabled = false;
+        status.textContent = error.message;
+      }
+    }
+  </script>
+</body>
+</html>

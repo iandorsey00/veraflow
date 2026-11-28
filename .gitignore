@@ -1,0 +1,25 @@
+cd ~/dev/veraflow-integrations
+
+cat > .gitignore <<'EOF'
+# Google Apps Script credentials and project bindings
+.clasprc.json
+.clasp.json
+credentials.json
+client_secret*.json
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated files
+node_modules/
+.DS_Store
+*.log
+
+# Private experimental data
+private/
+responses/
+EOF
+
+cat .gitignore
