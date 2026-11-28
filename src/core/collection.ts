@@ -319,12 +319,13 @@ export function createCollectionResponse(
 export async function reviewCollectionResponse(
   s: Session,
   response: ReturnType<typeof readCollectionResponse>,
+  revised = false,
 ) {
   const request = findCollection(s, response.requestId);
-  if (request.applied.includes(response.responseId))
-    return { status: "duplicate" as const };
+  const applied = request.applied.includes(response.responseId);
+  if (applied && !revised) return { status: "duplicate" as const };
   if (request.closed) throw Error("collectionClosed");
-  if (request.applied.length >= maxCollectionReceipts)
+  if (!applied && request.applied.length >= maxCollectionReceipts)
     throw Error("collectionResponseLimit");
   if (request.revision !== (await recordRevision(s)))
     throw Error("collectionStale");
@@ -359,8 +360,9 @@ export async function applyCollectionResponse(
   s: Session,
   response: ReturnType<typeof readCollectionResponse>,
   accepted: ReadonlySet<string>,
+  revised = false,
 ) {
-  const review = await reviewCollectionResponse(s, response);
+  const review = await reviewCollectionResponse(s, response, revised);
   if (review.status === "duplicate") return review.status;
   const changes = review.changes.filter(({ index }) =>
     accepted.has(s.fields[index].name),
@@ -380,6 +382,7 @@ export async function applyCollectionResponse(
       requestId: response.requestId,
       responseId: response.responseId,
     });
-  review.request.applied.push(response.responseId);
+  if (!review.request.applied.includes(response.responseId))
+    review.request.applied.push(response.responseId);
   return "applied";
 }

@@ -7,10 +7,18 @@ import {
 } from "node:http";
 import { definition, findInstance } from "./engine";
 import { workflowAction, workflowStatus } from "./actions";
+import {
+  dashboardFieldLabels,
+  inspectDashboardRecord,
+} from "./dashboard-record";
 import type { WorkflowDatabase } from "./store";
 import type { WorkflowWorker } from "./worker";
 import { en } from "../locales/en";
 import { SourceSyntaxError } from "../core/source";
+
+import { googleFormsProvider } from "./google-forms";
+import { Questionnaires } from "./questionnaires";
+import type { ConnectedCollectionProvider } from "./provider";
 
 export const dashboardPort = 49337;
 const assets = new Map([
@@ -41,10 +49,18 @@ export async function startDashboard(
   db: WorkflowDatabase,
   worker: WorkflowWorker,
   port = dashboardPort,
+  provider: ConnectedCollectionProvider = googleFormsProvider(),
 ) {
+  const questionnaires = new Questionnaires(
+    db,
+    provider,
+    worker.responseDirectory,
+  );
+  worker.pollProvider = (signal) => questionnaires.poll(signal);
   const key = randomBytes(32).toString("hex");
   const expected = Buffer.from(`Bearer ${key}`);
   let origin = "";
+  const requests = new Set<Promise<unknown>>();
   const server = createServer(
     {
       requestTimeout: 10000,
@@ -52,7 +68,7 @@ export async function startDashboard(
       maxHeaderSize: 8192,
     },
     (request, response) => {
-      void handle(request, response).catch((error) => {
+      const task = handle(request, response).catch((error) => {
         if (response.headersSent || response.destroyed) return;
         // Exclude paths, form content, browser errors and tokens from UI errors.
         const code =
@@ -65,6 +81,9 @@ export async function startDashboard(
           code: Object.hasOwn(en, code) ? code : "unexpectedError",
         });
       });
+      requests.add(task);
+      const finish = () => requests.delete(task);
+      void task.then(finish, finish);
     },
   );
   const assetsContent = new Map(
@@ -112,7 +131,11 @@ export async function startDashboard(
     )
       return json(response, 401, { code: "workflowUnlockRequired" });
     if (request.method === "GET" && path === "/api/status")
-      return json(response, 200, workflowStatus(db));
+      return json(response, 200, {
+        ...workflowStatus(db),
+        fieldLabels: dashboardFieldLabels(db.read()),
+        collectionConnection: questionnaires.status(),
+      });
     if (
       request.method !== "POST" ||
       path !== "/api" ||
@@ -122,6 +145,23 @@ export async function startDashboard(
     const args = await body(request);
     let result;
     switch (args.action) {
+      case "record-inspect":
+        result = { fields: inspectDashboardRecord(db.read(), String(args.id)) };
+        break;
+      case "collection-provider":
+        result = await questionnaires.configure(
+          String(args.operation),
+          typeof args.credentials === "string" ? args.credentials : undefined,
+        );
+        break;
+      case "questionnaire":
+        result = await questionnaires.operate(
+          String(args.id),
+          String(args.operation),
+          typeof args.requestId === "string" ? args.requestId : undefined,
+          args.approved === true,
+        );
+        break;
       case "rescan":
         result = { entries: await worker.scan(true) };
         break;
@@ -161,10 +201,14 @@ export async function startDashboard(
   return {
     origin,
     accessUrl: `${origin}/#${key}`,
-    close: () =>
-      new Promise<void>((resolve) => {
+    close: async () => {
+      const stopped = new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
-      }),
+      });
+      await questionnaires.disconnect();
+      await Promise.allSettled(requests);
+      await stopped;
+    },
   };
 }

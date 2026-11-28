@@ -50,3 +50,5 @@
 用 `transformation-review` 和 `transformation-apply` 审阅并应用转换。用 `record-export` 校验当前范围并导出带指纹的记录。仅在确实需要时加 `--include-history`。用 `record-inspect` 校验记录指纹。人工批准由桌面版完成。[完整演示和 v1 交换规则](record-interoperability.zh-CN.md)
 
 关于可移植定义、后台收件箱处理及目标页面复核，请参阅[本地工作流自动化](workflow-automation.zh-CN.md)。
+
+提供方与问卷命令见[集成 Google Forms 问卷](questionnaire-connection.zh-CN.md)。

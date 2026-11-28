@@ -1,4 +1,49 @@
 export const en = {
+  providerQuota:
+    "Google Forms is rate-limiting requests. Polling will retry after a delay.",
+  providerConnectionChanged:
+    "This questionnaire belongs to its original provider connection.",
+  providerNotConfigured: "Configure a Google Desktop OAuth client first.",
+  providerSyncPending:
+    "VeraFlow is still accounting for the provider’s final responses.",
+  providerAuthRequired:
+    "Connect the Google account in your ordinary browser, then test the connection.",
+  providerConnectorUnavailable:
+    "Install dependencies in the sibling VeraFlow Integrations forms-rest directory.",
+  providerInvalidAnswer:
+    "A Google Forms answer failed native validation. Review and correct the response.",
+  providerPermissionDenied:
+    "Check that the Forms API is enabled and this account manages the questionnaire.",
+  providerUnavailable:
+    "Google Forms is temporarily unavailable. Check status before retrying a write.",
+  providerKeyringUnavailable:
+    "Unlock the operating system credential store and try again.",
+  providerAlreadyConfigured:
+    "Remove the existing connection before configuring a replacement.",
+  providerInvalidCredentials:
+    "Choose the Google Desktop OAuth client JSON file.",
+  providerInvalidReply:
+    "The provider returned an unexpected result. Inspect the questionnaire before retrying.",
+  providerOperationUncertain:
+    "Google did not confirm the result. Check questionnaire status before retrying.",
+  providerFingerprintConflict:
+    "This request ID is registered with different questions. Inspect the original in the owner dashboard.",
+  providerDraftChanged:
+    "The draft or its registered questions changed. Review the Google Forms editor.",
+  providerApprovalRequired: "Confirm the questionnaire action explicitly.",
+  providerBusy: "A provider operation is in progress. Try again shortly.",
+  providerFormMissing:
+    "The form is unavailable to the configured Google account.",
+  providerRequestRejected:
+    "The provider rejected this request. Review its questions or check the owner dashboard.",
+  providerUnknownOperation: "Choose a supported provider operation.",
+  providerRoundUnavailable:
+    "This request cannot use the integrated provider action.",
+  providerInspectFirst:
+    "Check the questionnaire status before making another change.",
+  providerWorkerKeyRequired:
+    "Set VERAFLOW_WORKER_KEY to the running worker’s access key.",
+  providerWorkerUnavailable: "Could not reach the local workflow worker.",
   workflows: "Workflows",
   workflowDashboardUnavailable:
     "Could not open Workflows. Start the local worker first.",

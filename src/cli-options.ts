@@ -27,12 +27,24 @@ const options = {
   state: { type: "string" },
   revision: { type: "string" },
   acknowledge: { type: "boolean" },
+  credentials: { type: "string" },
 } as const;
 
 type Option = keyof typeof options;
 type Command = { args: string[]; flags: Option[]; description: string };
 
 const commands = {
+  "workflow-provider": {
+    args: ["status-configure-connect-test-disconnect-or-forget"],
+    flags: ["credentials"],
+    description: "Manage Google Forms OAuth through the running local worker.",
+  },
+  "workflow-questionnaire": {
+    args: ["instance-id", "create-inspect-publish-recover-or-close"],
+    flags: ["request-id", "acknowledge"],
+    description:
+      "Operate a linked Google Forms questionnaire through the running local worker.",
+  },
   "workflow-add": {
     args: ["workflow", "form"],
     flags: ["state"],
@@ -129,7 +141,7 @@ const commands = {
       "Check the configured fictional destination without populating fields.",
   },
   "workflow-worker": {
-    args: ["inbox-directory"],
+    args: ["inbox-directory?"],
     flags: ["state"],
     description:
       "Watch the response inbox, run queued autofill and serve the local workflow controls.",
@@ -316,7 +328,11 @@ export function parseCommand(args: string[]) {
   const definition: Command | undefined = name ? commands[name] : undefined;
   if (values.help || values.version || !args.length)
     return { name, operands, values };
-  if (!definition || operands.length !== definition.args.length)
+  if (
+    !definition ||
+    (operands.length !== definition.args.length &&
+      !(name === "workflow-worker" && operands.length === 0))
+  )
     throw new CliError(
       "usage",
       name

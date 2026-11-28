@@ -13,7 +13,8 @@ import { processAlive, type WorkflowDatabase } from "./store";
 
 export class WorkflowWorker {
   private readonly id = crypto.randomUUID();
-  private readonly inbox: ResponseInbox;
+  private readonly inbox?: ResponseInbox;
+  pollProvider?: (signal: AbortSignal) => Promise<void>;
   private scanWork: Promise<unknown> = Promise.resolve();
   private active?: {
     claim: Claim;
@@ -24,22 +25,26 @@ export class WorkflowWorker {
 
   constructor(
     private db: WorkflowDatabase,
-    folder: string,
+    readonly responseDirectory: string | undefined,
     readonly adapter: DestinationAdapter,
     private onError: (code: string) => void,
     private pollMs = 2000,
   ) {
-    this.inbox = new ResponseInbox(db, folder);
+    if (responseDirectory)
+      this.inbox = new ResponseInbox(db, responseDirectory);
   }
 
   async start() {
-    await this.db.update((state) =>
-      acquireWorker(state, this.id, processAlive),
-    );
+    await this.db.update((state) => {
+      acquireWorker(state, this.id, processAlive);
+      if (!this.inbox) delete state.inboxError;
+    });
   }
 
   scan(force = false) {
-    const scan = this.scanWork.then(() => this.inbox.scan(Date.now(), force));
+    const scan = this.scanWork.then(
+      () => this.inbox?.scan(Date.now(), force) ?? [],
+    );
     this.scanWork = scan.catch(() => {});
     return scan;
   }
@@ -101,6 +106,7 @@ export class WorkflowWorker {
     while (!signal.aborted && !this.stopping) {
       try {
         await this.scan();
+        await this.pollProvider?.(signal);
         if (!this.active && !signal.aborted && !this.stopping) {
           const claim = await this.db.update((state) =>
             claimExecution(state, this.id),

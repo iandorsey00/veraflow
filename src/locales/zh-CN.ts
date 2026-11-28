@@ -1,5 +1,34 @@
 import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
+  providerQuota: "Google Forms 限制了请求速率。后台进程将在稍后重试轮询。",
+  providerConnectorUnavailable:
+    "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",
+  providerInvalidAnswer: "Google Forms 答复未通过核流校验。请复核并更正答复。",
+  providerPermissionDenied: "请确认已启用 Forms API，且当前账号管理此问卷。",
+  providerUnavailable: "Google Forms 暂时不可用。重试写入前请检查状态。",
+  providerKeyringUnavailable: "请解锁操作系统凭据存储后重试。",
+  providerAlreadyConfigured: "配置新的连接前，请先移除现有连接。",
+  providerInvalidCredentials: "请选择 Google 桌面 OAuth 客户端 JSON 文件。",
+  providerAuthRequired: "请用常用浏览器连接 Google 账号，再测试连接。",
+  providerInvalidReply: "提供方返回了意外结果。请先检查问卷再重试。",
+  providerOperationUncertain: "Google 未确认结果。请先检查问卷状态再重试。",
+  providerFingerprintConflict:
+    "此请求 ID 已用于不同的问题。请在所有者控制台检查原始问卷。",
+  providerDraftChanged:
+    "草稿或已登记的问题发生变化。请在 Google Forms 编辑器复核。",
+  providerApprovalRequired: "请明确确认问卷操作。",
+  providerBusy: "提供方正在处理操作。请稍后重试。",
+  providerFormMissing: "当前配置的 Google 账号无法访问该表单。",
+  providerRequestRejected: "提供方拒绝了请求。请检查问题或查看所有者控制台。",
+  providerNotConfigured: "请先配置 Google 桌面 OAuth 客户端。",
+  providerUnknownOperation: "请选择受支持的提供方操作。",
+  providerRoundUnavailable: "此请求无法执行集成的提供方操作。",
+  providerConnectionChanged: "此问卷归属于原提供方连接。",
+  providerInspectFirst: "再次变更前，请先检查问卷状态。",
+  providerSyncPending: "核流仍在核对提供方的最终答复。",
+  providerWorkerKeyRequired:
+    "请将 VERAFLOW_WORKER_KEY 设为运行中后台进程的访问密钥。",
+  providerWorkerUnavailable: "无法连接本机工作流后台进程。",
   workflows: "工作流",
   workflowDashboardUnavailable: "无法打开工作流。请先启动本机后台进程。",
   invalidWorkflow: "请检查工作流定义和格式版本。",

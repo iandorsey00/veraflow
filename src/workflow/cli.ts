@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { CliError } from "../cli-options";
 import { recordInputLimit } from "../core/source-record";
 import { workflowAction, workflowStatus } from "./actions";
-import { startDashboard } from "./dashboard";
+import { dashboardPort, startDashboard } from "./dashboard";
 import { EmploymentDestination } from "./destination";
 import { definition } from "./engine";
 import { importResponseFile, ResponseInbox } from "./inbox";
@@ -48,10 +48,41 @@ export async function runWorkflowCommand(
     revision?: string;
     source?: string;
     acknowledge?: boolean;
+    credentials?: string;
+    "request-id"?: string;
   },
   read: (path: string, limit: number) => Promise<string>,
   print: (value: unknown) => void,
 ) {
+  if (name === "workflow-provider" || name === "workflow-questionnaire") {
+    const payload =
+      name === "workflow-provider"
+        ? {
+            action: "collection-provider",
+            operation: first,
+            credentials:
+              flags.credentials === undefined
+                ? undefined
+                : await read(flags.credentials, 65536),
+          }
+        : {
+            action: "questionnaire",
+            id: first,
+            operation: second,
+            requestId: flags["request-id"],
+            approved: flags.acknowledge === true,
+          };
+    const result = await callLocalWorker(payload);
+    print(result);
+    if (
+      result.diagnostic ||
+      result.creationUncertain ||
+      result.recovering ||
+      (payload.operation === "close" && result.intakeClosed === false)
+    )
+      process.exitCode = 2;
+    return;
+  }
   const db = new WorkflowDatabase(flags.state ?? defaultStateFolder());
   const command = name.slice("workflow-".length);
   try {
@@ -187,7 +218,7 @@ export async function runWorkflowCommand(
       case "worker": {
         const worker = new WorkflowWorker(
           db,
-          resolve(first),
+          first === undefined ? undefined : resolve(first),
           new EmploymentDestination(),
           (code) => console.error(`veraflow: ${code}`),
         );
@@ -223,4 +254,42 @@ export async function runWorkflowCommand(
   } finally {
     db.close();
   }
+}
+
+async function callLocalWorker(payload: Record<string, unknown>) {
+  const token = process.env.VERAFLOW_WORKER_KEY;
+  if (!token || !/^[a-f0-9]{64}$/.test(token))
+    throw Error("providerWorkerKeyRequired");
+  const origin = `http://127.0.0.1:${dashboardPort}`;
+  let response;
+  try {
+    response = await fetch(origin + "/api", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(210_000),
+      headers: {
+        Authorization: "Bearer " + token,
+        Origin: origin,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw Error("providerWorkerUnavailable");
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw Error("providerWorkerUnavailable");
+  }
+  if (!result || typeof result !== "object")
+    throw Error("providerWorkerUnavailable");
+  if (!response.ok)
+    throw Error(
+      typeof result.code === "string"
+        ? result.code
+        : "providerWorkerUnavailable",
+    );
+  return result;
 }

@@ -25,7 +25,7 @@ import {
   readRecordInput,
 } from "../core/source-record";
 import type { Session } from "../core/model";
-import { collectionProvider } from "./provider";
+import { collectionProvider, type ManagedQuestionnaire } from "./provider";
 import { workflowSession, type Workflow, validateWorkflowForm } from "./spec";
 
 export type WorkflowState =
@@ -57,11 +57,12 @@ type Definition = {
   form: string;
   paused: boolean;
 };
-type Round = {
+export type Round = {
   request: CollectionRequest;
   provider: string;
   respondentUrl?: string;
   closed?: true;
+  remote?: ManagedQuestionnaire;
 };
 export type Receipt = {
   id: string;
@@ -69,6 +70,8 @@ export type Receipt = {
   digest: string;
   disposition: "accepted" | "conflict" | "kept";
   pendingText?: string;
+  submittedAt?: string;
+  revised?: true;
 };
 export type Instance = {
   id: string;
@@ -82,6 +85,7 @@ export type Instance = {
   issues: Issue[];
   attempts: Attempt[];
   retryFrom: number;
+  manualRequeue?: true;
   nextRun?: string;
   record?: Awaited<ReturnType<typeof validatedRecord>>;
   activity: { at: string; code: string; fields?: string[] }[];
@@ -104,6 +108,7 @@ export type WorkflowStore = {
   instances: Instance[];
   inbox: InboxEntry[];
   inboxError?: string;
+  collectionConnection?: { id?: string; paused?: true; url?: string };
   worker?: { id: string; pid: number; started: string };
 };
 
@@ -278,7 +283,9 @@ async function reevaluate(
   }
   instance.retryFrom = instance.attempts.length;
   instance.state =
-    workflow.policy.autofill === "automatic" ? "queued" : "ready";
+    workflow.policy.autofill === "automatic" && !instance.manualRequeue
+      ? "queued"
+      : "ready";
 }
 
 function planSuppliedValues(
@@ -412,14 +419,41 @@ export async function closeQuestionnaire(
     )
   )
     throw Error("workflowRequestHasConflict");
-  closeCollection(session, requestId);
   const round = instance.requests.find(
     ({ request }) => request.requestId === requestId,
   );
+  if (round?.remote && !providerIntakeRecovered(instance, round))
+    throw Error("providerSyncPending");
+  closeCollection(session, requestId);
   if (round) round.closed = true;
   if (frozen.has(instance.state)) instance.form = prefilledContent(session);
   else await reevaluate(instance, workflow, session);
   event(instance, "questionnaireClosed");
+}
+
+export function providerIntakeRecovered(
+  instance: Pick<Instance, "receipts">,
+  round: Round,
+) {
+  const remote = round.remote;
+  if (
+    remote?.pending ||
+    remote?.error ||
+    remote?.view?.state !== "closed" ||
+    remote.view.recovering ||
+    remote.view.diagnostic ||
+    !remote.view.responseIds
+  )
+    return false;
+  const handled = new Set(
+    instance.receipts
+      .filter(
+        ({ requestId, disposition }) =>
+          requestId === round.request.requestId && disposition !== "conflict",
+      )
+      .map(({ id }) => id),
+  );
+  return remote.view.responseIds.every((id) => handled.has(id));
 }
 
 const responseProblems = new Set([
@@ -447,6 +481,7 @@ export async function ingestResponse(
   text: string,
   file: string,
   key: string,
+  fromProvider = false,
 ) {
   const entry: InboxEntry = { key, file, at: now(), status: "quarantined" };
   let sessionRecord: Session | undefined;
@@ -470,9 +505,48 @@ export async function ingestResponse(
     const existing = store.instances
       .flatMap(({ receipts }) => receipts)
       .find(({ id }) => id === response.responseId);
+    const submittedAt = fromProvider
+      ? (JSON.parse(text) as { submittedAt?: string }).submittedAt
+      : undefined;
     if (existing) {
-      if (existing.digest !== digest) throw Error("responseIdReused");
-      entry.status = "duplicate";
+      if (
+        existing.digest === digest ||
+        (fromProvider &&
+          existing.submittedAt &&
+          submittedAt &&
+          submittedAt < existing.submittedAt)
+      ) {
+        if (
+          submittedAt &&
+          (!existing.submittedAt || submittedAt > existing.submittedAt)
+        )
+          existing.submittedAt = submittedAt;
+        entry.status = "duplicate";
+      } else {
+        if (!fromProvider || existing.requestId !== response.requestId)
+          throw Error("responseIdReused");
+        if (
+          target.state === "running" ||
+          target.state === "uncertain" ||
+          target.state === "cancelled"
+        )
+          throw Error("workflowInstanceLocked");
+        ({ session: sessionRecord, workflow } = joined(
+          store,
+          target.id,
+          false,
+        ));
+        await reviewCollectionResponse(sessionRecord, response, true);
+        existing.digest = digest;
+        existing.submittedAt = submittedAt;
+        existing.revised = true;
+        existing.disposition = "conflict";
+        existing.pendingText = text;
+        entry.status = "conflict";
+        if (target.state === "autofilled" || target.state === "completed")
+          target.manualRequeue = true;
+        event(target, "conflictingResponse", [...response.fields.keys()]);
+      }
     } else {
       ({ session: sessionRecord, workflow } = joined(store, target.id));
       const receipt: Receipt = {
@@ -480,6 +554,7 @@ export async function ingestResponse(
         requestId: response.requestId,
         digest,
         disposition: "accepted",
+        ...(submittedAt ? { submittedAt } : {}),
       };
       const review = await reviewCollectionResponse(sessionRecord, response);
       if (review.status === "duplicate") entry.status = "duplicate";
@@ -529,6 +604,12 @@ export async function ingestResponse(
     await reevaluate(target, workflow, sessionRecord);
   }
   // Keep the latest result for this file fingerprint. Originals stay in the inbox.
+  if (
+    fromProvider &&
+    entry.status === "duplicate" &&
+    store.inbox.some((item) => item.key === key)
+  )
+    return entry;
   store.inbox = store.inbox.filter((item) => item.key !== key);
   store.inbox.push(entry);
   return entry;
@@ -558,12 +639,13 @@ export async function resolveResponse(
         )
         .map(([field]) => field),
     );
-    await applyCollectionResponse(session, response, accepted);
+    await applyCollectionResponse(session, response, accepted, receipt.revised);
     const transformed = transform(workflow, session);
     if (transformed.length) event(instance, "transformed", transformed);
   }
   receipt.disposition = decision === "accept" ? "accepted" : "kept";
   delete receipt.pendingText;
+  delete receipt.revised;
   event(instance, decision === "accept" ? "conflictAccepted" : "conflictKept");
   await reevaluate(instance, workflow, session);
 }

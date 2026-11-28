@@ -63,3 +63,5 @@ Use `gaps FORM [--record RECORD] [--output-id ID | --step N]` to report incomple
 `transformation-review` and `transformation-apply` use a proposal and the current prefilled form. `record-export` checks readiness for a scope and emits a fingerprinted snapshot. Include history only with `--include-history`. `record-inspect` checks the fingerprint of reviewed JSON. CLI validation does not record human approval. Follow the [complete fictional walkthrough and v1 exchange rules](record-interoperability.md).
 
 For portable definitions, background inbox processing, and destination review, see [local workflow automation](workflow-automation.md).
+
+For the provider and questionnaire commands, see [integrated Google Forms questionnaires](questionnaire-connection.md).

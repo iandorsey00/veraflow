@@ -1,8 +1,334 @@
 const labels = {
+  providerInvalidAnswer: [
+    "A Google Forms answer failed native validation. Review and correct the response.",
+    "Google Forms 答复未通过核流校验。请复核并更正答复。",
+  ],
+  providerPermissionDenied: [
+    "Check that the Forms API is enabled and this account manages the questionnaire.",
+    "请确认已启用 Forms API，且当前账号管理此问卷。",
+  ],
+  providerUnavailable: [
+    "Google Forms is temporarily unavailable. Check status before retrying a write.",
+    "Google Forms 暂时不可用。重试写入前请检查状态。",
+  ],
+  providerKeyringUnavailable: [
+    "Unlock the operating system credential store and try again.",
+    "请解锁操作系统凭据存储后重试。",
+  ],
+  providerAlreadyConfigured: [
+    "Remove the existing connection before configuring a replacement.",
+    "配置新的连接前，请先移除现有连接。",
+  ],
+  providerInvalidCredentials: [
+    "Choose the Google Desktop OAuth client JSON file.",
+    "请选择 Google 桌面 OAuth 客户端 JSON 文件。",
+  ],
+  providerAuthRequired: [
+    "Connect the Google account in your ordinary browser, then test the connection.",
+    "请用常用浏览器连接 Google 账号，再测试连接。",
+  ],
+  providerConnectorUnavailable: [
+    "Install dependencies in the sibling VeraFlow Integrations forms-rest directory.",
+    "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",
+  ],
+  providerInvalidReply: [
+    "The provider returned an unexpected result. Inspect the questionnaire before retrying.",
+    "提供方返回了意外结果。请先检查问卷再重试。",
+  ],
+  providerOperationUncertain: [
+    "Google did not confirm the result. Check questionnaire status before retrying.",
+    "Google 未确认结果。请先检查问卷状态再重试。",
+  ],
+  providerFingerprintConflict: [
+    "This request ID is registered with different questions. Inspect the original in the owner dashboard.",
+    "此请求 ID 已用于不同的问题。请在所有者控制台检查原始问卷。",
+  ],
+  providerDraftChanged: [
+    "The draft or its registered questions changed. Review the Google Forms editor.",
+    "草稿或已登记的问题发生变化。请在 Google Forms 编辑器复核。",
+  ],
+  providerApprovalRequired: [
+    "Confirm the questionnaire action explicitly.",
+    "请明确确认问卷操作。",
+  ],
+  providerBusy: [
+    "A provider operation is in progress. Try again shortly.",
+    "提供方正在处理操作。请稍后重试。",
+  ],
+  providerQuota: [
+    "Google Forms is rate-limiting requests. Polling will retry after a delay.",
+    "Google Forms 限制了请求速率。后台进程将在稍后重试轮询。",
+  ],
+  providerFormMissing: [
+    "The form is unavailable to the configured Google account.",
+    "当前配置的 Google 账号无法访问该表单。",
+  ],
+  providerRequestRejected: [
+    "The provider rejected this request. Review its questions or check the owner dashboard.",
+    "提供方拒绝了请求。请检查问题或查看所有者控制台。",
+  ],
+  providerNotConfigured: [
+    "Configure a Google Desktop OAuth client first.",
+    "请先配置 Google 桌面 OAuth 客户端。",
+  ],
+  providerUnknownOperation: [
+    "Choose a supported provider operation.",
+    "请选择受支持的提供方操作。",
+  ],
+  providerRoundUnavailable: [
+    "This request cannot use the integrated provider action.",
+    "此请求无法执行集成的提供方操作。",
+  ],
+  providerConnectionChanged: [
+    "This questionnaire belongs to its original provider connection.",
+    "此问卷归属于原提供方连接。",
+  ],
+  providerInspectFirst: [
+    "Check the questionnaire status before making another change.",
+    "再次变更前，请先检查问卷状态。",
+  ],
+  providerSyncPending: [
+    "VeraFlow is still accounting for the provider’s final responses.",
+    "核流仍在核对提供方的最终答复。",
+  ],
+  providerWorkerKeyRequired: [
+    "Set VERAFLOW_WORKER_KEY to the running worker’s access key.",
+    "请将 VERAFLOW_WORKER_KEY 设为运行中后台进程的访问密钥。",
+  ],
+  providerWorkerUnavailable: [
+    "Could not reach the local workflow worker.",
+    "无法连接本机工作流后台进程。",
+  ],
+  googleConnection: ["Google Forms connection", "Google Forms 连接"],
+  providerConfigure: ["Configure connection", "配置连接"],
+  providerCredentials: [
+    "Desktop OAuth client JSON file",
+    "桌面 OAuth 客户端 JSON 文件",
+  ],
+  providerOpenGoogle: [
+    "Continue to Google in your browser",
+    "在浏览器中继续使用 Google",
+  ],
+  providerConnect: ["Connect Google account", "连接 Google 账号"],
+  providerTest: ["Test connection", "测试连接"],
+  providerDisconnect: ["Disconnect session", "断开当前会话"],
+  providerForget: ["Remove configuration", "移除配置"],
+  providerForgetHelp: [
+    "Remove this local connection? Existing questionnaires remain linked to their original deployment.",
+    "移除本地连接？已有问卷仍关联原部署。",
+  ],
+  providerDisconnected: ["Disconnected", "未连接"],
+  providerUnchecked: [
+    "Saved connection · not checked yet",
+    "已保存连接 · 尚未检查",
+  ],
+  providerSignIn: [
+    "Complete Google approval in your regular browser, then test the connection.",
+    "请在常用浏览器中完成 Google 授权，再测试连接。",
+  ],
+  providerConnected: ["Connected", "已连接"],
+  responseDirectory: ["Watched response directory", "监控的答复目录"],
+  questionnaire: ["Questionnaires", "问卷"],
+  questionnaireCreate: ["Create questionnaire", "创建问卷"],
+  questionnaireResume: ["Resume draft creation", "继续创建草稿"],
+  questionnaireInspect: ["Check questionnaire status", "检查问卷状态"],
+  questionnaireDraft: ["Draft ready for review", "草稿待复核"],
+  questionnaireReview: ["Review in Google Forms", "在 Google Forms 复核"],
+  questionnairePublish: ["Publish questionnaire", "发布问卷"],
+  questionnairePublishHelp: [
+    "Review the questions and intended respondent access in Google Forms first.",
+    "请先在 Google Forms 复核问题和预期答复者权限。",
+  ],
+  questionnairePublishConfirm: [
+    "I reviewed the draft and authorize publishing with its current access settings.",
+    "我已复核草稿，并授权按当前访问设置发布。",
+  ],
+  questionnaireRecover: ["Recover responses", "恢复答复"],
+  questionnaireClose: ["Close questionnaire", "关闭问卷"],
+  questionnaireCloseConfirm: [
+    "I authorize stopping new responses and recovering submitted answers.",
+    "我授权停止接收新答复并恢复已提交的答案。",
+  ],
+  questionnaireRetryConfirm: [
+    "I checked the owner dashboard and confirm this request has no existing draft. Retry the same request ID.",
+    "我已检查所有者控制台，确认此请求没有已有草稿。请用同一请求 ID 重试。",
+  ],
+  questionnairePrepared: ["Request prepared", "请求已准备"],
+  questionnairePending: [
+    "Check status before retrying this operation",
+    "重试此操作前请先检查状态",
+  ],
+  questionnaireBuilding: ["Draft creation in progress", "草稿创建中"],
+  questionnaireAwaiting: ["Published · awaiting response", "已发布 · 等待答复"],
+  questionnaireReceived: ["Response received", "已收到答复"],
+  questionnaireClosing: [
+    "Closing · recovering responses",
+    "正在关闭 · 恢复答复中",
+  ],
+  questionnaireClosed: ["Closed", "已关闭"],
+  questionnaireUnavailable: ["Questionnaire unavailable", "问卷不可用"],
+  questionnaireNeedsReview: ["Creation needs review", "创建需要复核"],
+  questionnaireWorking: ["Waiting for Google…", "正在等待 Google…"],
+  questionnaireCopyLink: ["Copy respondent link", "复制答复链接"],
+  questionnaireCopied: ["Respondent link copied.", "已复制答复链接。"],
+  questionnaireManual: ["Manual handoff", "手动交接"],
+  historicalResponse: [
+    "Unassociated response · kept in quarantine",
+    "未关联的答复 · 保留在隔离区",
+  ],
+
+  operations: ["Worker and connections", "后台进程与连接"],
+  administration: ["Advanced administration", "高级管理"],
+  instanceActions: ["More actions", "更多操作"],
+  manualExchange: [
+    "Manual questionnaire and file exchange",
+    "手动问卷与文件交换",
+  ],
+  providerAuthRequiredShort: ["Sign-in required", "需要登录"],
+  providerTitle: ["Google Forms", "Google Forms"],
+  dashboardWorker: ["Local worker", "本机后台进程"],
+  onlineShort: ["Running", "运行中"],
+  offlineShort: ["Unavailable", "不可用"],
+  autofillControl: ["Global autofill", "全局自动填写"],
+  enabled: ["Enabled", "已启用"],
+  pausedWorkflow: [
+    "Autofill paused for this workflow",
+    "此工作流的自动填写已暂停",
+  ],
+  pausedGlobal: ["Autofill is stopped globally", "全局自动填写已停止"],
+  questionnaireMissing: ["Questionnaire not created", "尚未创建问卷"],
+  questionnaireAdditional: ["Create follow-up questionnaire", "创建后续问卷"],
+  questionnaireOriginal: ["View original Google Form", "查看原始 Google 表单"],
+  questionnaireActions: ["Questionnaire controls", "问卷操作"],
+  questionnaireAttention: ["Questionnaire needs attention", "问卷需要处理"],
+  inspectRecord: ["Inspect record", "查看记录"],
+  inactiveFields: ["Fields outside the current path", "当前流程之外的字段"],
+  inspectHelp: [
+    "Read-only view of this record. Use an independent source to verify a field.",
+    "此记录仅供查看。核验时请使用独立来源。",
+  ],
+  originalValue: ["Original value", "原始值"],
+  collectedValue: ["Original collected value", "采集时的原始值"],
+  provenance: ["Source and changes", "来源与变更"],
+  provenanceSource: ["Source", "来源"],
+  storedValue: ["Stored value", "存储值"],
+  transformedValue: ["Transformed value", "转换后的值"],
+  missingRequired: ["Required value missing", "缺少必填值"],
+  missingOptional: ["Optional · no value", "选填 · 无值"],
+  inapplicable: ["Does not apply", "不适用"],
+  deferred: ["Depends on another answer", "取决于其他答复"],
+  known: ["Valid", "有效"],
+  invalid: ["Invalid", "无效"],
+  nullValue: ["Explicitly cleared", "已明确清空"],
+  emptyValue: ["Empty text", "空文本"],
+  noValue: ["No value", "无值"],
+  verified: ["Independently verified", "已独立核验"],
+  verificationNotRequired: ["Verification not required", "无需核验"],
+  verificationHelp: [
+    "Use a separate reference. VeraFlow compares your entry with the saved value without showing it.",
+    "请使用独立参考。核流会将输入与已保存的值比对，期间隐藏已保存的值。",
+  ],
+  verificationMatched: [
+    "Value matched. Field verified.",
+    "值一致，字段已核验。",
+  ],
+  verificationMismatch: [
+    "Independent verification did not match.",
+    "独立核验结果不一致。",
+  ],
+  source_manual: ["Entered in VeraFlow", "在核流中录入"],
+  source_json: ["JSON import", "从 JSON 导入"],
+  source_csv: ["CSV import", "从 CSV 导入"],
+  source_mapped: ["Mapped from a source record", "来自来源记录的映射"],
+  source_candidate: ["Extracted candidate", "提取的候选值"],
+  source_capture: ["Captured", "已采集"],
+  source_default: ["Form default", "表单默认值"],
+  source_collection: ["Questionnaire response", "问卷答复"],
+  source_transformation: ["Transformation", "转换"],
+  valuesHelp: [
+    "Enter values for the fields you want to change. Leave the others blank.",
+    "填写需要更改的字段，其余留空。",
+  ],
+  valuesNoChange: ["Enter at least one value.", "请至少填写一个值。"],
+  valuesAdvanced: ["Supply values as JSON", "以 JSON 补充字段值"],
+  nextAction: ["Next", "下一步"],
+  waitingHelp: [
+    "Responses will appear here when received.",
+    "收到答复后将在此处显示。",
+  ],
+  reviewExecution: ["Review execution status", "复核运行状态"],
+  executionReviewHelp: [
+    "Check the previous browser page before deciding whether to retry.",
+    "决定是否重试前，请先检查上次打开的浏览器页面。",
+  ],
+  executionResult: ["Latest autofill attempt", "最近一次自动填写"],
+  executionChecked: ["Fields checked", "已检查字段"],
+  executionMismatches: ["Readback mismatches", "读回不一致"],
+  executionStartedAt: ["Started", "开始时间"],
+  executionFinishedAt: ["Finished", "结束时间"],
+  executionDuration: ["Duration", "耗时"],
+  seconds: ["s", "秒"],
+  diagnosticJson: ["Diagnostic JSON", "诊断 JSON"],
+  copyJson: ["Copy JSON", "复制 JSON"],
+  jsonCopied: ["Diagnostic JSON copied.", "已复制诊断 JSON。"],
+  jsonCopyManual: [
+    "Clipboard access is unavailable. Copy the selected JSON manually.",
+    "无法访问剪贴板。请手动复制选中的 JSON。",
+  ],
+  revisionLabel: ["Revision", "修订版"],
+  previousExecution: [
+    "Previous attempt · another run is queued",
+    "上次运行 · 新一轮已排队",
+  ],
+  progress: ["Workflow progress", "工作流进度"],
+  stageCollection: ["Collection", "信息收集"],
+  stageTransformation: ["Transformation", "转换"],
+  stageVerification: ["Verification", "核验"],
+  stageAutofill: ["Autofill", "自动填写"],
+  stageReview: ["Final review", "最终复核"],
+  stageDone: ["Done", "已完成"],
+  stageActive: ["In progress", "进行中"],
+  stageBlocked: ["Blocked", "受阻"],
+  stagePending: ["Pending", "待处理"],
+  stageSkipped: ["Does not apply", "不适用"],
+  stageUnneeded: ["No change needed", "无需更改"],
+  stageUnknown: ["No result yet", "暂无结果"],
+  created: ["Workflow instance created.", "已创建工作流实例。"],
+  valuesSupplied: ["Information supplied.", "已补充信息。"],
+  questionnairePreparedEvent: [
+    "Questionnaire request prepared.",
+    "已准备问卷请求。",
+  ],
+  questionnaireAssociated: ["Respondent link saved.", "已保存答复链接。"],
+  responseApplied: ["Response received and applied.", "已收到并应用答复。"],
+  transformed: ["Values transformed.", "已转换字段值。"],
+  conflictingResponseEvent: ["Response conflict detected.", "发现答复冲突。"],
+  conflictAccepted: ["Incoming answers accepted.", "已接受收到的答复。"],
+  conflictKept: ["Existing values kept.", "已保留现有值。"],
+  executionStarted: ["Destination autofill started.", "已开始自动填写目标。"],
+  executionAutofilled: [
+    "Destination autofill completed.",
+    "已完成目标自动填写。",
+  ],
+  executionRetry: ["Autofill will retry.", "将重试自动填写。"],
+  executionFailed: ["Autofill failed.", "自动填写失败。"],
+  executionUncertain: ["Autofill result is uncertain.", "自动填写结果不确定。"],
+  eventQueue: ["Autofill queued.", "已将自动填写加入队列。"],
+  eventComplete: ["Final review marked complete.", "已标记最终复核完成。"],
+  eventCancel: ["Instance cancelled.", "已取消实例。"],
+  questionnaireClosedEvent: [
+    "Questionnaire intake closed.",
+    "问卷已停止接收。",
+  ],
+  recordedActivity: ["Workflow activity recorded.", "已记录工作流活动。"],
+  responseKept: ["Response reviewed", "已复核答复"],
+  openInstance: ["Go to instance", "前往实例"],
+  closeDialog: ["Close", "关闭"],
+
   title: ["Workflows", "工作流"],
   definitions: ["Workflow definitions", "工作流定义"],
-  instances: ["Instances", "运行实例"],
-  inbox: ["Response inbox", "答复收件箱"],
+  instances: ["Workflow instances", "运行实例"],
+  inbox: ["Response inbox and exceptions", "答复收件箱与异常"],
   connect: ["Connect", "连接"],
   access: ["Worker access key", "后台进程访问密钥"],
   unlock: [
@@ -76,6 +402,7 @@ const labels = {
   keep: ["Keep current values", "保留当前值"],
   decision: ["Decision", "处理方式"],
   incoming: ["Incoming answers", "收到的答复"],
+  currentValue: ["Current value", "当前值"],
   details: ["Activity", "活动记录"],
   inspection: ["Export working form", "导出工作表单"],
   export: ["Export validated record", "导出已验证记录"],
@@ -85,7 +412,7 @@ const labels = {
     "I checked the previous attempt and want to fill a fresh page.",
     "我已检查上次运行，并希望在新页面重新填写。",
   ],
-  reveal: ["Show populated page", "显示已填写页面"],
+  reveal: ["Review populated page", "复核已填写页面"],
   complete: ["Mark complete", "标记为已完成"],
   cancel: ["Cancel instance", "取消实例"],
   dismiss: ["Back", "返回"],
@@ -231,8 +558,12 @@ let key =
   location.hash.slice(1) || sessionStorage.getItem("veraflow-worker-key") || "";
 if (location.hash) history.replaceState(null, "", location.pathname);
 let snapshot;
+let refreshSequence = 0;
 let pending;
 let editing;
+const reviewOpened = new Set();
+let providerTasks = 0;
+let providerNotice = "";
 const t = (id) => labels[id]?.[Number(chinese)] ?? id;
 const esc = (value) =>
   String(value).replace(
@@ -246,8 +577,13 @@ const esc = (value) =>
         "'": "&#39;",
       })[char],
   );
+function actionButton(css, action, label, args) {
+  return `<button type="button" class="${css}" data-action="${action}" data-args="${esc(JSON.stringify(args))}">${esc(t(label))}</button>`;
+}
 const button = (action, label, ...args) =>
-  `<button type="button" class="secondary" data-action="${action}" data-args="${esc(JSON.stringify(args))}">${esc(t(label))}</button>`;
+  actionButton("secondary", action, label, args);
+const primaryButton = (action, label, ...args) =>
+  actionButton("primary", action, label, args);
 const field = (name, label, type = "text", required = true) =>
   `<label>${esc(t(label))}<input name="${name}" type="${type}" ${required ? "required" : ""}></label>`;
 
@@ -269,7 +605,14 @@ function language() {
   document.documentElement.lang = chinese ? "zh-CN" : "en";
   $("language").textContent = chinese ? "English" : "简体中文";
   $("language").lang = chinese ? "en" : "zh-CN";
-  for (const id of ["title", "definitions", "instances", "activity"])
+  for (const id of [
+    "title",
+    "operations",
+    "definitions",
+    "instances",
+    "activity",
+    "administration",
+  ])
     $(id === "title" ? id : id + "-heading").textContent = t(
       id === "activity" ? "inbox" : id,
     );
@@ -277,144 +620,695 @@ function language() {
   $("unlock-button").textContent = t("connect");
   $("dismiss").textContent = t("dismiss");
   $("save").textContent = t("continue");
+  $("provider-heading").textContent = t("googleConnection");
+}
+
+const badge = (label, tone = "") =>
+  `<span class="badge ${tone}">${esc(t(label))}</span>`;
+const link = (url, label, primary = false) =>
+  `<a ${primary ? 'class="primary"' : ""} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t(label))}</a>`;
+const disclosure = (id, label, content) =>
+  `<details data-disclosure="${esc(id)}"><summary>${esc(t(label))}</summary>${content}</details>`;
+const dateTime = (date) =>
+  `<time datetime="${esc(date)}">${esc(new Date(date).toLocaleString(document.documentElement.lang))}</time>`;
+const names = (map, ids = []) =>
+  ids
+    .map((id) => (Object.hasOwn(map, id) ? map[id] : id.replace(/[_-]/g, " ")))
+    .join(chinese ? "、" : ", ");
+let dashboardState;
+
+function instanceLabels(instance) {
+  return (
+    dashboardState.fieldLabels.find(
+      ({ id, revision }) =>
+        instance.workflowId === id && instance.revision === revision,
+    )?.labels ?? {}
+  );
+}
+
+function providerStatus(connection, detailed = false) {
+  if (connection.connection === "ready") return "providerConnected";
+  if (connection.connection === "unchecked") return "providerUnchecked";
+  if (connection.connection === "sign-in")
+    return detailed ? "providerSignIn" : "providerAuthRequiredShort";
+  return "providerDisconnected";
+}
+
+function providerView(connection) {
+  return `<p>${esc(t(connection.error ?? providerStatus(connection, true)))}</p>
+    <div class="actions">${
+      !connection.configured
+        ? button("provider-configure", "providerConfigure")
+        : button(
+            "provider-operation",
+            ["ready", "unchecked"].includes(connection.connection)
+              ? "providerTest"
+              : "providerConnect",
+            ["ready", "unchecked"].includes(connection.connection)
+              ? "test"
+              : "connect",
+          ) +
+          (["ready", "unchecked"].includes(connection.connection)
+            ? ""
+            : button("provider-operation", "providerTest", "test")) +
+          button("provider-operation", "providerDisconnect", "disconnect")
+    }</div>`;
+}
+
+function questionnaireStatus(request) {
+  const remote = request.remote;
+  if (request.closed) return "questionnaireClosed";
+  if (
+    remote?.pending === "close" ||
+    ["closed", "closing"].includes(remote?.state)
+  )
+    return "questionnaireClosing";
+  if (remote?.pending || remote?.creationUncertain || remote?.error)
+    return "questionnaireAttention";
+  if (remote?.state === "unavailable") return "questionnaireUnavailable";
+  if (remote?.state === "draft") return "questionnaireDraft";
+  if (remote?.state === "building") return "questionnaireBuilding";
+  if (request.received) return "questionnaireReceived";
+  if (request.respondentUrl || remote?.state === "active")
+    return "questionnaireAwaiting";
+  return "questionnairePrepared";
+}
+
+function questionnaireActions(request, id, canClose, connection) {
+  const remote = request.remote;
+  const operation = (op, label) =>
+    button("questionnaire-operation", label, id, request.id, op);
+  const actions = { primary: "", visible: "", advanced: "" };
+  const owner = remote?.editUrl;
+  if (request.closed) {
+    actions.visible = owner ? link(owner, "questionnaireOriginal") : "";
+    return actions;
+  }
+  if (request.respondentUrl) {
+    actions.primary = primaryButton(
+      "questionnaire-copy",
+      "questionnaireCopyLink",
+      request.respondentUrl,
+    );
+    actions.visible = link(request.respondentUrl, "openLink");
+  }
+  if (owner) {
+    const label =
+      remote.state === "draft"
+        ? "questionnaireReview"
+        : "questionnaireOriginal";
+    actions.visible += link(owner, label);
+    if (remote.state === "draft" && !remote.error && !remote.pending)
+      actions.primary = link(owner, label, true);
+  }
+  if (request.provider !== "google-forms" || !connection.configured) {
+    if (!remote && !request.respondentUrl)
+      actions.primary = primaryButton("download", "download", id, request.id);
+    return actions;
+  }
+  if (remote) actions.advanced += operation("inspect", "questionnaireInspect");
+  if (
+    (!remote || (remote.state === "missing" && !remote.creationUncertain)) &&
+    !request.respondentUrl
+  )
+    actions.primary = primaryButton(
+      "questionnaire-operation",
+      "questionnaireCreate",
+      id,
+      request.id,
+      "create",
+    );
+  if (
+    remote?.error === "providerAuthRequired" ||
+    connection.error === "providerAuthRequired"
+  )
+    actions.primary = primaryButton(
+      "provider-operation",
+      "providerConnect",
+      "connect",
+    );
+  else if (remote?.pending || remote?.error)
+    actions.primary = primaryButton(
+      "questionnaire-operation",
+      "questionnaireInspect",
+      id,
+      request.id,
+      "inspect",
+    );
+  else if (remote?.creationUncertain && remote.state === "missing")
+    actions.primary = primaryButton(
+      "questionnaire-operation",
+      "questionnaireResume",
+      id,
+      request.id,
+      "retry-create",
+    );
+  else if (remote?.state === "building")
+    actions.primary = primaryButton(
+      "questionnaire-operation",
+      "questionnaireResume",
+      id,
+      request.id,
+      "create",
+    );
+  else if (remote?.state === "draft") {
+    if (!owner)
+      actions.primary = primaryButton(
+        "questionnaire-operation",
+        "questionnairePublish",
+        id,
+        request.id,
+        "publish",
+      );
+    else actions.visible += operation("publish", "questionnairePublish");
+  }
+  if (
+    !remote?.pending &&
+    ["active", "closed", "closing", "unavailable"].includes(remote?.state)
+  ) {
+    actions.advanced += operation("recover", "questionnaireRecover");
+    if (canClose && ["active", "unavailable"].includes(remote.state))
+      actions.advanced += operation("close", "questionnaireClose");
+  }
+  if (!remote?.pending && canClose && remote?.state === "draft")
+    actions.advanced += operation("close", "questionnaireClose");
+  return actions;
+}
+
+function attemptView(attempt, labels) {
+  if (!attempt) return "";
+  const result = {
+    autofilled: "executionAutofilled",
+    failed: "executionFailed",
+    retry: "executionRetry",
+    uncertain: "executionUncertain",
+  };
+  return `<div class="attempt">
+    <strong>${esc(t(result[attempt.result] ?? "running"))}</strong>
+    <dl class="metrics">
+      <div><dt>${t("executionStartedAt")}</dt><dd>${dateTime(attempt.started)}</dd></div>
+      ${
+        attempt.finished
+          ? `<div><dt>${t("executionFinishedAt")}</dt><dd>${dateTime(attempt.finished)}</dd></div>
+      <div><dt>${t("executionDuration")}</dt><dd>${Math.max(0, (Date.parse(attempt.finished) - Date.parse(attempt.started)) / 1000).toFixed(1)} ${t("seconds")}</dd></div>`
+          : ""
+      }
+      ${
+        attempt.report
+          ? `<div><dt>${t("executionChecked")}</dt><dd>${attempt.report.checked.length}</dd></div>
+        <div><dt>${t("executionMismatches")}</dt><dd>${attempt.report.mismatches.length}${attempt.report.mismatches.length ? ` · ${esc(names(labels, attempt.report.mismatches))}` : ""}</dd></div>`
+          : ""
+      }
+    </dl>
+    ${attempt.issue ? `<p>${esc(t(attempt.issue.code))}${attempt.issue.fields?.length ? ` · ${esc(names(labels, attempt.issue.fields))}` : ""}</p>` : ""}
+  </div>`;
+}
+
+// claimExecution appends claims. finishExecution updates the last claim in place.
+function latestAttempt(attempts) {
+  return attempts.at(-1);
+}
+
+function diagnosticPayload({ activity, attempts }) {
+  return JSON.stringify({ activity, attempts }, null, 2);
+}
+
+function activityView(instance, labels) {
+  const eventLabel = {
+    questionnairePrepared: "questionnairePreparedEvent",
+    questionnaireClosed: "questionnaireClosedEvent",
+    conflictingResponse: "conflictingResponseEvent",
+    autofilled: "executionAutofilled",
+    failed: "executionFailed",
+    uncertain: "executionUncertain",
+    retry: "executionRetry",
+    queue: "eventQueue",
+    complete: "eventComplete",
+    cancel: "eventCancel",
+  };
+  const { id, activity, attempts } = instance;
+  return disclosure(
+    id + "-activity",
+    "details",
+    `<ol class="timeline">${activity
+      .map(
+        ({ code, at, fields }) =>
+          `<li>${dateTime(at)} <span>${esc(t(eventLabel[code] ?? (supportedActivity.has(code) ? code : "recordedActivity")))}${fields?.length ? ` · ${esc(names(labels, fields))}` : ""}</span></li>`,
+      )
+      .join("")}</ol>
+    ${attempts
+      .slice(0, -1)
+      .map((attempt) => attemptView(attempt, labels))
+      .join("")}
+    ${disclosure(
+      id + "-diagnostics",
+      "diagnosticJson",
+      `<div class="actions">${button("copy-json", "copyJson", id)}</div>
+      <pre class="diagnostic-json" tabindex="0" role="region" aria-label="${t("diagnosticJson")}">${esc(diagnosticPayload(instance))}</pre>`,
+    )}`,
+  );
+}
+const supportedActivity = new Set([
+  "created",
+  "valuesSupplied",
+  "questionnaireAssociated",
+  "responseApplied",
+  "transformed",
+  "conflictAccepted",
+  "conflictKept",
+  "verificationMatched",
+  "verificationMismatch",
+  "executionStarted",
+]);
+
+function progressView(
+  instance,
+  blockedForValues,
+  blockedForVerification,
+  suspended,
+) {
+  const { state, activity } = instance;
+  const has = (code) => activity.some((entry) => entry.code === code);
+  const collected =
+    has("responseApplied") ||
+    instance.responses.some(({ disposition }) => disposition === "accepted");
+  const filled = state === "autofilled" || state === "completed";
+  const stopped = state === "cancelled";
+  const hasConflict = instance.responses.some(
+    ({ disposition }) => disposition === "conflict",
+  );
+  const canRun = [
+    "ready",
+    "queued",
+    "running",
+    "autofilled",
+    "completed",
+    "uncertain",
+    "failed",
+  ].includes(state);
+  const stages = [
+    [
+      "stageCollection",
+      hasConflict
+        ? "stageBlocked"
+        : blockedForValues
+          ? stopped
+            ? "stageBlocked"
+            : instance.requests.some(({ closed }) => !closed)
+              ? "stageActive"
+              : "stagePending"
+          : collected
+            ? "stageDone"
+            : canRun || blockedForVerification
+              ? "stageSkipped"
+              : "stageUnknown",
+    ],
+    [
+      "stageTransformation",
+      has("transformed")
+        ? "stageDone"
+        : canRun
+          ? "stageUnneeded"
+          : "stageUnknown",
+    ],
+    [
+      "stageVerification",
+      blockedForVerification
+        ? "stageBlocked"
+        : has("verificationMatched")
+          ? "stageDone"
+          : canRun
+            ? "stageSkipped"
+            : "stageUnknown",
+    ],
+    [
+      "stageAutofill",
+      filled
+        ? "stageDone"
+        : state === "running"
+          ? "stageActive"
+          : suspended || ["failed", "uncertain"].includes(state)
+            ? "stageBlocked"
+            : stopped
+              ? "stageSkipped"
+              : "stagePending",
+    ],
+    [
+      "stageReview",
+      state === "completed"
+        ? "stageDone"
+        : state === "autofilled"
+          ? "stageActive"
+          : state === "uncertain"
+            ? "stageBlocked"
+            : stopped
+              ? "stageSkipped"
+              : "stagePending",
+    ],
+  ];
+  return `<ul class="progress" aria-label="${t("progress")}">${stages
+    .map(
+      ([stage, status]) =>
+        `<li data-stage-status="${status}"><span>${t(stage)}</span><small>${t(status)}</small></li>`,
+    )
+    .join("")}</ul>`;
+}
+
+function renderInstance(instance, state) {
+  const {
+    id,
+    state: status,
+    workflowId,
+    revision,
+    issues,
+    requests,
+    responses,
+    created,
+    attempts,
+  } = instance;
+  const definition = state.definitions.find(
+    (entry) => entry.id === workflowId && entry.revision === revision,
+  );
+  const labels = instanceLabels(instance);
+  const connection = state.collectionConnection;
+  const canEdit = [
+    "awaiting-response",
+    "needs-attention",
+    "ready",
+    "queued",
+    "failed",
+  ].includes(status);
+  const canClose = status !== "running";
+  const valueIssues = [
+    "missingFields",
+    "invalidFields",
+    "unresolvedConditions",
+  ];
+  const canCollect =
+    canEdit && issues.some(({ code }) => valueIssues.includes(code));
+  const canRequest =
+    canEdit &&
+    issues.some(
+      ({ code }) => code === "missingFields" || code === "unresolvedConditions",
+    );
+  const integrate =
+    definition?.provider === "google-forms" && connection.configured;
+  const conflicts = responses.filter(
+    ({ disposition }) => disposition === "conflict",
+  );
+  const blocked =
+    issues.find(({ code }) => code === "verificationRequired")?.fields ?? [];
+  const corrections = issues
+    .filter(({ code }) => valueIssues.includes(code))
+    .flatMap(({ fields = [] }) => fields);
+  const current = requests.findLast(
+    ({ id, closed, received }) =>
+      !closed &&
+      !received &&
+      !responses.some(({ requestId }) => requestId === id),
+  );
+  const questionnaire = requests.map((request) => ({
+    request,
+    ...questionnaireActions(request, id, canClose, connection),
+  }));
+  const actionable = questionnaire.findLast(
+    ({ request, primary }) =>
+      primary &&
+      (request.id === current?.id ||
+        request.remote?.error ||
+        request.remote?.pending),
+  );
+
+  const suspended =
+    ["ready", "queued"].includes(status) &&
+    (state.stopped || definition?.paused);
+  const review = ["uncertain", "failed"].includes(status);
+  const latest = latestAttempt(attempts);
+  let primary = "";
+  let primaryField;
+  let primaryConflict;
+  let primaryQuestionnaire;
+  if (conflicts.length) {
+    primaryConflict = conflicts[0].id;
+    primary = primaryButton("conflict", "conflict", id, primaryConflict);
+  } else if (blocked.length) {
+    primaryField = blocked[0];
+    primary = primaryButton(
+      "verify",
+      "verify",
+      id,
+      primaryField,
+      names(labels, [primaryField]),
+    );
+  } else if (review) {
+    primary = primaryButton("execution-review", "reviewExecution", id);
+  } else if (status === "autofilled") {
+    primary = reviewOpened.has(id)
+      ? primaryButton("execution", "complete", id, "complete")
+      : primaryButton("reveal", "reveal", id);
+  } else if (status === "ready" && !suspended) {
+    primary = primaryButton("execution", "queue", id, "queue");
+  } else if (actionable) {
+    primaryQuestionnaire = actionable.request.id;
+    primary = actionable.primary;
+  } else if (canRequest && !current) {
+    primary = integrate
+      ? primaryButton(
+          "questionnaire-operation",
+          requests.length ? "questionnaireAdditional" : "questionnaireCreate",
+          id,
+          null,
+          "create",
+        )
+      : primaryButton("request", "request", id);
+  } else if (canCollect) {
+    primary = primaryButton("values", "values", id, [...new Set(corrections)]);
+  }
+  const blockers = issues
+    .map(({ code, fields }) => {
+      if (code === "verificationRequired")
+        return fields
+          .map(
+            (
+              field,
+            ) => `<li><strong>${esc(names(labels, [field]))}</strong> · ${t(code)}
+      ${field !== primaryField ? button("verify", "verify", id, field, names(labels, [field])) : ""}</li>`,
+          )
+          .join("");
+      const correction =
+        valueIssues.includes(code) &&
+        canEdit &&
+        !primary.includes('data-action="values"');
+      return `<li>${esc(t(code))}${fields?.length ? ` · <strong>${esc(names(labels, fields))}</strong>` : ""}
+      ${correction ? button("values", "values", id, fields) : ""}</li>`;
+    })
+    .join("");
+  return `<article class="instance" id="instance-${esc(id)}" tabindex="-1">
+    <div class="instance-heading"><div><h3>${esc(definition?.title ?? workflowId)}</h3>
+    <p class="muted instance-id">${dateTime(created)} · <code>${esc(id.slice(0, 8))}</code></p></div>
+    ${badge(status, status === "needs-attention" || review ? "warning" : status === "completed" ? "positive" : "")}</div>
+    ${progressView(instance, canCollect, blocked.length, suspended)}
+    ${blockers ? `<ul class="blockers">${blockers}</ul>` : ""}
+    ${suspended ? `<p class="muted">${t(state.stopped ? "pausedGlobal" : "pausedWorkflow")}</p>` : ""}
+    <div class="actions instance-actions">${primary}
+      ${button("inspect-record", "inspectRecord", id)}
+      ${status === "autofilled" ? (reviewOpened.has(id) ? button("reveal", "reveal", id) : button("execution", "complete", id, "complete")) : ""}
+      ${conflicts
+        .filter(({ id }) => id !== primaryConflict)
+        .map((receipt) => button("conflict", "conflict", id, receipt.id))
+        .join("")}
+    </div>
+    ${canRequest && !requests.length ? `<p class="muted">${t("questionnaireMissing")}</p>` : ""}
+    ${questionnaire
+      .map(
+        ({
+          request,
+          primary,
+          visible,
+          advanced,
+        }) => `<div class="questionnaire">
+      <p class="questionnaire-status"><strong>${t("questionnaire")}</strong> ${badge(questionnaireStatus(request))}</p>
+      ${request.remote?.error ? `<p>${esc(t(request.remote.error))}</p>` : ""}
+      <div class="actions">${request.id === primaryQuestionnaire && primary.startsWith("<a ") ? visible.replace(link(request.remote.editUrl, "questionnaireReview"), "") : visible}
+      ${
+        primary &&
+        request.id !== primaryQuestionnaire &&
+        !request.closed &&
+        (request.respondentUrl
+          ? button(
+              "questionnaire-copy",
+              "questionnaireCopyLink",
+              request.respondentUrl,
+            )
+          : request.remote?.state === "draft" && !request.remote?.editUrl
+            ? button(
+                "questionnaire-operation",
+                "questionnairePublish",
+                id,
+                request.id,
+                "publish",
+              )
+            : "")
+      }</div>
+      ${advanced ? disclosure(request.id + "-ops", "questionnaireActions", `<div class="actions">${advanced}</div>`) : ""}
+    </div>`,
+      )
+      .join("")}
+    ${latest ? `<section class="execution-summary"><h4>${t(status === "queued" ? "previousExecution" : "executionResult")}</h4>${attemptView(latest, labels)}</section>` : ""}
+    ${activityView(instance, labels)}
+    ${disclosure(
+      id + "-more",
+      "instanceActions",
+      `<div class="actions">
+      ${canEdit ? button("values", "values", id) + button("values-json", "valuesAdvanced", id) : ""}
+      ${button("working", "inspection", id)}
+      ${["queued", "ready", "running", "autofilled", "failed", "uncertain", "completed"].includes(status) ? button("record", "export", id) : ""}
+      ${["failed", "uncertain", "autofilled"].includes(status) ? button("retry", "retry", id, status) : ""}
+      ${!["cancelled", "completed", "running"].includes(status) ? button("cancel", "cancel", id) : ""}
+    </div>
+    ${
+      requests.length || (canRequest && integrate && !current)
+        ? disclosure(
+            id + "-exchange",
+            "manualExchange",
+            `<div class="stack">
+      ${canRequest && integrate && !current ? `<div>${button("request", "request", id)}</div>` : ""}
+      ${requests
+        .map(
+          (
+            request,
+          ) => `<div class="actions"><code>${esc(request.id.slice(0, 8))}</code>
+        ${button("download", "download", id, request.id)}
+        ${canEdit && !request.remote && !request.closed ? button("link", "link", id, request.id) : ""}
+        ${canClose && !request.remote && !request.closed ? button("close", "close", id, request.id) : ""}
+      </div>`,
+        )
+        .join("")}
+    </div>`,
+          )
+        : ""
+    }`,
+    )}
+  </article>`;
 }
 
 function render(state) {
-  $("controls").innerHTML =
-    button("stop", state.stopped ? "start" : "stop", !state.stopped) +
-    button("rescan", "scan") +
-    button("import", "import") +
-    button("add", "add");
+  dashboardState = state;
+  const connection = state.collectionConnection;
+  $("provider").innerHTML = providerView(connection);
+  $("controls").innerHTML = `<dl class="metrics system-status">
+    <div><dt>${t("dashboardWorker")}</dt><dd>${badge(state.worker ? "onlineShort" : "offlineShort", state.worker ? "positive" : "warning")}</dd></div>
+    <div><dt>${t("providerTitle")}</dt><dd>${badge(providerStatus(connection))}</dd></div>
+    <div><dt>${t("autofillControl")}</dt><dd>${badge(state.stopped ? "paused" : "enabled", state.stopped ? "warning" : "")}</dd></div>
+    <div class="system-toggle">${button("stop", state.stopped ? "start" : "stop", !state.stopped)}</div>
+  </dl>`;
   $("notice").textContent = [
-    t(state.stopped ? "stopped" : "online"),
+    t(state.worker ? "online" : "offline"),
+    state.stopped && t("stopped"),
     state.inboxError && t(state.inboxError),
+    providerTasks
+      ? t("questionnaireWorking")
+      : providerNotice && t(providerNotice),
   ]
     .filter(Boolean)
     .join(" ");
+  $("definition-actions").innerHTML = button("add", "add");
+  $("inbox-actions").innerHTML =
+    button("import", "import") +
+    (connection.responseDirectory ? button("rescan", "scan") : "");
+  $("admin-actions").innerHTML =
+    `<div class="actions">${connection.configured ? button("provider-operation", "providerForget", "forget") : ""}</div>
+    ${connection.responseDirectory ? `<p class="muted">${t("responseDirectory")} · ${esc(connection.responseDirectory)}</p>` : ""}`;
   $("definitions").innerHTML =
     state.definitions
       .map(
         ({ id, revision, title, paused }) => `
-    <article><h3>${esc(title)} <small>${esc(revision)}${paused ? ` · ${t("paused")}` : ""}</small></h3>
-    <div class="actions">${button("create", "create", id, revision)}${button("test", "test", id, revision)}
-    ${button("pause", paused ? "resume" : "pause", id, !paused)}</div></article>`,
+    <article class="definition"><div><h3>${esc(title)}</h3><p class="muted">${t("revisionLabel")} ${esc(revision)}${paused ? ` · ${t("pausedWorkflow")}` : ""}</p></div>
+    <div class="actions">${button("create", "create", id, revision)}</div>
+    ${disclosure(
+      id + revision + "-definition",
+      "instanceActions",
+      `<div class="actions">${button("test", "test", id, revision)}
+      ${button("pause", paused ? "resume" : "pause", id, !paused)}</div>`,
+    )}</article>`,
       )
       .join("") || t("none");
   $("instances").innerHTML =
     [...state.instances]
       .reverse()
-      .map((instance) => {
-        const {
-          id,
-          state: status,
-          workflowId,
-          revision,
-          issues,
-          requests,
-          responses,
-          activity,
-          attempts,
-          created,
-        } = instance;
-        const title =
-          state.definitions.find(
-            (entry) => entry.id === workflowId && entry.revision === revision,
-          )?.title ?? workflowId;
-        const editable = [
-          "awaiting-response",
-          "needs-attention",
-          "ready",
-          "queued",
-          "failed",
-        ].includes(status);
-        const collecting = ["awaiting-response", "needs-attention"].includes(
-          status,
-        );
-        const displayDate = new Date(created).toLocaleString();
-        const actions = [
-          collecting && button("request", "request", id),
-          editable && button("values", "values", id),
-          ...issues
-            .filter(({ code }) => code === "verificationRequired")
-            .flatMap(({ fields }) =>
-              fields.map((name) => button("verify", "verify", id, name)),
-            ),
-          ...responses
-            .filter(({ disposition }) => disposition === "conflict")
-            .map((entry) => button("conflict", "conflict", id, entry.id)),
-          status === "ready" && button("execution", "queue", id, "queue"),
-          ["failed", "uncertain", "autofilled"].includes(status) &&
-            button("retry", "retry", id, status),
-          ["autofilled", "uncertain"].includes(status) &&
-            button("reveal", "reveal", id),
-          status === "autofilled" &&
-            button("execution", "complete", id, "complete"),
-          !["cancelled", "completed", "running"].includes(status) &&
-            button("cancel", "cancel", id),
-        ];
-        return `<article><h3>${esc(title)} <small>${esc(displayDate)} · ${esc(id.slice(0, 8))}</small></h3>
-      <p><strong>${esc(t(status))}</strong></p>
-      ${issues.length ? `<ul>${issues.map(({ code, fields }) => `<li>${esc(t(code))}${fields?.length ? ` · ${esc(fields.join(", "))}` : ""}</li>`).join("")}</ul>` : ""}
-      <div class="actions">${actions.filter(Boolean).join("")}</div>
-      ${
-        requests.length
-          ? `<details><summary>${t("request")} · ${requests.length}</summary>
-      ${requests
-        .map(
-          (request) => `<p class="actions">${
-            request.respondentUrl
-              ? `<a href="${esc(request.respondentUrl)}" target="_blank" rel="noopener noreferrer">${t("openLink")}</a>`
-              : ""
-          }
-        ${button("download", "download", id, request.id)}
-        ${editable && !request.closed ? button("link", "link", id, request.id) : ""}
-        ${status !== "running" && !request.closed ? button("close", "close", id, request.id) : ""}</p>`,
-        )
-        .join("")}</details>`
-          : ""
-      }
-      <details><summary>${t("details")}</summary>
-      <div class="actions">${button("working", "inspection", id)}
-      ${["queued", "ready", "running", "autofilled", "failed", "uncertain", "completed"].includes(status) ? button("record", "export", id) : ""}</div>
-      <pre>${esc(JSON.stringify({ activity, attempts }, null, 2))}</pre></details></article>`;
-      })
+      .map((instance) => renderInstance(instance, state))
       .join("") || t("none");
   $("inbox").innerHTML =
     state.inbox
       .map(
-        ({ file, code, status, at }) =>
-          `<p><strong>${esc(t(status))}</strong> · ${esc(file)}${code ? ` · ${esc(t(code))}` : ""} <small>${esc(new Date(at).toLocaleString())}</small></p>`,
+        ({ file, code, status, at, instanceId }) =>
+          `<p>${badge(code === "collectionUnknown" ? "historicalResponse" : status, status === "conflict" || status === "quarantined" ? "warning" : "")}
+       ${esc(file)} ${code && code !== "collectionUnknown" ? ` · ${esc(t(code))}` : ""} ${dateTime(at)}
+       ${instanceId ? `<a href="#instance-${esc(instanceId)}">${t("openInstance")}</a>` : ""}</p>`,
       )
       .join("") || t("none");
 }
 
-async function refresh(force = false) {
+async function refresh(force = false, trigger = document.activeElement) {
+  const sequence = ++refreshSequence;
   try {
     if (!key) throw Error("workflowUnlockRequired");
     const state = await api();
+    if (sequence !== refreshSequence) return;
     sessionStorage.setItem("veraflow-worker-key", key);
     $("unlock").hidden = true;
     $("dashboard").hidden = false;
     const content = JSON.stringify(state);
-    if (
-      force ||
-      (content !== snapshot && !document.activeElement?.closest("#dashboard"))
-    ) {
-      const focused = document.activeElement;
-      const wasButton = focused?.dataset.action;
+    if (!$("editor").open && (force || content !== snapshot)) {
+      const focused = trigger;
+      const disclosureId =
+        focused?.closest("[data-disclosure]")?.dataset.disclosure;
+      const opened = new Set(
+        [...document.querySelectorAll("[data-disclosure][open]")].map(
+          (element) => element.dataset.disclosure,
+        ),
+      );
+      const instanceId = focused?.closest(".instance")?.id;
       render(state);
-      if (wasButton) {
-        [...$("dashboard").querySelectorAll("button")]
-          .find(
-            (el) =>
-              el.dataset.action === wasButton &&
-              el.dataset.args === focused.dataset.args,
-          )
-          ?.focus();
+      for (const detail of document.querySelectorAll("[data-disclosure]")) {
+        detail.open = opened.has(detail.dataset.disclosure);
+        if (
+          focused?.tagName === "SUMMARY" &&
+          detail.dataset.disclosure === disclosureId
+        )
+          detail.querySelector("summary").focus();
       }
+      const scope = (instanceId && $(instanceId)) || $("dashboard");
+      if (focused?.dataset.action) {
+        const buttons = [...scope.querySelectorAll("button[data-action]")];
+        const next =
+          buttons.find(
+            (element) =>
+              element.dataset.action === focused.dataset.action &&
+              element.dataset.args === focused.dataset.args,
+          ) ??
+          (focused.dataset.action === "stop"
+            ? scope.querySelector('[data-action="stop"]')
+            : null) ??
+          (instanceId
+            ? scope.querySelector(
+                ".instance-actions .primary, .instance-actions button",
+              )
+            : undefined);
+        next?.focus({ preventScroll: true });
+      }
+      if (focused?.tagName === "A")
+        [...scope.querySelectorAll("a")]
+          .find(
+            (link) =>
+              link.href === focused.href &&
+              link.textContent === focused.textContent,
+          )
+          ?.focus({ preventScroll: true });
       snapshot = content;
     }
   } catch (error) {
+    if (sequence !== refreshSequence) return;
     $("dashboard").hidden = true;
     $("unlock").hidden = false;
     $("notice").textContent = t(
@@ -423,12 +1317,19 @@ async function refresh(force = false) {
   }
 }
 
-function dialog(label, fields, save, saveLabel = "continue") {
+function dialog(label, fields, save, saveLabel = "continue", blind = false) {
+  if ($("editor").open) {
+    $("editor").close();
+  }
+  $("editor").classList.toggle("blind", blind);
   $("editor-title").textContent = t(label);
   $("editor-fields").innerHTML = `<div class="stack">${fields}</div>`;
   $("editor-error").textContent = "";
   $("save").textContent = t(saveLabel);
   $("save").hidden = !save;
+  $("dismiss").textContent = t(
+    label === "inspectRecord" ? "closeDialog" : "dismiss",
+  );
   editing = save;
   $("editor").showModal();
 }
@@ -459,10 +1360,200 @@ async function fileText(file, maxBytes = 1048576) {
   }
 }
 
+function runProviderAction(action, payload) {
+  providerTasks++;
+  providerNotice = "";
+  void api(action, payload)
+    .catch((error) => {
+      providerNotice = error.message;
+    })
+    .finally(() => {
+      providerTasks--;
+      void refresh(true);
+    });
+}
+
+function effectiveValue(field) {
+  const value = field.displayValue;
+  if (value === null)
+    return `<span class="muted">${t(field.presence === "null" ? "nullValue" : "noValue")}</span>`;
+  if (value === "") return `<span class="muted">${t("emptyValue")}</span>`;
+  return `<span class="record-value">${esc(value)}</span>`;
+}
+
+function recordFields(fields) {
+  return `<dl class="record-fields">${fields
+    .map((field) => {
+      const {
+        label,
+        status,
+        value,
+        displayValue,
+        verification,
+        history,
+        conflict,
+      } = field;
+      const changes = history?.transformations ?? [];
+      const origin =
+        history?.origin?.source ??
+        (field.presence === "default" ? "default" : undefined);
+      const detail = origin || changes.length || value !== displayValue;
+      return `<div>
+      <dt>${esc(label)}</dt>
+      <dd>${effectiveValue(field)}
+        <div class="field-status">${badge(status, ["missingRequired", "invalid"].includes(status) ? "warning" : "")}
+        ${verification ? badge(verification, verification === "verified" ? "positive" : verification === "verificationRequired" ? "warning" : "") : ""}
+        ${conflict ? badge("conflictingResponse", "warning") : ""}</div>
+        ${
+          detail
+            ? `<details><summary>${t("provenance")}</summary>
+        ${origin ? `<p>${t("provenanceSource")} · ${t("source_" + origin)}</p>` : ""}
+        ${value !== displayValue ? `<p>${t("storedValue")} · <span class="record-value">${esc(value)}</span></p>` : ""}
+        ${changes
+          .map(
+            (
+              { from, to },
+              i,
+            ) => `<dl class="provenance-values"><dt>${t(i === 0 && origin === "collection" ? "collectedValue" : "originalValue")}</dt>
+          <dd class="record-value">${esc(from)}</dd><dt>${t("transformedValue")}</dt><dd class="record-value">${esc(to)}</dd></dl>`,
+          )
+          .join("")}
+        </details>`
+            : ""
+        }
+      </dd></div>`;
+    })
+    .join("")}</dl>`;
+}
+
+function recordView(fields) {
+  const inactive = ({ status, conflict }) =>
+    !conflict && ["inapplicable", "deferred"].includes(status);
+  const other = fields.filter(inactive);
+  return `<p>${t("inspectHelp")}</p>${recordFields(fields.filter((field) => !inactive(field)))}
+    ${other.length ? `<details><summary>${t("inactiveFields")}</summary>${recordFields(other)}</details>` : ""}`;
+}
+
+function valuesView(fields) {
+  return `<p>${t("valuesHelp")}</p>${fields
+    .map(
+      ({ id, label, multiline, options, instructions }) =>
+        `<label>${esc(label)}${instructions ? `<small class="field-help">${esc(instructions)}</small>` : ""}
+    ${
+      options?.length
+        ? `<select name="${esc(id)}"><option value=""></option>${options.map(([value, text]) => `<option value="${esc(value)}">${esc(text)}</option>`).join("")}</select>`
+        : multiline
+          ? `<textarea name="${esc(id)}" rows="3"></textarea>`
+          : `<input name="${esc(id)}" type="text">`
+    }</label>`,
+    )
+    .join("")}`;
+}
+
+function conflictView(fields, incoming) {
+  return `<dl class="record-fields">${fields
+    .filter(({ id }) => Object.hasOwn(incoming, id))
+    .map((field) => {
+      const value = incoming[field.id];
+      const label =
+        field.options?.find(([id]) => id === value)?.[1] ??
+        value ??
+        t("nullValue");
+      return `<div><dt>${esc(field.label)}</dt><dd><strong>${t("currentValue")}</strong><br>${effectiveValue(field)}
+      <p><strong>${t("incoming")}</strong><br><span class="record-value">${esc(label)}</span></p></dd></div>`;
+    })
+    .join("")}</dl>`;
+}
+
 async function perform(action, args) {
   const [id, secondary, third] = args;
   const update = (name, payload) => () => api(name, payload);
   switch (action) {
+    case "provider-configure":
+      return dialog(
+        "providerConfigure",
+        `<label>${t("providerCredentials")}<input name="credentials" type="file" accept=".json,application/json" required></label>`,
+        async (data) =>
+          api("collection-provider", {
+            operation: "configure",
+            credentials: await fileText(data.get("credentials"), 65536),
+          }),
+      );
+    case "provider-operation":
+      if (id === "forget")
+        return dialog(
+          "providerForget",
+          `<p>${t("providerForgetHelp")}</p>`,
+          () => api("collection-provider", { operation: id }),
+          "providerForget",
+        );
+      if (id === "connect") {
+        const { authorizationUrl } = await api("collection-provider", {
+          operation: id,
+        });
+        const url = new URL(authorizationUrl);
+        if (
+          url.origin !== "https://accounts.google.com" ||
+          url.pathname !== "/o/oauth2/v2/auth"
+        )
+          throw Error("providerInvalidReply");
+        return dialog(
+          "providerConnect",
+          `<p>${t("providerSignIn")}</p><a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${t("providerOpenGoogle")}</a>`,
+          null,
+        );
+      }
+      runProviderAction("collection-provider", { operation: id });
+      return;
+    case "questionnaire-operation": {
+      const operation = third === "retry-create" ? "create" : third;
+      const run = (approved) =>
+        runProviderAction("questionnaire", {
+          id,
+          requestId: secondary,
+          operation,
+          approved,
+        });
+      if (["publish", "close", "retry-create"].includes(third)) {
+        const label =
+          third === "publish"
+            ? "questionnairePublish"
+            : third === "close"
+              ? "questionnaireClose"
+              : "questionnaireResume";
+        const confirm =
+          third === "publish"
+            ? "questionnairePublishConfirm"
+            : third === "close"
+              ? "questionnaireCloseConfirm"
+              : "questionnaireRetryConfirm";
+        return dialog(
+          label,
+          `${third === "publish" ? `<p>${t("questionnairePublishHelp")}</p>` : ""}
+          <label class="confirmation"><input type="checkbox" required> ${t(confirm)}</label>`,
+          () => run(true),
+          label,
+        );
+      }
+      return run(false);
+    }
+    case "questionnaire-copy":
+      try {
+        await navigator.clipboard.writeText(id);
+        return dialog(
+          "questionnaireCopyLink",
+          `<p>${t("questionnaireCopied")}</p>`,
+          null,
+        );
+      } catch {
+        dialog(
+          "questionnaireCopyLink",
+          `<label>${t("respondentUrl")}<input id="respondent-copy" readonly value="${esc(id)}"></label>`,
+          null,
+        );
+        $("respondent-copy").select();
+        return;
+      }
     case "add":
       return dialog(
         "add",
@@ -514,16 +1605,57 @@ async function perform(action, args) {
         update("close", { id, requestId: secondary }),
         "close",
       );
-    case "values":
+    case "copy-json": {
+      const instance = dashboardState.instances.find((item) => item.id === id);
+      const payload = diagnosticPayload(instance);
+      try {
+        await navigator.clipboard.writeText(payload);
+        $("feedback").textContent = t("jsonCopied");
+      } catch {
+        dialog(
+          "copyJson",
+          `<p>${t("jsonCopyManual")}</p>
+          <label>${t("diagnosticJson")}<textarea id="diagnostic-copy" readonly rows="10"></textarea></label>`,
+          null,
+        );
+        const input = $("diagnostic-copy");
+        input.value = payload;
+        input.focus();
+        input.select();
+      }
+      return;
+    }
+    case "inspect-record": {
+      const { fields } = await api("record-inspect", { id });
+      return dialog("inspectRecord", recordView(fields), null);
+    }
+    case "values": {
+      const { fields } = await api("record-inspect", { id });
+      const editable = secondary
+        ? fields.filter(({ id }) => secondary.includes(id))
+        : fields.filter(
+            ({ status }) => !["inapplicable", "deferred"].includes(status),
+          );
+      return dialog("values", valuesView(editable), async (data) => {
+        const values = [...data].filter(([, value]) => value !== "");
+        if (!values.length) throw Error("valuesNoChange");
+        await api("values", {
+          id,
+          source: JSON.stringify(Object.fromEntries(values)),
+        });
+      });
+    }
+    case "values-json":
       return dialog(
-        "values",
+        "valuesAdvanced",
         `<label>${t("valuesPrompt")}<textarea name="source" rows="5" required></textarea></label>`,
         (data) => api("values", { id, source: data.get("source") }),
       );
     case "verify":
       return dialog(
         "verify",
-        `<strong>${esc(secondary)}</strong><label>${t("candidate")}<textarea name="candidate" rows="3" required></textarea></label>`,
+        `<p>${t("verificationHelp")}</p><strong>${esc(third)}</strong>
+         <label>${t("candidate")}<textarea name="candidate" rows="3" required autofocus></textarea></label>`,
         async (data) => {
           const result = await api("verify", {
             id,
@@ -531,17 +1663,33 @@ async function perform(action, args) {
             candidate: data.get("candidate"),
           });
           if (!result.matched) throw Error("mismatch");
+          $("feedback").textContent = t("verificationMatched");
         },
+        "continue",
+        true,
       );
+    case "reveal":
+      await api("reveal", { id });
+      reviewOpened.add(id);
+      return;
+    case "execution-review": {
+      const instance = dashboardState.instances.find((item) => item.id === id);
+      return dialog(
+        "reviewExecution",
+        `<p>${t("executionReviewHelp")}</p>${attemptView(latestAttempt(instance.attempts), instanceLabels(instance))}
+          <div class="actions">${instance.state === "uncertain" ? button("reveal", "reveal", id) : ""}
+          ${button("retry", "retry", id, instance.state)}</div>`,
+        null,
+      );
+    }
     case "conflict": {
-      const { response } = await api("response-inspect", {
-        id,
-        responseId: secondary,
-      });
+      const [{ response }, { fields }] = await Promise.all([
+        api("response-inspect", { id, responseId: secondary }),
+        api("record-inspect", { id }),
+      ]);
       return dialog(
         "conflict",
-        `<p>${button("working", "inspection", id)}</p>
-        <p>${t("incoming")}</p><pre>${esc(JSON.stringify(response.fields, null, 2))}</pre>
+        `${conflictView(fields, response.fields)}
         <label>${t("decision")}<select name="decision"><option value="keep">${t("keep")}</option><option value="accept">${t("accept")}</option></select></label>`,
         (data) =>
           api("resolve", {
@@ -552,8 +1700,11 @@ async function perform(action, args) {
       );
     }
     case "retry":
-      if (secondary === "failed")
-        return api("execution", { id, transition: "retry" });
+      if (secondary === "failed") {
+        await api("execution", { id, transition: "retry" });
+        if ($("editor").open) $("editor").close();
+        return;
+      }
       return dialog(
         "retry",
         `<label>${t("acknowledge")}<input type="checkbox" required></label>`,
@@ -595,13 +1746,15 @@ document.addEventListener("click", async (event) => {
   const control = event.target.closest("button[data-action]");
   if (!control || pending) return;
   pending = true;
+  $("feedback").textContent = "";
   control.disabled = true;
   try {
     await perform(control.dataset.action, JSON.parse(control.dataset.args));
-    await refresh(true);
+    await refresh(true, control);
   } catch (error) {
+    await refresh(true, control);
     if ($("editor").open) $("editor-error").textContent = t(error.message);
-    else $("notice").textContent = t(error.message);
+    else $("feedback").textContent = t(error.message);
   } finally {
     control.disabled = false;
     pending = false;
@@ -625,8 +1778,10 @@ $("edit-form").addEventListener("submit", async (event) => {
   }
 });
 $("editor").addEventListener("close", () => {
+  if ($("editor").open) return; // The same element can already hold a new dialog.
   editing = null;
   $("editor-fields").replaceChildren();
+  if (!pending) void refresh();
 });
 $("dismiss").addEventListener("click", () => {
   if (!pending) $("editor").close();

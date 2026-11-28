@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.0
+
+- Add direct Google Forms questionnaire management and polling through VeraFlow Integrations v0.2.0. Keep the manual Apps Script path available.
+- Improve Workflows with actionable blockers, private record and provenance inspection, blind verification, latest execution summaries, and copyable diagnostic JSON. Keep editor links available for closed questionnaires.
+- The worker and CLI require the source checkout. Web stays at 0.6.0. [Release notes / 发行说明](docs/binary-release-notes.md)
+
 ## 0.27.0
 
 - Add versioned workflows, persistent instances, a local response inbox and a background autofill queue. Desktop opens the local workflow dashboard, and the source-checkout CLI manages the same records and queue.

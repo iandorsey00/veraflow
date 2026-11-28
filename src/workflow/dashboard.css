@@ -152,3 +152,405 @@ summary {
   outline: 0.16rem solid var(--accent);
   outline-offset: 0.15rem;
 }
+
+.questionnaire {
+  margin-top: 0.85rem;
+  padding-left: 0.8rem;
+  border-left: 1px solid var(--rule);
+}
+.confirmation input {
+  display: inline;
+  width: auto;
+  margin-inline-end: 0.35rem;
+}
+
+:root {
+  --quiet: color-mix(in srgb, CanvasText 3%, Canvas);
+  --warning: #83420b;
+  --success: #25633d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --warning: #ffc087;
+    --success: #9ae0b2;
+  }
+}
+
+header,
+main {
+  max-width: 66rem;
+}
+
+header {
+  padding-block: 0.8rem;
+}
+
+.wordmark {
+  font-size: 1.15rem;
+  letter-spacing: -0.025em;
+}
+
+h1 {
+  font-size: clamp(1.8rem, 5vw, 2.35rem);
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  margin-block: 0 0.65rem;
+}
+
+h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+#notice,
+#feedback {
+  color: var(--subdued);
+  margin-block: 0.5rem;
+}
+
+#notice:empty,
+#feedback:empty,
+.actions:empty {
+  display: none;
+}
+
+.operations {
+  margin-top: 1.25rem;
+  padding: 1rem clamp(0.8rem, 3vw, 1.2rem);
+  background: var(--quiet);
+  border: 1px solid var(--rule);
+  border-radius: 0.45rem;
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.3rem;
+  margin-block: 0.4rem;
+}
+
+.metrics dt,
+.instance-id,
+#inbox time {
+  font-size: 0.84rem;
+  color: var(--subdued);
+}
+
+.metrics dd {
+  margin: 0;
+}
+
+.system-status {
+  align-items: center;
+}
+
+.system-toggle {
+  margin-inline-start: auto;
+}
+
+button,
+a.primary {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.7rem;
+  box-sizing: border-box;
+  min-height: 2.45rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.35rem;
+  color: var(--surface);
+  background: var(--accent);
+  text-decoration: none;
+}
+
+button[data-action="stop"][data-args="[true]"],
+button[data-action="cancel"] {
+  color: var(--warning);
+}
+
+.section-heading,
+.instance-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.section-heading h2 {
+  margin-bottom: 0;
+}
+
+.definition {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  column-gap: 1rem;
+}
+
+.definition details {
+  grid-column: 1 / -1;
+}
+
+.instance {
+  padding-block: 1.15rem 1.5rem;
+}
+
+.instance-heading .instance-id {
+  margin: 0.12rem 0 0;
+}
+
+.badge {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+
+.badge.positive {
+  color: var(--success);
+}
+
+.badge.warning {
+  color: var(--warning);
+}
+
+ul.progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));
+  gap: 0.45rem;
+  list-style: none;
+  padding: 0;
+  margin-block: 0.8rem;
+}
+
+.progress li {
+  min-width: 0;
+  border-top: 2px solid var(--rule);
+  padding: 0.3rem 0.45rem;
+  background: var(--quiet);
+}
+
+.progress li[data-stage-status="stageDone"] {
+  border-color: var(--success);
+}
+
+.progress li[data-stage-status="stageBlocked"] {
+  border-color: var(--warning);
+}
+
+.progress li[data-stage-status="stageActive"] {
+  border-color: var(--accent);
+}
+
+.progress small {
+  display: block;
+}
+
+.blockers {
+  padding-inline-start: 1.3rem;
+}
+
+.blockers li + li {
+  margin-top: 0.4rem;
+}
+
+.blockers button {
+  margin-inline-start: 0.3rem;
+}
+
+.instance-actions {
+  margin-block: 0.75rem;
+}
+
+.questionnaire-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+}
+
+.questionnaire .actions {
+  column-gap: 0.85rem;
+}
+
+details {
+  margin-top: 0.55rem;
+}
+
+summary {
+  color: var(--ink);
+  padding-block: 0.15rem;
+  width: fit-content;
+  max-width: 100%;
+}
+
+details[open] > summary {
+  margin-bottom: 0.4rem;
+}
+
+details details {
+  margin-inline-start: 0.75rem;
+}
+
+.execution-summary {
+  margin-block: 0.9rem 0.65rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--quiet);
+}
+
+.attempt + .attempt {
+  margin-top: 0.7rem;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.timeline li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1rem;
+  padding-block: 0.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.timeline time {
+  color: var(--subdued);
+  font-size: 0.84rem;
+}
+
+#inbox p,
+#admin-actions {
+  overflow-wrap: anywhere;
+}
+
+dialog {
+  width: min(38rem, calc(100% - 1.75rem));
+  box-sizing: border-box;
+  max-height: calc(100dvh - 1.75rem);
+}
+
+dialog.blind::backdrop {
+  background: var(--surface);
+}
+
+body:has(dialog.blind[open]) > :is(header, main) {
+  visibility: hidden;
+}
+
+dialog p {
+  margin-block: 0.2rem 0.65rem;
+}
+
+#edit-form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 4.5rem);
+}
+
+#editor-fields {
+  overflow: auto;
+  padding: 0.25rem;
+  margin-inline: -0.25rem;
+}
+
+#editor-error:empty {
+  display: none;
+}
+
+#edit-form > .actions {
+  flex-shrink: 0;
+  padding-top: 0.7rem;
+}
+
+select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.field-help {
+  display: block;
+  font-weight: normal;
+}
+
+.record-fields {
+  margin-block: 0;
+}
+
+.record-fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.25rem 0.8rem;
+  padding-block: 0.55rem;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.record-fields > div > dt {
+  font-weight: 600;
+}
+
+.record-fields dd {
+  margin: 0;
+}
+
+.record-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.field-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+}
+
+.provenance-values dt {
+  color: var(--subdued);
+  font-size: 0.85rem;
+}
+
+.provenance-values dd + dt {
+  margin-top: 0.35rem;
+}
+
+@media (max-width: 36rem) {
+  .system-toggle {
+    margin-inline-start: 0;
+    flex-basis: 100%;
+  }
+
+  .record-fields > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+pre.diagnostic-json {
+  background: var(--quiet);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 0.75rem;
+  max-height: min(20rem, 45dvh);
+  overflow: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+}

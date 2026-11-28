@@ -70,3 +70,59 @@ export function collectionProvider(id: string) {
   if (!provider) throw Error("unsupportedCollectionProvider");
   return provider;
 }
+
+export type ProviderOperation =
+  "inspect" | "create" | "publish" | "recover" | "close";
+export type QuestionnaireState =
+  | "missing"
+  | "building"
+  | "uncertain"
+  | "draft"
+  | "active"
+  | "closing"
+  | "closed"
+  | "unavailable";
+
+export type ProviderQuestionnaire = {
+  state: QuestionnaireState;
+  formId?: string;
+  editUrl?: string;
+  respondentUrl?: string;
+  mapping?: { id: string; field: string; choices?: [string, string][] }[];
+  responseIds?: string[];
+  recovering?: boolean;
+  diagnostic?: string;
+};
+
+export type ManagedQuestionnaire = {
+  connectionId?: string;
+  connectionUrl?: string; // Historical browser connector binding.
+  view?: ProviderQuestionnaire;
+  pending?: ProviderOperation;
+  creationUncertain?: true;
+  error?: string;
+};
+
+export interface ConnectedCollectionProvider {
+  configure(id: string, config: string): Promise<void> | void;
+  connect(id: string): Promise<string>;
+  test(id: string): Promise<void>;
+  forget(id: string): Promise<void> | void;
+  operate(
+    id: string,
+    operation: ProviderOperation,
+    request: CollectionRequest,
+    authorized: boolean,
+    previous: ProviderQuestionnaire | undefined,
+    checkpoint: (view: ProviderQuestionnaire) => Promise<void>,
+    workflowTitle?: string,
+  ): Promise<ProviderQuestionnaire>;
+  responses(
+    id: string,
+    request: CollectionRequest,
+    view: ProviderQuestionnaire,
+  ): AsyncIterable<
+    { response: unknown } | { responseId: string; code: string }
+  >;
+  disconnect(): Promise<void> | void;
+}

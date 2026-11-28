@@ -6,6 +6,7 @@ import {
   createInstance,
   findInstance,
   ingestResponse,
+  providerIntakeRecovered,
   registerWorkflow,
   requestQuestionnaire,
   resolveResponse,
@@ -39,14 +40,38 @@ export function workflowStatus(db: WorkflowDatabase) {
     instances: state.instances.map(
       ({ form: _form, record: _record, receipts, requests, ...instance }) => ({
         ...instance,
-        requests: requests.map(
-          ({ request, provider, respondentUrl, closed }) => ({
-            id: request.requestId,
-            provider,
-            respondentUrl,
-            closed,
-          }),
-        ),
+        requests: requests.map((round) => ({
+          id: round.request.requestId,
+          provider: round.provider,
+          closed: round.closed,
+          respondentUrl: round.remote
+            ? !round.remote.pending && !round.remote.error
+              ? round.remote.view?.respondentUrl
+              : undefined
+            : round.respondentUrl,
+          received: receipts.filter(
+            ({ requestId, disposition }) =>
+              requestId === round.request.requestId &&
+              disposition === "accepted",
+          ).length,
+          ...(round.remote
+            ? {
+                remote: {
+                  state: round.remote.view?.state,
+                  editUrl:
+                    round.remote.view?.formId &&
+                    /^[a-zA-Z0-9_-]{1,512}$/.test(round.remote.view.formId)
+                      ? `https://docs.google.com/forms/d/${round.remote.view.formId}/edit`
+                      : undefined,
+                  pending: round.remote.pending,
+                  error: round.remote.error ?? round.remote.view?.diagnostic,
+                  recovering: round.remote.view?.recovering,
+                  creationUncertain: round.remote.creationUncertain,
+                  intakeRecovered: providerIntakeRecovered({ receipts }, round),
+                },
+              }
+            : {}),
+        })),
         responses: receipts.map(({ id, requestId, disposition }) => ({
           id,
           requestId,
