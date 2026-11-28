@@ -1,0 +1,10 @@
+{
+  "name": "veraflow-integrations",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional external integrations for VeraFlow",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check google-forms/Code.js && node --test"
+  }
+}
