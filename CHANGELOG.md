@@ -2,6 +2,13 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## v0.2.0
+
+- Add the preferred Google Forms REST connector for **VeraFlow v0.28.0**. Run the worker from its source checkout with this v0.2.0 checkout alongside it. [Installation and OAuth](forms-rest/README.md)
+- Use ordinary-browser Desktop OAuth with PKCE, only `drive.file`, and OS credential storage. Create unpublished drafts, publish and close after explicit approval, and poll responses directly with complete pagination.
+- Experiments 12B and 12C confirmed live refresh, all eight question types, Unicode, exact numeric strings, pagination, stable IDs, and closure. Experiment 13 confirmed native response application, blind verification, five matching destination fields, deduplication, restart recovery, and historical response preservation. Descriptive naming is covered by automated tests.
+- Keep the manual Apps Script adapter. External Testing grants expire after seven days. Longer unattended authorization, in-flight crashes, and response ID equivalence between providers remain unverified live.
+
 ## v0.1.0 — 2026-11-27
 
 Initial stable release of VeraFlow Integrations. The Google Forms adapter exchanges collection requests and responses with VeraFlow using the v1 contract at revision `8c43c11`.

@@ -1,11 +1,11 @@
 {
   "name": "veraflow-integrations",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Optional external integrations for VeraFlow",
   "scripts": {
-    "test": "node --test",
-    "check": "node scripts/check.cjs && node --test",
+    "test": "node --test tests",
+    "check": "node scripts/check.cjs && npm test",
     "check:contract": "node scripts/verify-native-contract.cjs"
   },
   "license": "MIT",
