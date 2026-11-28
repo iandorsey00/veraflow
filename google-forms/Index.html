@@ -1,123 +1,380 @@
-
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
   <base target="_top">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
+    :root { font: 16px/1.55 system-ui, sans-serif; color: #18221f; background: #f4f7f5; }
     * { box-sizing: border-box; }
-    body {
-      font-family: system-ui, sans-serif;
-      max-width: 600px;
-      margin: 48px auto;
-      padding: 20px;
-      color: #222;
-    }
-    h1 { font-size: 26px; }
-    p { color: #666; line-height: 1.5; }
-    input { margin: 16px 0; max-width: 100%; }
-    button {
-      display: block;
-      width: 100%;
-      padding: 12px;
-      border: 0;
-      border-radius: 8px;
-      background: #2563eb;
-      color: white;
-      font-size: 16px;
-      cursor: pointer;
-    }
-    button:disabled { opacity: 0.5; }
-    #status {
-      margin-top: 20px;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    #result a {
-      display: block;
-      margin-top: 12px;
-      color: #2563eb;
-      overflow-wrap: anywhere;
-    }
+    body { max-width: 56rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 2rem) 3rem; }
+    header, .row, .actions { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+    header, .row { justify-content: space-between; }
+    h1 { font-size: clamp(1.5rem, 5vw, 2.1rem); margin: .4rem 0; }
+    h2 { font-size: 1.2rem; margin: 0 0 .65rem; }
+    h3 { font-size: 1rem; overflow-wrap: anywhere; margin: 0; }
+    p { margin: .55rem 0; overflow-wrap: anywhere; }
+    section, article { border: 1px solid #ccd8d2; border-radius: .6rem; padding: 1rem; background: white; }
+    section { margin: 1rem 0; }
+    article + article { margin-top: .7rem; }
+    section article { background: #f8faf9; }
+    button, select { font: inherit; padding: .45rem .7rem; border-radius: .35rem; border: 1px solid #427664; }
+    button { cursor: pointer; color: #133e30; background: #edf6f0; }
+    button[type="submit"] { color: white; background: #205a46; }
+    button:disabled { opacity: .65; cursor: wait; }
+    :focus-visible { outline: 3px solid #176caa; outline-offset: 3px; }
+    input[type="file"] { font: inherit; max-width: 100%; }
+    a { color: #154f3b; padding: .35rem 0; }
+    .label { display: block; margin-bottom: .35rem; }
+    [hidden] { display: none !important; }
+    .error { color: #922c25; }
+    #status { min-height: 1.6rem; }
   </style>
 </head>
 <body>
-  <h1>VeraFlow Google Forms Adapter</h1>
-  <p>Upload a VeraFlow collection request to create
-     a Google Forms questionnaire.</p>
+  <header>
+    <h1 data-t="title">VeraFlow Google Forms</h1>
+    <label><span data-t="language">Language</span>
+      <select id="language"><option value="en">English</option><option value="zh-CN">简体中文</option></select>
+    </label>
+  </header>
 
-  <input id="request" type="file"
-         accept=".json,application/json">
+  <section aria-labelledby="upload-title">
+    <h2 id="upload-title" data-t="upload">Upload collection request</h2>
+    <p data-t="uploadHelp">Use the collection request JSON from VeraFlow. Publish completed drafts in Google Forms after review.</p>
+    <form id="upload-form">
+      <label class="label" for="request" data-t="requestFile">Request JSON file</label>
+      <div class="actions">
+        <input id="request" type="file" accept=".json,application/json" required>
+        <button type="submit" data-t="create">Create or resume</button>
+      </div>
+    </form>
+  </section>
 
-  <button id="create" onclick="submitRequest()">
-    Create questionnaire
-  </button>
+  <div id="status" role="status" aria-live="polite"></div>
 
-  <div id="status" role="status"
-       aria-live="polite"></div>
-  <div id="result"></div>
+  <section aria-labelledby="settings-title">
+    <h2 id="settings-title" data-t="settings">Response folder and recovery</h2>
+    <p id="settings-status"></p>
+    <div class="actions">
+      <button id="folder" data-t="setupFolder">Set up response folder</button>
+      <button id="sweep" data-t="recoverRecent">Run recovery and reconcile triggers</button>
+    </div>
+    <div class="actions">
+      <label for="interval" data-t="interval">Recovery interval (minutes)</label>
+      <select id="interval">
+        <option>5</option><option>10</option><option>15</option><option>30</option><option selected>60</option>
+      </select>
+      <button id="schedule" data-t="schedule">Enable or update schedule</button>
+      <button id="disable" data-t="disable">Disable schedule</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="forms-title">
+    <div class="row">
+      <h2 id="forms-title" data-t="forms">Registered questionnaires</h2>
+      <button id="refresh" data-t="refresh">Refresh</button>
+    </div>
+    <div id="forms"></div>
+    <div class="actions" id="pagination" hidden>
+      <button id="previous" data-t="previous">Previous page</button>
+      <span id="page-number"></span>
+      <button id="next" data-t="next">Next page</button>
+    </div>
+  </section>
 
   <script>
-    async function submitRequest() {
-      const input = document.getElementById("request");
-      const button = document.getElementById("create");
-      const status = document.getElementById("status");
-      const result = document.getElementById("result");
-
-      result.replaceChildren();
-
-      if (!input.files.length) {
-        status.textContent = "Select a request JSON file.";
-        return;
+    const translations = {
+      en: {
+        title: "VeraFlow Google Forms", language: "Language", upload: "Upload collection request",
+        uploadHelp: "Use the collection request JSON from VeraFlow. Publish completed drafts in Google Forms after review.",
+        requestFile: "Request JSON file", create: "Create or resume", settings: "Response folder and recovery",
+        setupFolder: "Set up response folder", recoverRecent: "Run recovery and reconcile triggers",
+        interval: "Recovery interval (minutes)", schedule: "Enable or update schedule", disable: "Disable schedule",
+        forms: "Registered questionnaires", refresh: "Refresh", previous: "Previous page", next: "Next page",
+        page: "Page {current} of {total}", working: "Working…", done: "Done.",
+        loading: "Loading…", empty: "No questionnaires yet.", configured: "Response folder configured.",
+        unconfigured: "Set up the response folder before creating a questionnaire.", scheduled: "Scheduled every {minutes} minutes.",
+        unscheduled: "Scheduled recovery is off.", scheduleIssue: "The recovery schedule needs attention. Enable or update it again.",
+        active: "Active", draft: "Draft", closing: "Closing", closed: "Closed", building: "Creation in progress",
+        uncertain: "Creation needs review", legacy: "Legacy registration", installed: "Submission trigger installed.",
+        missing: "Submission trigger missing.", removed: "Submission trigger removed.", unavailable: "Unavailable", unavailableHelp: "Check access in Google Forms.",
+        edit: "Open editor", respond: "Open respondent link", close: "Close questionnaire", recover: "Run full recovery",
+        closeConfirm: "Stop accepting new responses and recover existing submissions? Existing response files are preserved.",
+        disableConfirm: "Disable scheduled recovery and automatic trigger reconciliation?",
+        lastRecovery: "Last completed scan through {date}.", pending: "Recovery has more work. Run again to continue.",
+        buildingHelp: "Upload the same request again to continue this draft.",
+        uncertainHelp: "Search Google Drive for the unpublished draft with this request ID in its title.",
+        attach: "Attach existing draft", reset: "Clear interrupted attempt", idPrompt: "Enter the form ID from its editor URL.",
+        resetConfirm: "Clear this attempt only after checking Google Drive and confirming no draft was created. Continue?",
+        created: "Questionnaire created.", existing: "Using the existing questionnaire.", folderReady: "Response folder ready.",
+        recovered: "Exported {exported}, already exported {duplicates}.", recoveryErrors: "Forms with errors or operations that failed: {errors}. Check questionnaire status.",
+        responseId: "Response ID {id}.", checkError: "Operation failed. Check the dashboard or Apps Script and retry."
+      },
+      "zh-CN": {
+        title: "VeraFlow Google 表单", language: "语言", upload: "上传采集请求",
+        uploadHelp: "使用 VeraFlow 导出的采集请求 JSON。检查草稿后，请在 Google 表单中手动发布。",
+        requestFile: "请求 JSON 文件", create: "创建或继续", settings: "答复文件夹与恢复",
+        setupFolder: "设置答复文件夹", recoverRecent: "运行恢复并检查触发器", interval: "恢复间隔（分钟）",
+        schedule: "启用或更新计划", disable: "停用计划", forms: "已登记问卷", refresh: "刷新", previous: "上一页", next: "下一页",
+        page: "第 {current} 页，共 {total} 页", working: "正在处理…", done: "已完成。", loading: "正在加载…", empty: "暂无问卷。",
+        configured: "答复文件夹已设置。", unconfigured: "创建问卷前请先设置答复文件夹。",
+        scheduled: "每 {minutes} 分钟运行一次。", unscheduled: "定时恢复已停用。",
+        scheduleIssue: "恢复计划异常，请重新设置。", active: "正在收集", draft: "草稿",
+        closing: "正在关闭", closed: "已关闭", building: "创建尚未完成", uncertain: "需要确认创建结果",
+        legacy: "旧版登记", installed: "已安装提交触发器。", missing: "缺少提交触发器。", removed: "已移除提交触发器。",
+        unavailable: "不可用", unavailableHelp: "请检查 Google 表单的访问权限。",
+        edit: "打开编辑器", respond: "打开填写链接", close: "关闭问卷", recover: "执行完整恢复",
+        closeConfirm: "停止接收新答复并恢复现有答复？已导出的文件将保留。",
+        disableConfirm: "停用定时恢复和自动触发器检查？", lastRecovery: "上次扫描截至 {date}。",
+        pending: "恢复尚未完成，请再次运行以继续。", buildingHelp: "再次上传同一请求以继续创建。",
+        uncertainHelp: "请在 Google 云端硬盘中查找标题含有该请求 ID、尚未发布的草稿。",
+        attach: "关联已有草稿", reset: "清除中断记录", idPrompt: "请输入编辑器网址中的表单 ID。",
+        resetConfirm: "请先在 Google 云端硬盘中确认没有生成草稿。确定清除这次中断记录吗？",
+        created: "问卷已创建。", existing: "正在使用已有问卷。", folderReady: "答复文件夹已就绪。",
+        recovered: "已导出 {exported} 份，已有 {duplicates} 份。", recoveryErrors: "失败次数：{errors}。请检查问卷状态。",
+        responseId: "答复 ID {id}。", checkError: "操作失败，请检查管理页面或 Apps Script 后重试。"
       }
+    };
 
-      const file = input.files[0];
+    const errorChinese = {
+      BUSY: "另一项操作正在运行，请稍后重试。",
+      JSON_SYNTAX: "请选择严格的 UTF-8 JSON 文件。", JSON_SIZE: "JSON 文件超过 1 MiB。",
+      JSON_DEPTH: "JSON 嵌套超过 12 层。", JSON_KEYS: "JSON 对象不能含有重复的键（包括转义后相同的键）。",
+      JSON_NUMBER: "JSON 数值必须是有限值。", REQUEST_SCHEMA: "请求不符合 VeraFlow v1 采集请求格式。",
+      FORM_SIZE: "问卷最多支持 150 道题，请拆分请求。", FORM_TEXT: "题目标题或说明过长，请缩短。",
+      CHOICE_LABELS: "选项标签须唯一、单行、无首尾空白且不超过 300 字符。",
+      STORAGE: "元数据超出存储限额，请拆分请求或使用另一个 Apps Script 项目。",
+      FORM_TRIGGER: "无法安装提交触发器，请检查授权和配额后重试。",
+      TRIGGER_QUOTA: "触发器名额已用完，请关闭已完成的问卷或移除不用的触发器。",
+      LEGACY: "此请求 ID 属于旧版问卷，请使用现有链接或在 VeraFlow 中创建新请求。",
+      CONFLICT: "此请求 ID 已绑定到内容不同的请求。", FOLDER: "请设置或恢复答复文件夹，并检查云端硬盘授权。",
+      UNCERTAIN_CREATE: "保存表单 ID 之前操作中断，请在管理页面处理草稿。",
+      CREATE_FAILED: "创建中断，请刷新并重新上传同一请求。", DRAFT_CHANGED: "未完成的草稿已被修改，请恢复原题目布局。",
+      DRAFT_PUBLISHED: "请确认未完成的草稿支持发布，而且当前未发布。",
+      DRAFT_ID: "无法关联草稿，请检查表单 ID、草稿标题和访问权限。",
+      DRAFT_METADATA: "待完成问卷的登记信息无效，请根据私有备份核对脚本属性。",
+      FORM_UNKNOWN: "问卷未登记。", DASHBOARD: "无法加载管理页面，请检查 Apps Script 授权。",
+      ANSWER_INVALID: "答复包含无效内容，请在 Google 表单中检查该答复。",
+      ANSWER_REQUIRED: "答复缺少必填内容，请在 Google 表单中检查该答复。",
+      ANSWER_CHOICE: "选项标签与登记内容不符，请恢复原有选项。",
+      UNKNOWN_ITEM: "答复中有未登记或重复题目，请检查表单布局。",
+      RESPONSE_SCHEMA: "答复无法转换为 VeraFlow v1 格式，请检查该答复。",
+      RESPONSE_SIZE: "答复超过 1 MiB 上限。", FOLDER_CHANGED: "仍有未完成的导出，请恢复原答复文件夹。",
+      EXPORT: "云端硬盘未确认导出，请检查权限或配额并重新运行恢复。",
+      EXPORT_MOVED: "请将待确认的答复文件恢复到原文件名和文件夹。",
+      CLOSE: "无法完成关闭，请检查表单权限并重试。", RECOVERY: "恢复失败，请检查表单与云端硬盘配置后重试。",
+      SCHEDULE_INTERVAL: "请选择有效的恢复间隔。", SCHEDULE: "无法更新恢复计划，请检查触发器权限与配额。"
+    };
 
-      if (file.size > 1048576) {
-        status.textContent = "Request exceeds 1 MiB.";
-        return;
+    const $ = id => document.getElementById(id);
+    let language = navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+    let dashboard = null;
+    let page = 0;
+    let statusMessage = null;
+    let busy = false;
+
+    function t(key, data = {}) {
+      return translations[language][key].replace(/\{(\w+)\}/g, (_, name) => data[name]);
+    }
+
+    function status(key, data, error) {
+      statusMessage = { key, data, error };
+      renderStatus();
+    }
+
+    function errorText(error) {
+      const match = /\[([A-Z_]+)\]\s*(.*)/.exec(error?.message || "");
+      const code = error?.code || match?.[1];
+      if (language === "zh-CN" && errorChinese[code]) return errorChinese[code];
+      if (match?.[2]) return match[2];
+      const english = {
+        ANSWER_INVALID: "Check the answer in Forms.",
+        ANSWER_REQUIRED: "Review missing required answers in Forms.",
+        ANSWER_CHOICE: "Restore the original choice labels in Forms.",
+        UNKNOWN_ITEM: "Check the form against the registered layout.",
+        RESPONSE_SCHEMA: "Check the response or registration format.",
+        RESPONSE_SIZE: "The response exceeds 1 MiB.",
+        FOLDER: "Check the configured response folder.",
+        FOLDER_CHANGED: "Restore the original response folder.",
+        EXPORT: "Check Drive access and quota, then retry recovery.",
+        EXPORT_MOVED: "Restore the response file to its original name and folder.",
+        TRIGGER_QUOTA: "Free a trigger slot and rerun recovery.",
+        FORM_TRIGGER: "Check authorization or trigger quota, then rerun recovery."
+      };
+      return code && english[code] || t("checkError");
+    }
+
+    function renderStatus() {
+      const message = statusMessage;
+      $("status").className = message?.error ? "error" : "";
+      $("status").textContent = message?.error ? errorText(message.error) :
+        message?.key ? t(message.key, message.data) : "";
+      if (message?.data?.more) $("status").append(" " + t("pending"));
+      if (message?.data?.errors) $("status").append(" " + t("recoveryErrors", message.data));
+    }
+
+    function rpc(name, ...args) {
+      return new Promise((resolve, reject) => {
+        const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+        runner[name](...args);
+      });
+    }
+
+    function text(tag, value) {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      return element;
+    }
+
+    function button(key, action) {
+      const element = text("button", t(key));
+      element.type = "button";
+      element.disabled = busy;
+      element.addEventListener("click", action);
+      return element;
+    }
+
+    function link(row, url, key) {
+      if (!url) return;
+      let parsed;
+      try { parsed = new URL(url); } catch { return; }
+      if (parsed.origin !== "https://docs.google.com" || !parsed.pathname.startsWith("/forms/")) return;
+      const anchor = text("a", t(key));
+      anchor.href = parsed.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      row.append(anchor);
+    }
+
+    function dateLabel(value) {
+      return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(value);
+    }
+
+    function recoveryMessage(result) {
+      status("recovered", result, result.error);
+    }
+
+    function renderQuestionnaire(form) {
+      const article = document.createElement("article");
+      article.append(text("h3", form.requestId));
+      article.append(text("p", [t(form.state), form.legacy && t("legacy"), t(form.trigger)].filter(Boolean).join(" · ")));
+      if (form.unavailable) article.append(text("p", t("unavailableHelp")));
+      if (form.lastRecovery) article.append(text("p", t("lastRecovery", { date: dateLabel(form.lastRecovery) })));
+      if (form.recovering) article.append(text("p", t("pending")));
+      if (form.recoveryError) {
+        const error = form.recoveryError;
+        const detail = text("p", errorText(error) + (error.responseId ? " " + t("responseId", { id: error.responseId }) : ""));
+        detail.className = "error";
+        article.append(detail);
       }
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      link(actions, form.editUrl, "edit");
+      link(actions, form.responderUrl, "respond");
+      actions.append(button("recover", () => perform(() => rpc("recoverQuestionnaire", form.formId), recoveryMessage)));
+      if (form.state !== "closed") {
+        actions.append(button("close", () => {
+          if (confirm(t("closeConfirm"))) perform(() => rpc("closeQuestionnaire", form.formId), recoveryMessage);
+        }));
+      }
+      article.append(actions);
+      return article;
+    }
 
-      button.disabled = true;
-      status.textContent = "Creating questionnaire…";
+    function renderDraft(draft) {
+      const article = document.createElement("article");
+      article.append(text("h3", draft.requestId), text("p", t(draft.state)),
+        text("p", t(draft.state === "building" ? "buildingHelp" : "uncertainHelp")));
+      if (draft.state === "uncertain") {
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        actions.append(button("attach", () => {
+          const id = prompt(t("idPrompt"))?.trim();
+          if (id) perform(() => rpc("resolveInterruptedCreation", draft.requestId, id));
+        }), button("reset", () => {
+          if (confirm(t("resetConfirm"))) perform(() => rpc("resolveInterruptedCreation", draft.requestId, ""));
+        }));
+        article.append(actions);
+      }
+      return article;
+    }
 
+    function render() {
+      document.documentElement.lang = language;
+      document.querySelectorAll("[data-t]").forEach(element => { element.textContent = t(element.dataset.t); });
+      document.querySelectorAll("button").forEach(element => { element.disabled = busy; });
+      const forms = $("forms");
+      forms.replaceChildren();
+      if (dashboard) {
+        const { triggerCount, interval } = dashboard.schedule;
+        const schedule = triggerCount === 1 && interval ? t("scheduled", { minutes: interval })
+          : triggerCount || interval ? t("scheduleIssue") : t("unscheduled");
+        $("settings-status").textContent = t(dashboard.folderConfigured ? "configured" : "unconfigured") + " " + schedule;
+        if (!dashboard.forms.length && !dashboard.drafts.length) forms.append(text("p", t("empty")));
+        forms.append(...dashboard.drafts.map(renderDraft), ...dashboard.forms.map(renderQuestionnaire));
+        $("pagination").hidden = dashboard.pages <= 1;
+        $("previous").disabled = busy || dashboard.page <= 0;
+        $("next").disabled = busy || dashboard.page >= dashboard.pages - 1;
+        $("page-number").textContent = t("page", { current: dashboard.page + 1, total: dashboard.pages });
+        $("folder").disabled = busy || dashboard.folderConfigured;
+      }
+      renderStatus();
+    }
+
+    async function perform(operation, onSuccess = () => status("done")) {
+      if (busy) return;
+      busy = true;
+      status("working");
+      render();
       try {
-        const content = await file.text();
-        JSON.parse(content);
-
-        google.script.run
-          .withSuccessHandler(function(data) {
-            button.disabled = false;
-            status.textContent =
-              "Questionnaire: " + data.status +
-              "\nRequest ID: " + data.requestId;
-
-            const edit = document.createElement("a");
-            edit.href = data.editUrl;
-            edit.target = "_blank";
-            edit.rel = "noopener noreferrer";
-            edit.textContent = "Review and publish questionnaire";
-            result.appendChild(edit);
-
-            const responder = document.createElement("a");
-            responder.href = data.responderUrl;
-            responder.target = "_blank";
-            responder.rel = "noopener noreferrer";
-            responder.textContent = "Open respondent link";
-            result.appendChild(responder);
-          })
-          .withFailureHandler(function(error) {
-            button.disabled = false;
-            status.textContent = error.message ||
-              String(error);
-          })
-          .ingestRequest(content);
-
+        onSuccess(await operation());
       } catch (error) {
-        button.disabled = false;
-        status.textContent = error.message;
+        status(null, null, error);
+      } finally {
+        try {
+          dashboard = await rpc("getDashboard", page);
+          page = dashboard.page;
+          if (dashboard.schedule.interval) $("interval").value = String(dashboard.schedule.interval);
+        } catch (error) {
+          if (!statusMessage.error) status(null, null, error);
+        }
+        busy = false;
+        render();
       }
     }
+
+    $("language").value = language;
+    $("language").addEventListener("change", () => { language = $("language").value; render(); });
+    $("upload-form").addEventListener("submit", event => {
+      event.preventDefault();
+      const file = $("request").files[0];
+      if (!file) return;
+      perform(async () => {
+        if (file.size > 1048576) throw Error("[JSON_SIZE] Exchange JSON exceeds 1 MiB.");
+        let content;
+        try {
+          // Keep the BOM in the string so both byte-limit checks include it.
+          content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+        } catch {
+          throw Error("[JSON_SYNTAX] Select a strict UTF-8 JSON file.");
+        }
+        return rpc("ingestRequest", content);
+      }, result => {
+        page = 0;
+        status(result.status === "building" ? "buildingHelp" : result.status);
+      });
+    });
+    $("folder").addEventListener("click", () => perform(() => rpc("setupResponseFolder"), () => status("folderReady")));
+    $("sweep").addEventListener("click", () => perform(() => rpc("recoverCollectionResponses"), recoveryMessage));
+    $("schedule").addEventListener("click", () => perform(() => rpc("setupScheduledRecovery", Number($("interval").value))));
+    $("disable").addEventListener("click", () => {
+      if (confirm(t("disableConfirm"))) perform(() => rpc("disableScheduledRecovery"));
+    });
+    $("previous").addEventListener("click", () => { page--; perform(() => Promise.resolve(), () => status(null)); });
+    $("next").addEventListener("click", () => { page++; perform(() => Promise.resolve(), () => status(null)); });
+    $("refresh").addEventListener("click", () => perform(() => Promise.resolve()));
+    perform(() => Promise.resolve(), () => status(null));
   </script>
 </body>
 </html>

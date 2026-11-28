@@ -1,7 +1,4 @@
-cd ~/dev/veraflow-integrations
-
-cat > .gitignore <<'EOF'
-# Google Apps Script credentials and project bindings
+# Apps Script credentials and project bindings
 .clasprc.json
 .clasp.json
 credentials.json
@@ -17,9 +14,6 @@ node_modules/
 .DS_Store
 *.log
 
-# Private experimental data
+# Keep all real requests, responses and backups in these local folders
 private/
 responses/
-EOF
-
-cat .gitignore

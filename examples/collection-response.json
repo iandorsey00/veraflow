@@ -1,0 +1,17 @@
+{
+  "format": "veraflow-collection-response",
+  "version": 1,
+  "requestId": "fictional-eight-types-001",
+  "responseId": "fictional-response-001",
+  "submittedAt": "2024-02-29T18:30:00.000Z",
+  "fields": {
+    "职位": "软件架构师",
+    "notes": "第一行\n第二行",
+    "email": "worker@example.invalid",
+    "start_date": "2024-02-29",
+    "rate": "+001.250e2",
+    "remote": "true",
+    "status": "employed",
+    "region": "west"
+  }
+}
