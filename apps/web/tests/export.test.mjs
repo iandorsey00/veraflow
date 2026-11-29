@@ -72,9 +72,9 @@ test("exports a locked-down file and strips saved session data", async (t) => {
   assert.match(html, /form-action 'none'/);
   assert.match(
     html,
-    /Created with<\/span> <a href="https:\/\/github\.com\/iandorsey00\/veraflow\/tree\/main\/apps\/web"[^>]*>VeraFlow Web<\/a> v/,
+    /Created with<\/span> <a href="https:\/\/github\.com\/iandorsey00\/veraflow"[^>]*>VeraFlow<\/a> Web v/,
   );
-  assert.ok(html.includes(`VeraFlow Web</a> v${version}`));
+  assert.ok(html.includes(`VeraFlow</a> Web v${version}`));
   for (const [tag, directive] of [
     ["script", "script-src"],
     ["style", "style-src"],

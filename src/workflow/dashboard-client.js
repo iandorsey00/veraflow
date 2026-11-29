@@ -1,4 +1,122 @@
 const labels = {
+  importAccepted: [
+    "Response imported. Follow the next action on the instance, including any required verification.",
+    "已导入答复。请按实例提示继续，包括所需的独立核验。",
+  ],
+  importDuplicate: [
+    "This response was already received. No changes were applied.",
+    "已收到此答复，此次未应用任何更改。",
+  ],
+  importConflict: [
+    "Response imported with a conflict. Choose Review conflict on the instance.",
+    "已导入答复，但存在冲突。请选择实例中的检查冲突。",
+  ],
+  responseRequestMismatch: [
+    "This response belongs to a different questionnaire. Select the response for this request.",
+    "此答复属于另一份问卷，请选择当前问卷的答复。",
+  ],
+  destinationFingerprint: [
+    "Destination fingerprint (SHA-256)",
+    "目标指纹（SHA-256）",
+  ],
+  destinationWorkflowRevision: ["Workflow revision", "工作流修订版"],
+  destinationRevision: ["Destination revision", "目标修订版"],
+  destinationScope: [
+    "Authorization covers subsequent instances of this exact workflow revision and destination fingerprint. Execution policy and independent verification still apply. Changed destinations require separate authorization.",
+    "授权适用于使用此工作流修订版和目标指纹的后续实例。仍须满足运行策略与独立核验要求。目标变更后须单独授权。",
+  ],
+  opField: ["Field", "字段"],
+  opPlan: ["Planned action", "计划操作"],
+  opAttempted: ["Attempted", "已尝试"],
+  opApplied: ["Applied in browser", "已在浏览器应用"],
+  opReadback: ["Readback", "读回"],
+  opOutcome: ["Outcome", "结果"],
+  opYes: ["Yes", "是"],
+  opNo: ["No", "否"],
+  readbackIncomplete: ["Readback incomplete", "读回未完成"],
+  workflowDefinitionNotFound: [
+    "The pinned workflow revision is missing. Restore the original definition before retrying.",
+    "缺少固定的工作流修订版。请恢复原定义后重试。",
+  ],
+  destinationOp_fill: ["Populate", "填写"],
+  destinationOp_clear: ["Clear if needed", "必要时清空"],
+  destinationOp_skip: ["Skip and check empty", "跳过并确认无残留"],
+  destinationOp_attempted: ["Attempted", "已尝试"],
+  destinationOp_applied: ["Applied in browser", "已在浏览器应用"],
+  destinationOp_checked: ["Read back", "已读回"],
+  destinationOp_matched: ["Matched", "一致"],
+  destinationOp_mismatched: ["Mismatch", "不一致"],
+  destinationOp_failed: ["Failed", "失败"],
+  destinationOp_uncertain: ["Uncertain", "结果不确定"],
+  workflowAttemptStale: [
+    "This attempt is no longer current.",
+    "此运行记录已不再是当前记录。",
+  ],
+  destinationOperationLog: ["Field operations", "字段操作"],
+  destinationAuthorized: ["Destination authorized", "已授权目标"],
+  destinationAcknowledge: [
+    "I authorize autofill and possible side effects for this exact workflow revision and destination fingerprint.",
+    "我授权此工作流修订版及目标指纹的自动填写及其可能产生的副作用。",
+  ],
+  destinationSideEffects: [
+    "Autofill can transmit or persist information when fields change, even without final submission.",
+    "即使没有最终提交，更改字段时也可能传输或保存信息。",
+  ],
+  destinationRevoke: ["Revoke destination authorization", "撤销目标授权"],
+  destinationAuthorize: ["Authorize destination", "授权目标"],
+  destinationInspect: ["Inspect destination", "查看目标配置"],
+  destinationFile: [
+    "Optional pinned destination file",
+    "可选的固定目标配置文件",
+  ],
+  destinationTimedOut: [
+    "The destination did not finish in the allowed time.",
+    "目标未在限定时间内完成。",
+  ],
+  destinationMappingMissing: [
+    "A record value has no compatible destination mapping.",
+    "记录值缺少兼容的目标映射。",
+  ],
+  destinationStaleValue: [
+    "An inapplicable control still holds a value. Review it before continuing.",
+    "不适用的控件仍有残留值。请先复核。",
+  ],
+  destinationControlIncompatible: [
+    "Check that the destination control is visible, editable, and supports the configured action and value.",
+    "请确认目标控件可见、可编辑且支持配置的操作和值。",
+  ],
+  destinationLocatorAmbiguous: [
+    "A destination mapping matched multiple controls.",
+    "目标映射匹配到多个控件。",
+  ],
+  destinationLocatorMissing: [
+    "A destination control did not appear.",
+    "目标控件未出现。",
+  ],
+  destinationNavigation: [
+    "The page attempted unexpected navigation. Review before retrying.",
+    "页面尝试意外跳转。重试前请复核。",
+  ],
+  destinationAuthorizationRequired: [
+    "Authorize this destination for this workflow revision before autofill.",
+    "自动填写前请授权此工作流修订版使用该目标。",
+  ],
+  destinationRevisionExists: [
+    "Use a new destination revision for changed configuration.",
+    "配置变更后请使用新的目标修订版。",
+  ],
+  destinationPinMismatch: [
+    "The destination does not match its pinned revision and fingerprint.",
+    "目标与固定的修订版和指纹不符。",
+  ],
+  destinationFileRequired: [
+    "Choose the pinned destination file.",
+    "请选择固定的目标配置文件。",
+  ],
+  invalidDestination: [
+    "The destination configuration is invalid.",
+    "目标配置无效。",
+  ],
   providerInvalidAnswer: [
     "A Google Forms answer failed native validation. Review and correct the response.",
     "Google Forms 答复未通过核流校验。请复核并更正答复。",
@@ -258,8 +376,8 @@ const labels = {
   ],
   reviewExecution: ["Review execution status", "复核运行状态"],
   executionReviewHelp: [
-    "Check the previous browser page before deciding whether to retry.",
-    "决定是否重试前，请先检查上次打开的浏览器页面。",
+    "Before retrying, inspect the previous destination and check whether information was saved or a draft was created. Retrying may repeat operations or cause duplicate side effects.",
+    "重试前请检查上次的目标，确认是否已保存信息或创建草稿。重试可能重复操作或产生重复副作用。",
   ],
   executionResult: ["Latest autofill attempt", "最近一次自动填写"],
   executionChecked: ["Fields checked", "已检查字段"],
@@ -409,8 +527,8 @@ const labels = {
   queue: ["Queue autofill", "加入自动填写队列"],
   retry: ["Retry autofill", "重试自动填写"],
   acknowledge: [
-    "I checked the previous attempt and want to fill a fresh page.",
-    "我已检查上次运行，并希望在新页面重新填写。",
+    "I checked for previous side effects and accept the risk of repeating them.",
+    "我已检查上次运行可能产生的副作用，并接受重复产生副作用的风险。",
   ],
   reveal: ["Review populated page", "复核已填写页面"],
   complete: ["Mark complete", "标记为已完成"],
@@ -475,8 +593,8 @@ const labels = {
     "输出未通过校验。请检查工作表单。",
   ],
   workflowReviewUnavailable: [
-    "This browser page is closed. To open a fresh page, retry after checking the previous attempt.",
-    "浏览器页面已关闭。请检查上次运行后重试，以打开新页面。",
+    "The previous browser session is unavailable. Check the destination directly for saved information or drafts before deciding whether to retry.",
+    "上次的浏览器会话已不可用。决定是否重试前，请直接在目标站点检查是否已保存信息或草稿。",
   ],
   workflowUnlockRequired: [
     "Use the access link or key from the current worker.",
@@ -704,6 +822,18 @@ function questionnaireActions(request, id, canClose, connection) {
     actions.visible = owner ? link(owner, "questionnaireOriginal") : "";
     return actions;
   }
+  if (request.provider === "native-file") {
+    actions.primary = primaryButton("import", "import", request.id);
+    actions.visible = button("download", "download", id, request.id);
+    if (request.respondentUrl)
+      actions.visible +=
+        button(
+          "questionnaire-copy",
+          "questionnaireCopyLink",
+          request.respondentUrl,
+        ) + link(request.respondentUrl, "openLink");
+    return actions;
+  }
   if (request.respondentUrl) {
     actions.primary = primaryButton(
       "questionnaire-copy",
@@ -795,6 +925,29 @@ function questionnaireActions(request, id, canClose, connection) {
   return actions;
 }
 
+function operationTable(operations, labels, issue) {
+  const headers = [
+    "opField",
+    "opPlan",
+    "opAttempted",
+    "opApplied",
+    "opReadback",
+    "opOutcome",
+  ];
+  const yesNo = (value) => t(value ? "opYes" : "opNo");
+  return `<div class="operation-table" tabindex="0" role="region" aria-label="${t("destinationOperationLog")}">
+    <table><thead><tr>${headers.map((name) => `<th scope="col">${t(name)}</th>`).join("")}</tr></thead>
+    <tbody>${operations
+      .map(
+        ({ field, plan, attempted, applied, checked, result }) =>
+          `<tr><th scope="row">${esc(names(labels, [field]))}</th><td>${t("destinationOp_" + plan)}</td>
+      <td>${yesNo(attempted)}</td><td>${yesNo(applied)}</td><td>${yesNo(checked)}</td>
+      <td${result && result !== "matched" ? ' class="operation-warning"' : ""}>${result ? esc(t("destinationOp_" + result)) : "—"}
+      ${issue?.fields?.includes(field) && issue.code !== "destinationReadbackMismatch" ? `<small>${esc(t(issue.code))}</small>` : ""}</td></tr>`,
+      )
+      .join("")}</tbody></table></div>`;
+}
+
 function attemptView(attempt, labels) {
   if (!attempt) return "";
   const result = {
@@ -803,6 +956,10 @@ function attemptView(attempt, labels) {
     retry: "executionRetry",
     uncertain: "executionUncertain",
   };
+  const completeReadback =
+    !attempt.destination ||
+    (attempt.operations?.length &&
+      attempt.operations.every(({ checked }) => checked));
   return `<div class="attempt">
     <strong>${esc(t(result[attempt.result] ?? "running"))}</strong>
     <dl class="metrics">
@@ -814,12 +971,24 @@ function attemptView(attempt, labels) {
           : ""
       }
       ${
-        attempt.report
+        attempt.report && completeReadback
           ? `<div><dt>${t("executionChecked")}</dt><dd>${attempt.report.checked.length}</dd></div>
         <div><dt>${t("executionMismatches")}</dt><dd>${attempt.report.mismatches.length}${attempt.report.mismatches.length ? ` · ${esc(names(labels, attempt.report.mismatches))}` : ""}</dd></div>`
-          : ""
+          : attempt.destination
+            ? `<div><dt>${t("opReadback")}</dt><dd>${t("readbackIncomplete")}${attempt.report?.checked.length ? ` · ${attempt.report.checked.length} / ${attempt.operations?.length ?? 0}` : ""}</dd></div>`
+            : ""
       }
     </dl>
+    ${attempt.destination ? `<p>${esc(attempt.destination.name)} · ${t("revisionLabel")} ${esc(attempt.destination.revision)}</p><p class="muted">${t("destinationSideEffects")}</p>` : ""}
+    ${
+      attempt.operations?.length
+        ? disclosure(
+            attempt.id + "-operations",
+            "destinationOperationLog",
+            operationTable(attempt.operations, labels, attempt.issue),
+          )
+        : ""
+    }
     ${attempt.issue ? `<p>${esc(t(attempt.issue.code))}${attempt.issue.fields?.length ? ` · ${esc(names(labels, attempt.issue.fields))}` : ""}</p>` : ""}
   </div>`;
 }
@@ -1039,9 +1208,22 @@ function renderInstance(instance, state) {
         request.remote?.pending),
   );
 
+  const destination = definition?.destination;
+  const unauthorized =
+    destination &&
+    !destination.authorized &&
+    ["ready", "queued"].includes(status);
+  const authorizationButton = () =>
+    primaryButton(
+      "destination-authorize",
+      "destinationAuthorize",
+      workflowId,
+      revision,
+      destination,
+    );
   const suspended =
     ["ready", "queued"].includes(status) &&
-    (state.stopped || definition?.paused);
+    (state.stopped || definition?.paused || unauthorized);
   const review = ["uncertain", "failed"].includes(status);
   const latest = latestAttempt(attempts);
   let primary = "";
@@ -1066,6 +1248,8 @@ function renderInstance(instance, state) {
     primary = reviewOpened.has(id)
       ? primaryButton("execution", "complete", id, "complete")
       : primaryButton("reveal", "reveal", id);
+  } else if (unauthorized) {
+    primary = authorizationButton();
   } else if (status === "ready" && !suspended) {
     primary = primaryButton("execution", "queue", id, "queue");
   } else if (actionable) {
@@ -1109,7 +1293,7 @@ function renderInstance(instance, state) {
     ${badge(status, status === "needs-attention" || review ? "warning" : status === "completed" ? "positive" : "")}</div>
     ${progressView(instance, canCollect, blocked.length, suspended)}
     ${blockers ? `<ul class="blockers">${blockers}</ul>` : ""}
-    ${suspended ? `<p class="muted">${t(state.stopped ? "pausedGlobal" : "pausedWorkflow")}</p>` : ""}
+    ${suspended ? `<p class="muted">${t(state.stopped ? "pausedGlobal" : unauthorized ? "destinationAuthorizationRequired" : "pausedWorkflow")}</p>` : ""}
     <div class="actions instance-actions">${primary}
       ${button("inspect-record", "inspectRecord", id)}
       ${status === "autofilled" ? (reviewOpened.has(id) ? button("reveal", "reveal", id) : button("execution", "complete", id, "complete")) : ""}
@@ -1131,24 +1315,23 @@ function renderInstance(instance, state) {
       ${request.remote?.error ? `<p>${esc(t(request.remote.error))}</p>` : ""}
       <div class="actions">${request.id === primaryQuestionnaire && primary.startsWith("<a ") ? visible.replace(link(request.remote.editUrl, "questionnaireReview"), "") : visible}
       ${
-        primary &&
-        request.id !== primaryQuestionnaire &&
-        !request.closed &&
-        (request.respondentUrl
-          ? button(
-              "questionnaire-copy",
-              "questionnaireCopyLink",
-              request.respondentUrl,
-            )
-          : request.remote?.state === "draft" && !request.remote?.editUrl
+        primary && request.id !== primaryQuestionnaire && !request.closed
+          ? request.respondentUrl && request.provider !== "native-file"
             ? button(
-                "questionnaire-operation",
-                "questionnairePublish",
-                id,
-                request.id,
-                "publish",
+                "questionnaire-copy",
+                "questionnaireCopyLink",
+                request.respondentUrl,
               )
-            : "")
+            : request.remote?.state === "draft" && !request.remote?.editUrl
+              ? button(
+                  "questionnaire-operation",
+                  "questionnairePublish",
+                  id,
+                  request.id,
+                  "publish",
+                )
+              : ""
+          : ""
       }</div>
       ${advanced ? disclosure(request.id + "-ops", "questionnaireActions", `<div class="actions">${advanced}</div>`) : ""}
     </div>`,
@@ -1222,14 +1405,29 @@ function render(state) {
   $("definitions").innerHTML =
     state.definitions
       .map(
-        ({ id, revision, title, paused }) => `
+        ({ id, revision, title, paused, destination }) => `
     <article class="definition"><div><h3>${esc(title)}</h3><p class="muted">${t("revisionLabel")} ${esc(revision)}${paused ? ` · ${t("pausedWorkflow")}` : ""}</p></div>
     <div class="actions">${button("create", "create", id, revision)}</div>
     ${disclosure(
       id + revision + "-definition",
       "instanceActions",
       `<div class="actions">${button("test", "test", id, revision)}
-      ${button("pause", paused ? "resume" : "pause", id, !paused)}</div>`,
+      ${button("pause", paused ? "resume" : "pause", id, !paused)}
+      ${
+        destination
+          ? button("destination-inspect", "destinationInspect", id, revision) +
+            button(
+              "destination-authorize",
+              destination.authorized
+                ? "destinationRevoke"
+                : "destinationAuthorize",
+              id,
+              revision,
+              destination,
+            )
+          : ""
+      }
+      </div>`,
     )}</article>`,
       )
       .join("") || t("none");
@@ -1554,14 +1752,52 @@ async function perform(action, args) {
         $("respondent-copy").select();
         return;
       }
+    case "destination-inspect": {
+      const inspected = await api("destination-inspect", {
+        id,
+        revision: secondary,
+      });
+      return dialog(
+        "destinationInspect",
+        `<p>${t(inspected.authorized ? "destinationAuthorized" : "destinationAuthorizationRequired")}</p>
+        <pre class="diagnostic-json" tabindex="0">${esc(JSON.stringify(inspected, null, 2))}</pre>`,
+        null,
+      );
+    }
+    case "destination-authorize": {
+      const destination = third;
+      const enabled = !destination.authorized;
+      const label = enabled ? "destinationAuthorize" : "destinationRevoke";
+      return dialog(
+        label,
+        `<p><strong>${esc(destination.name)}</strong> · ${t("destinationRevision")} ${esc(destination.revision)}</p>
+        <p>${t("destinationWorkflowRevision")} ${esc(id)} · ${esc(secondary)}</p>
+        <p class="record-value">${esc(destination.url)}</p>
+        <p class="record-value"><strong>${t("destinationFingerprint")}</strong><br><code>${esc(destination.fingerprint)}</code></p>
+        ${enabled ? `<p>${t("destinationScope")}</p><p>${t("destinationSideEffects")}</p><label class="confirmation"><input type="checkbox" required> ${t("destinationAcknowledge")}</label>` : ""}`,
+        update("destination-authorization", {
+          id,
+          revision: secondary,
+          fingerprint: destination.fingerprint,
+          enabled,
+          acknowledge: enabled,
+        }),
+        label,
+      );
+    }
     case "add":
       return dialog(
         "add",
-        field("workflow", "workflow", "file") + field("form", "form", "file"),
+        field("workflow", "workflow", "file") +
+          field("form", "form", "file") +
+          field("destination", "destinationFile", "file", false),
         async (data) =>
           api("add", {
             workflow: await fileText(data.get("workflow")),
             form: await fileText(data.get("form"), 4 * 1048576),
+            ...(data.get("destination").size
+              ? { destination: await fileText(data.get("destination")) }
+              : {}),
           }),
       );
     case "create":
@@ -1581,8 +1817,20 @@ async function perform(action, args) {
       return dialog(
         "import",
         field("response", "response", "file"),
-        async (data) =>
-          api("import", { response: await fileText(data.get("response")) }),
+        async (data) => {
+          const result = await api("import", {
+            response: await fileText(data.get("response")),
+            requestId: id,
+          });
+          if (result.status === "quarantined")
+            throw Error(result.code ?? "invalidCollectionResponse");
+          const feedback = {
+            accepted: "importAccepted",
+            duplicate: "importDuplicate",
+            conflict: "importConflict",
+          };
+          $("feedback").textContent = t(feedback[result.status]);
+        },
       );
     case "request":
     case "download": {
@@ -1707,7 +1955,7 @@ async function perform(action, args) {
       }
       return dialog(
         "retry",
-        `<label>${t("acknowledge")}<input type="checkbox" required></label>`,
+        `<p>${t("executionReviewHelp")}</p><label class="confirmation"><input type="checkbox" required> ${t("acknowledge")}</label>`,
         update("execution", { id, transition: "retry", acknowledge: true }),
         "retry",
       );

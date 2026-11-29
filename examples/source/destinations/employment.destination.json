@@ -1,0 +1,48 @@
+{
+  "format": "veraflow-destination",
+  "version": 1,
+  "id": "fictional-employment-profile",
+  "revision": "1",
+  "name": "Fictional Employment Profile",
+  "url": "http://127.0.0.1:8765/employment.html",
+  "identity": {
+    "title": "Fictional Employment Profile",
+    "selector": "#profile"
+  },
+  "fields": [
+    {
+      "fieldId": "full_name",
+      "locator": {
+        "by": "label",
+        "value": "Candidate name"
+      },
+      "action": "fill"
+    },
+    {
+      "fieldId": "job_title",
+      "locator": {
+        "by": "css",
+        "value": "#role"
+      },
+      "action": "fill"
+    },
+    {
+      "fieldId": "notes",
+      "locator": {
+        "by": "css",
+        "value": "#details"
+      },
+      "action": "fill"
+    }
+  ],
+  "timeouts": {
+    "fieldMs": 1500,
+    "runMs": 18000
+  },
+  "policy": {
+    "readback": "required",
+    "submission": "manual",
+    "navigation": "exact",
+    "sideEffects": "authorization-required"
+  }
+}

@@ -1,23 +1,19 @@
-## Desktop and CLI 0.28.0
+## Desktop and CLI 0.29.0
 
-**Workflows runs from source.** Install Node.js 24 and Playwright Chromium, and put the VeraFlow v0.28.0 and VeraFlow Integrations v0.2.0 source checkouts side by side. The packaged desktop app opens the dashboard for this separately started worker. [Setup and companion installation](https://github.com/iandorsey00/veraflow/blob/main/docs/questionnaire-connection.md)
+VeraFlow fills supported controls on a configured single page after explicit authorization and independent verification. Configurations can use JSON or JSON5 and pin the destination’s revision and SHA-256 fingerprint. The worker records write intent in SQLite before acting and reads back the final values. An interrupted or uncertain attempt requires informed operator review before retry. Existing workflow databases require no migration.
 
-The preferred Google Forms integration uses ordinary-browser Desktop OAuth with PKCE, the `drive.file` scope, and OS credential storage. It creates unpublished drafts, requires approval to publish or close, and retrieves responses directly. The manual Apps Script workflow remains available.
+The dashboard restores direct offline-response import, retains request downloads, and separates incomplete readback from zero mismatches. [Configuration and setup](https://github.com/iandorsey00/veraflow/blob/main/docs/configurable-destinations.md)
 
-The dashboard adds next actions, read-only record and provenance inspection, blind verification, latest-attempt results, copyable diagnostic JSON, and editor links for closed questionnaires.
+A site may autosave or transmit information before manual submission. Closing Chromium cannot undo external effects, and readback is a point-in-time check. Automated login, CAPTCHA bypass, multipage navigation, website discovery, and automatic submission are outside this release. Complex widgets may be unsupported.
 
-External Testing refresh tokens expire after seven days. Longer unattended authorization remains unverified and grants can be revoked. VeraFlow validates email, date, and numeric text after retrieval. Cross-provider response ID equivalence is unverified. Autofill supports the bundled fictional employment destination. Arbitrary sites, multipage navigation, and automatic final submission are outside this release. Web stays at 0.6.0.
+The CLI and worker run from source. Google Forms REST remains compatible with VeraFlow Integrations v0.2.0. Web v0.6.1 is distributed separately. macOS bundles use ad hoc signing and may need per-app authorization. Windows remains publisher unsigned. Compare downloads with `SHA256SUMS.txt`. Updater artifacts carry the existing VeraFlow signatures.
 
-Apple Silicon and Intel previews use ad hoc bundle signing and may require per-app first-launch authorization. Developer ID signing and notarization are pending. The Windows installer remains publisher unsigned. Update artifacts use the existing VeraFlow update signatures. Check downloads against `SHA256SUMS.txt`.
+## 桌面版和命令行 0.29.0
 
-## 桌面版和命令行 0.28.0
+核流在获得明确授权并完成独立核验后，填写单个配置页面上受支持的控件。支持 JSON 或 JSON5 配置，并固定目标修订版和 SHA-256 指纹。后台进程在操作前将写入意图保存到 SQLite，并读回最终结果。中断或结果不确定时，必须人工复核后重试。现有工作流数据库无需迁移。
 
-**工作流从源码运行。** 安装 Node.js 24 与 Playwright Chromium，将核流 v0.28.0 和 VeraFlow Integrations v0.2.0 的源码放在相邻目录。桌面应用打开由单独启动的后台进程提供的面板。[设置与配套安装指南](https://github.com/iandorsey00/veraflow/blob/main/docs/questionnaire-connection.zh-CN.md)
+面板恢复了离线答复的直接导入和请求下载，并区分读回未完成和零差异。[配置与安装](https://github.com/iandorsey00/veraflow/blob/main/docs/configurable-destinations.zh-CN.md)
 
-推荐的 Google Forms 集成在常用浏览器中通过 PKCE 完成桌面 OAuth，只申请 `drive.file` 权限，并使用系统凭据存储。它创建未发布草稿，在获得明确批准后发布或关闭，并直接获取答复。仍可使用手动 Apps Script 流程。
+网站在手动提交前也可能自动保存或传输信息。关闭 Chromium 无法撤销外部副作用，读回仅反映检查当时的状态。本版不支持自动登录、绕过验证码、多页导航、网站发现或自动提交。复杂控件可能不受支持。
 
-面板新增下一步操作、记录与来源的只读查看、盲式独立核验、最近一次运行结果、可复制的诊断 JSON，以及已关闭问卷的编辑链接。
-
-External Testing 刷新令牌七天后到期。更长时间的无人值守授权尚未实测，授权也可能被撤销。核流接收答复后校验电子邮件、日期和数字文本。不同提供方的答复 ID 是否等效仍未验证。自动填写仅支持内置虚构就业页面。任意网址、多页导航和自动最终提交不在本版范围内。网页版保持 0.6.0。
-
-Apple 芯片和 Intel 预览包使用临时签名（ad hoc），首次启动时可能需要单独授权。Developer ID 签名及 Apple 公证尚未完成。Windows 安装包仍无发布者签名。更新包继续使用核流现有更新签名。请使用 `SHA256SUMS.txt` 校验下载。
+命令行和后台进程从源码运行。Google Forms REST 仍兼容 VeraFlow Integrations v0.2.0。网页版 v0.6.1 单独发布。macOS 安装包使用临时签名，可能需要对应用单独授权。Windows 安装包仍无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包继续使用核流现有签名。

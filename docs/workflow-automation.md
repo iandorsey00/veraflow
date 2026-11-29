@@ -6,6 +6,8 @@ VeraFlow prepares and validates the record. VeraFlow Integrations handles the co
 
 For direct questionnaire management from Workflows, use the [Phase 2 connector setup](questionnaire-connection.md). The walkthrough below describes the Phase 1 manual handoff.
 
+See [configurable destinations](configurable-destinations.md) for configuration, authorization, and browser review.
+
 ## Try the employment workflow
 
 Use a source checkout with Node.js 24. Install the project dependencies and Chromium once.

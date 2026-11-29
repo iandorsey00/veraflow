@@ -1,0 +1,13 @@
+--- veraflow 2
+{
+  "title": "Fictional employment profile",
+  "fields": {
+    "full_name": {"type":"text", "label":"Candidate name"},
+    "job_title": {"type":"text", "label":"Proposed role", "verify":true},
+    "notes": {"type":"textarea", "label":"Profile details", "optional":true}
+  }
+}
+---
+{{full_name}}
+{{job_title}}
+{{notes}}

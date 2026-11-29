@@ -1,0 +1,19 @@
+--- veraflow 2
+{
+  "title": "Fictional housing",
+  "fields": {
+    "full_name": {"type":"text", "label":"Applicant", "verify":true},
+    "budget": {"type":"number", "label":"Budget"},
+    "property": {"type":"dropdown", "options":[{"id":"apartment","label":"Apartment"},{"id":"house","label":"House"}]},
+    "furnishing": {"type":"radio", "options":[{"id":"furnished","label":"Furnished"},{"id":"unfurnished","label":"Unfurnished"}]},
+    "has_pets": {"type":"boolean", "label":"Pets"},
+    "pet_description": {"type":"textarea", "label":"Pet description"},
+    "notes": {"type":"textarea", "label":"Notes"}
+  }
+}
+---
+{{full_name}} · {{budget}} · {{property}} · {{furnishing}} · Pets: {{has_pets}}
+{{#when has_pets}}
+{{pet_description}}
+{{/when}}
+{{notes}}

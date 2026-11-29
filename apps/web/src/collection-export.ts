@@ -1,4 +1,4 @@
-import { version } from "./branding";
+import { footer } from "./branding";
 import type { CollectionRequest } from "./collection";
 import { inertJson } from "./html";
 import { translate, type Language } from "./strings";
@@ -37,7 +37,7 @@ export function exportCollectionHtml(
         <p id="response-status" role="status"></p>
       </form>
     </main>
-    <footer>VeraFlow Web v${version}</footer>
+    <footer>${footer(language)}</footer>
     <!-- Validated public request. -->
     <script type="application/json" id="collection-request">
 ${inertJson(request)}

@@ -1,0 +1,95 @@
+{
+  "format": "veraflow-destination",
+  "version": 1,
+  "id": "fictional-housing",
+  "revision": "1",
+  "name": "Fictional Housing Intake",
+  "url": "http://127.0.0.1:8765/housing.html",
+  "identity": {
+    "title": "Fictional Housing Intake",
+    "selector": "#housing"
+  },
+  "fields": [
+    {
+      "fieldId": "full_name",
+      "locator": {
+        "by": "css",
+        "value": "#tenant"
+      },
+      "action": "fill"
+    },
+    {
+      "fieldId": "budget",
+      "locator": {
+        "by": "label",
+        "value": "Budget"
+      },
+      "action": "fill"
+    },
+    {
+      "fieldId": "property",
+      "locator": {
+        "by": "css",
+        "value": "#property"
+      },
+      "action": "select",
+      "valueMap": {
+        "apartment": "APT",
+        "house": "HOUSE"
+      }
+    },
+    {
+      "fieldId": "furnishing",
+      "locator": {
+        "by": "css",
+        "value": "input[name=furnishing]"
+      },
+      "action": "radio",
+      "valueMap": {
+        "furnished": "F",
+        "unfurnished": "U"
+      }
+    },
+    {
+      "fieldId": "has_pets",
+      "locator": {
+        "by": "css",
+        "value": "#pets"
+      },
+      "action": "checkbox"
+    },
+    {
+      "fieldId": "pet_description",
+      "locator": {
+        "by": "css",
+        "value": "#pet-details"
+      },
+      "action": "fill",
+      "dynamic": true,
+      "when": {
+        "fieldId": "has_pets",
+        "equals": "true"
+      },
+      "onInapplicable": "empty"
+    },
+    {
+      "fieldId": "notes",
+      "locator": {
+        "by": "css",
+        "value": "#notes"
+      },
+      "action": "fill"
+    }
+  ],
+  "timeouts": {
+    "fieldMs": 1500,
+    "runMs": 18000
+  },
+  "policy": {
+    "readback": "required",
+    "submission": "manual",
+    "navigation": "exact",
+    "sideEffects": "authorization-required"
+  },
+  "ready": "#ready"
+}

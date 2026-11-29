@@ -67,7 +67,7 @@ export function exportHtml(
       <div id="form-actions"></div>
     </main>
     <footer id="form-footer">
-      ${footer}
+      ${footer(language)}
     </footer>
 
     <!-- Source acquisition and candidate review -->

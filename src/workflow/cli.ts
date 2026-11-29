@@ -1,10 +1,11 @@
+import { readDestination } from "./spec";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { CliError } from "../cli-options";
 import { recordInputLimit } from "../core/source-record";
 import { workflowAction, workflowStatus } from "./actions";
 import { dashboardPort, startDashboard } from "./dashboard";
-import { EmploymentDestination } from "./destination";
+import { BrowserDestination } from "./destination";
 import { definition } from "./engine";
 import { importResponseFile, ResponseInbox } from "./inbox";
 import { WorkflowDatabase } from "./store";
@@ -49,6 +50,8 @@ export async function runWorkflowCommand(
     source?: string;
     acknowledge?: boolean;
     credentials?: string;
+    destination?: string;
+    revoke?: boolean;
     "request-id"?: string;
   },
   read: (path: string, limit: number) => Promise<string>,
@@ -83,12 +86,24 @@ export async function runWorkflowCommand(
       process.exitCode = 2;
     return;
   }
-  const db = new WorkflowDatabase(flags.state ?? defaultStateFolder());
   const command = name.slice("workflow-".length);
+  if (command === "destination")
+    return print(readDestination(await read(first, recordInputLimit), true));
+  const db = new WorkflowDatabase(flags.state ?? defaultStateFolder());
   try {
     const action = (operation: string, args: Record<string, unknown>) =>
       workflowAction(db, operation, args);
     switch (command) {
+      case "authorize":
+        return print(
+          await action("destination-authorization", {
+            id: first,
+            revision: second,
+            fingerprint: third,
+            enabled: !flags.revoke,
+            acknowledge: flags.acknowledge === true,
+          }),
+        );
       case "status":
         return print(workflowStatus(db));
       case "add":
@@ -96,6 +111,11 @@ export async function runWorkflowCommand(
           await action("add", {
             workflow: await read(first, recordInputLimit),
             form: await read(second, 4 * recordInputLimit),
+            ...(flags.destination === undefined
+              ? {}
+              : {
+                  destination: await read(flags.destination, recordInputLimit),
+                }),
           }),
         );
       case "create":
@@ -205,7 +225,7 @@ export async function runWorkflowCommand(
         return;
       }
       case "test": {
-        const adapter = new EmploymentDestination({ headless: true });
+        const adapter = new BrowserDestination({ headless: true });
         try {
           await adapter.test(
             definition(db.read(), first, flags.revision).workflow.destination,
@@ -219,7 +239,7 @@ export async function runWorkflowCommand(
         const worker = new WorkflowWorker(
           db,
           first === undefined ? undefined : resolve(first),
-          new EmploymentDestination(),
+          new BrowserDestination(),
           (code) => console.error(`veraflow: ${code}`),
         );
         await worker.start();

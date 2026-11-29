@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0
+
+- Add configurable single-page destinations with revision authorization, durable operation reports and uncertain recovery.
+- Restore offline response imports in Workflows. [English and Simplified Chinese release notes](docs/binary-release-notes.md)
+- Publish Web 0.6.1 separately with corrected standalone HTML attribution. Integrations remains at 0.2.0.
+
 ## 0.28.0
 
 - Add direct Google Forms questionnaire management and polling through VeraFlow Integrations v0.2.0. Keep the manual Apps Script path available.

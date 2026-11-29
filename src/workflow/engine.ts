@@ -1,4 +1,10 @@
 import {
+  destinationInfo,
+  verifyDestinationPin,
+  type DestinationOperation,
+  type DestinationProgress,
+} from "./destination-spec";
+import {
   applyCollectionResponse,
   closeCollection,
   collectionQuestions,
@@ -50,12 +56,15 @@ export type Attempt = {
   result?: "autofilled" | "retry" | "failed" | "uncertain";
   issue?: Issue;
   report?: PageReport;
+  destination?: ReturnType<typeof destinationInfo>;
+  operations?: DestinationOperation[];
 };
 
 type Definition = {
   workflow: Workflow;
   form: string;
   paused: boolean;
+  destinationAuthorized?: string;
 };
 export type Round = {
   request: CollectionRequest;
@@ -168,6 +177,20 @@ export function registerWorkflow(
     )
   )
     throw Error("workflowRevisionExists");
+  const pin = workflow.destination;
+  if (pin.config) {
+    verifyDestinationPin(pin);
+    const reused = store.definitions.some(({ workflow: saved }) => {
+      const existing = saved.destination;
+      return (
+        existing.config &&
+        existing.config.id === pin.config.id &&
+        existing.config?.revision === pin.config.revision &&
+        existing.fingerprint !== pin.fingerprint
+      );
+    });
+    if (reused) throw Error("destinationRevisionExists");
+  }
   collectionProvider(workflow.collection.provider);
   validateWorkflowForm(workflow, form);
   store.definitions.push({
@@ -460,6 +483,7 @@ const responseProblems = new Set([
   "invalidCollectionResponse",
   "collectionUnknown",
   "collectionClosed",
+  "responseRequestMismatch",
   "collectionResponseLimit",
   "collectionStale",
   "collectionUnexpected",
@@ -482,6 +506,7 @@ export async function ingestResponse(
   file: string,
   key: string,
   fromProvider = false,
+  expectedRequestId?: string,
 ) {
   const entry: InboxEntry = { key, file, at: now(), status: "quarantined" };
   let sessionRecord: Session | undefined;
@@ -491,6 +516,11 @@ export async function ingestResponse(
   try {
     const response = readCollectionResponse(text);
     entry.responseId = response.responseId;
+    if (
+      expectedRequestId !== undefined &&
+      response.requestId !== expectedRequestId
+    )
+      throw Error("responseRequestMismatch");
     target = store.instances.find(({ requests }) =>
       requests.some(({ request }) => request.requestId === response.requestId),
     );
@@ -725,6 +755,69 @@ export function setPaused(store: WorkflowStore, id: string, paused: boolean) {
     if (entry.workflow.id === id) entry.paused = paused;
 }
 
+export function authorizeDestination(
+  store: WorkflowStore,
+  id: string,
+  revision: string,
+  fingerprint: string,
+  enabled: boolean,
+) {
+  const entry = definition(store, id, revision);
+  const destination = entry.workflow.destination;
+  if (!destination.config || destination.fingerprint !== fingerprint)
+    throw Error("destinationPinMismatch");
+  verifyDestinationPin(destination);
+  if (enabled) entry.destinationAuthorized = fingerprint;
+  else delete entry.destinationAuthorized;
+  return { authorized: enabled, destination: destinationInfo(destination) };
+}
+
+export function hasDestinationAuthorization(entry: Definition) {
+  const destination = entry.workflow.destination;
+  return (
+    !destination.config ||
+    entry.destinationAuthorized === destination.fingerprint
+  );
+}
+
+export function checkpointDestination(
+  store: WorkflowStore,
+  claim: Claim,
+  progress: DestinationProgress,
+) {
+  const instance = findInstance(store, claim.instanceId);
+  const attempt = instance.attempts.at(-1);
+  if (
+    instance.state !== "running" ||
+    attempt?.id !== claim.attemptId ||
+    store.worker?.id !== attempt.owner
+  )
+    throw Error("workflowAttemptStale");
+  if (Array.isArray(progress)) {
+    if (attempt.operations) throw Error("workflowAttemptStale");
+    attempt.operations = progress;
+    return;
+  }
+  const operation = attempt.operations?.find(
+    ({ field }) => field === progress.field,
+  );
+  if (!operation) throw Error("workflowAttemptStale");
+  // Check permission in the transaction that first records the write intent.
+  if (progress.attempted && !operation.attempted) {
+    const entry = definition(store, instance.workflowId, instance.revision);
+    if (
+      store.stopped ||
+      store.inboxError ||
+      entry.paused ||
+      !hasDestinationAuthorization(entry) ||
+      !entry.workflow.destination.config ||
+      entry.workflow.destination.fingerprint !== claim.authorizedFingerprint
+    )
+      throw Error("executionPaused");
+  }
+  Object.assign(operation, progress);
+}
+
 export function claimExecution(
   store: WorkflowStore,
   owner: string,
@@ -732,27 +825,46 @@ export function claimExecution(
 ) {
   if (store.stopped || store.inboxError || store.worker?.id !== owner)
     return null;
+  const canClaim = (instance: Instance) => {
+    const entry = store.definitions.find(
+      ({ workflow }) =>
+        workflow.id === instance.workflowId &&
+        workflow.revision === instance.revision,
+    );
+    if (!entry) {
+      instance.state = "failed";
+      instance.issues = [{ code: "workflowDefinitionNotFound" }];
+      event(instance, "failed");
+      return false;
+    }
+    return !entry.paused && hasDestinationAuthorization(entry);
+  };
   const instance = store.instances.find(
     (entry) =>
       entry.state === "queued" &&
       (!entry.nextRun || entry.nextRun <= time) &&
-      !definition(store, entry.workflowId, entry.revision).paused,
+      canClaim(entry),
   );
   if (!instance) return null;
   if (!instance.record) throw Error("workflowMissingValidatedRecord");
-  const attempt: Attempt = { id: crypto.randomUUID(), owner, started: time };
+  const entry = definition(store, instance.workflowId, instance.revision);
+  const { destination } = entry.workflow;
+  const attempt: Attempt = {
+    id: crypto.randomUUID(),
+    owner,
+    started: time,
+    ...(destination.config
+      ? { destination: destinationInfo(destination) }
+      : {}),
+  };
   instance.state = "running";
   instance.attempts.push(attempt);
   event(instance, "executionStarted");
-  const { workflow } = definition(
-    store,
-    instance.workflowId,
-    instance.revision,
-  );
   return {
     instanceId: instance.id,
     attemptId: attempt.id,
-    destination: workflow.destination,
+    destination,
+    authorizedFingerprint: entry.destinationAuthorized,
     record: instance.record,
   };
 }
@@ -776,6 +888,16 @@ export function finishExecution(
   const attempt = instance.attempts.at(-1);
   if (instance.state !== "running" || attempt?.id !== claim.attemptId)
     throw Error("workflowAttemptStale");
+  if (
+    attempt.operations?.some(({ attempted }) => attempted) &&
+    outcome.kind !== "autofilled"
+  ) {
+    outcome = { ...outcome, kind: "uncertain" };
+    for (const operation of attempt.operations) {
+      if (operation.attempted && !operation.result)
+        operation.result = "uncertain";
+    }
+  }
   attempt.finished = time;
   attempt.report = outcome.report;
   if (outcome.kind === "autofilled") {

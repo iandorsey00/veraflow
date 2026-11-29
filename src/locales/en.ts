@@ -1,4 +1,24 @@
 export const en = {
+  invalidDestination: "The destination configuration is invalid.",
+  destinationFileRequired: "Choose the pinned destination file.",
+  destinationPinMismatch:
+    "The destination does not match its pinned revision and fingerprint.",
+  destinationRevisionExists:
+    "Use a new destination revision for changed configuration.",
+  destinationAuthorizationRequired:
+    "Authorize this destination for this workflow revision before autofill.",
+  destinationNavigation:
+    "The page attempted unexpected navigation. Review before retrying.",
+  destinationLocatorMissing: "A destination control did not appear.",
+  destinationLocatorAmbiguous:
+    "A destination mapping matched multiple controls.",
+  destinationControlIncompatible:
+    "Check that the destination control is visible, editable, and supports the configured action and value.",
+  destinationStaleValue:
+    "An inapplicable control still holds a value. Review it before continuing.",
+  destinationMappingMissing:
+    "A record value has no compatible destination mapping.",
+  destinationTimedOut: "The destination did not finish in the allowed time.",
   providerQuota:
     "Google Forms is rate-limiting requests. Polling will retry after a delay.",
   providerConnectionChanged:

@@ -6,12 +6,12 @@
 
 ## 设置与授权
 
-后台进程和命令行从核流 **v0.28.0 源码目录**运行。请将 **VeraFlow Integrations v0.2.0** 放在相邻目录。桌面安装包可打开工作流面板，需要单独运行后台进程。安装包未包含后台进程、Node.js、Chromium 或 REST 适配器。
+后台进程和命令行从核流 **v0.29.0 源码目录**运行。请将 **VeraFlow Integrations v0.2.0** 放在相邻目录。桌面安装包可打开工作流面板，需要单独运行后台进程。安装包未包含后台进程、Node.js、Chromium 或 REST 适配器。
 
 如果需要下载两个源码目录，请在没有同名目录的上一级目录中运行：
 
 ```sh
-git clone --branch v0.28.0 https://github.com/iandorsey00/veraflow.git veraflow
+git clone --branch v0.29.0 https://github.com/iandorsey00/veraflow.git veraflow
 git clone --branch v0.2.0 https://github.com/iandorsey00/veraflow-integrations.git veraflow-integrations
 cd veraflow
 ```

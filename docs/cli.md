@@ -31,6 +31,8 @@ Use `-` for one data input to read it from stdin. Forms are UTF-8 files. A recor
 
 `validate` with a record and `render` use Desktop’s checks. Choose `--output-id` if the form has multiple outputs and no declared default. Use `--all` for a JSON result containing every output. A failed check produces no partial output. Templates that require interactive verification can be checked and saved as prefilled forms in Desktop. Changing a checked value clears its check.
 
+See [configurable destinations](configurable-destinations.md) for configuration, authorization, and browser review.
+
 ## Use with automation or an AI tool
 
 Start with `--help --json` for the command catalog and `inspect` to discover a form’s field IDs, choice IDs, verification requirements, and output IDs. For extraction, provide `fields` output and the relevant text to the extractor. Validate the returned candidate file and review its proposed values and evidence. Pass your accepted values as a flat record to `merge`, `prefill`, or `render`. Candidate and comparison results describe evidence. Verification still follows the form’s rules. [Candidate format](veraflow-language-draft.md#candidate-exchange-v1)

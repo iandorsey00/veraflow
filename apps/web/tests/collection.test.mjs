@@ -127,7 +127,11 @@ test("questionnaire includes only literal public questions, inline assets and ma
   assert.ok(!embedded.includes("<b>"));
   const value = embedded.slice(embedded.indexOf(">") + 1, -"</script>".length);
   assert.deepEqual(JSON.parse(value), specimen);
-  assert.ok(!/\s(?:src|href)="https?:/u.test(html));
+  const withoutAttributionLink = html.replace(
+    /<a href="https:\/\/github\.com\/iandorsey00\/veraflow"[^>]*>VeraFlow<\/a>/u,
+    "",
+  );
+  assert.ok(!/\s(?:src|href)="https?:/u.test(withoutAttributionLink));
   assert.doesNotMatch(html, /id="(?:definition|provenance)"/);
   assert.match(html, /default-src 'none'/);
   assert.ok(html.includes(`script-src 'sha256-${hash(runtime.text)}'`));
@@ -174,8 +178,10 @@ test("response keeps choice IDs, strips blank lines and reuses the ID on downloa
   assert.equal(write(answers), updated);
 });
 
-const desktop =
-  resolve(process.env.VERAFLOW_DESKTOP_DIR ?? fileURLToPath(new URL("../../../", import.meta.url)));
+const desktop = resolve(
+  process.env.VERAFLOW_DESKTOP_DIR ??
+    fileURLToPath(new URL("../../../", import.meta.url)),
+);
 const hasCollection =
   existsSync(join(desktop, "src/core/collection.ts")) &&
   existsSync(join(desktop, "node_modules/tsx/package.json"));
@@ -262,3 +268,18 @@ test(
     }
   },
 );
+
+test("offline questionnaire attribution uses the Web version and links only VeraFlow", async () => {
+  const { version } = JSON.parse(await readFile("package.json", "utf8"));
+  for (const [language, start, end] of [
+    ["en", "Created with", "."],
+    ["zh-CN", "由", " 创建。"],
+  ]) {
+    const html = exportCollectionHtml(specimen, language);
+    const footer = html.match(/<footer>([^]*?)<\/footer>/)[1];
+    assert.equal(
+      footer,
+      `<span data-text="createdWith">${start}</span> <a href="https://github.com/iandorsey00/veraflow" target="_blank" rel="noopener noreferrer">VeraFlow</a> Web v${version}<span data-text="createdEnd">${end}</span>`,
+    );
+  }
+});

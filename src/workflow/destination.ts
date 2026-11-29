@@ -1,3 +1,12 @@
+import {
+  destinationFailure,
+  executeConfigured,
+  testConfigured,
+} from "./configured-browser";
+import {
+  verifyDestinationPin,
+  type DestinationProgress,
+} from "./destination-spec";
 import { readFile } from "node:fs/promises";
 import {
   chromium,
@@ -18,6 +27,7 @@ export interface DestinationAdapter {
     claim: Claim,
     mayContinue: () => boolean,
     signal: AbortSignal,
+    checkpoint?: (progress: DestinationProgress) => Promise<void>,
   ): Promise<Outcome>;
   reveal(instanceId: string): Promise<void>;
   release(instanceId: string): Promise<void>;
@@ -42,6 +52,7 @@ const targets = new Set([
 ]);
 
 export function validateDestination(destination: Workflow["destination"]) {
+  if (destination.config) return verifyDestinationPin(destination);
   if (
     destination.adapter !== "playwright-employment" ||
     destination.id !== "fictional-employment" ||
@@ -60,23 +71,48 @@ type BrowserOptions = {
   fixtureHtml?: string;
 };
 
-export class EmploymentDestination implements DestinationAdapter {
-  private browser?: Browser;
-  private reviews = new Map<string, { context: BrowserContext; page: Page }>();
+export class BrowserDestination implements DestinationAdapter {
+  private browsers = new Map<boolean, Promise<Browser>>();
+  private reviews = new Map<
+    string,
+    { context: BrowserContext; page: Page; review?: () => void }
+  >();
 
   constructor(private options: BrowserOptions = {}) {}
 
-  private async open() {
-    const html = this.options.fixtureHtml ?? (await readFile(fixture, "utf8"));
-    if (!this.browser?.isConnected())
-      this.browser = await chromium.launch({
-        headless: this.options.headless ?? false,
-        timeout: 15000,
-      });
-    const context = await this.browser.newContext({
+  private async browser(configured: boolean): Promise<Browser> {
+    const current = this.browsers.get(configured);
+    if (current) {
+      const browser = await current;
+      if (browser.isConnected()) return browser;
+      if (this.browsers.get(configured) !== current)
+        return this.browser(configured);
+    }
+    const launch = chromium.launch({
+      headless: this.options.headless ?? false,
+      timeout: 15000,
+      chromiumSandbox: configured,
+    });
+    this.browsers.set(configured, launch);
+    try {
+      return await launch;
+    } catch (error) {
+      if (this.browsers.get(configured) === launch)
+        this.browsers.delete(configured);
+      throw error;
+    }
+  }
+
+  private async newContext(configured = false) {
+    return (await this.browser(configured)).newContext({
       serviceWorkers: "block",
       acceptDownloads: false,
     });
+  }
+
+  private async open() {
+    const html = this.options.fixtureHtml ?? (await readFile(fixture, "utf8"));
+    const context = await this.newContext();
     try {
       // The demonstration origin exists only in this context. No real website
       // or form submission is reached, including subresources and redirects.
@@ -128,6 +164,19 @@ export class EmploymentDestination implements DestinationAdapter {
 
   async test(destination: Workflow["destination"]) {
     validateDestination(destination);
+    if (destination.config) {
+      const context = await this.newContext(true).catch(() => {
+        throw Error("destinationBrowserUnavailable");
+      });
+      try {
+        await testConfigured(context, destination);
+      } catch (error) {
+        throw Error(destinationFailure(error));
+      } finally {
+        await context.close().catch(() => {});
+      }
+      return;
+    }
     let opened;
     try {
       opened = await this.open();
@@ -147,9 +196,25 @@ export class EmploymentDestination implements DestinationAdapter {
     claim: Claim,
     mayContinue: () => boolean,
     signal: AbortSignal,
+    checkpoint?: (progress: DestinationProgress) => Promise<void>,
   ): Promise<Outcome> {
     const { destination, instanceId, record } = claim;
-    let opened: Awaited<ReturnType<EmploymentDestination["open"]>> | undefined;
+    if (destination.config)
+      return executeConfigured(
+        claim,
+        destination,
+        async () => {
+          await this.release(instanceId);
+          return this.newContext(true).catch(() => {
+            throw Error("destinationBrowserUnavailable");
+          });
+        },
+        mayContinue,
+        signal,
+        checkpoint,
+        (opened) => this.reviews.set(instanceId, opened),
+      );
+    let opened: Awaited<ReturnType<BrowserDestination["open"]>> | undefined;
     let writing = false;
     let retain = false;
     const abort = () => {
@@ -234,6 +299,7 @@ export class EmploymentDestination implements DestinationAdapter {
     await review.page.bringToFront().catch(() => {
       throw Error("workflowReviewUnavailable");
     });
+    review.review?.();
   }
 
   async release(instanceId: string) {
@@ -244,10 +310,17 @@ export class EmploymentDestination implements DestinationAdapter {
 
   async close() {
     this.reviews.clear();
-    await this.browser?.close().catch(() => {});
+    const browsers = [...this.browsers.values()];
+    this.browsers.clear();
+    await Promise.allSettled(
+      browsers.map(async (pending) => (await pending).close()),
+    );
   }
 
   reviewPage(instanceId: string) {
     return this.reviews.get(instanceId)?.page;
   }
 }
+
+// The original fictional adapter remains available to existing demo callers.
+export { BrowserDestination as EmploymentDestination };

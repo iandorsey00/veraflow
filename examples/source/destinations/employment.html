@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fictional Employment Profile</title>
+<main id="profile">
+  <h1>Employment profile</h1>
+  <section>
+    <label for="candidate">Candidate name</label>
+    <input id="candidate" value="Previous candidate">
+  </section>
+  <section>
+    <label for="role">Proposed role</label>
+    <input id="role" value="Previous role">
+    <label for="details">Profile details</label>
+    <textarea id="details">Previous profile details</textarea>
+  </section>
+  <form id="review">
+    <button type="submit">Submit fictional profile</button>
+    <output id="submission">Not submitted</output>
+  </form>
+</main>
+<script>
+document.querySelector("#review").addEventListener("submit", (event) => {
+  event.preventDefault();
+  document.querySelector("#submission").value = "Fictional submission recorded";
+});
+</script>
+</html>

@@ -1,5 +1,19 @@
 import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
+  invalidDestination: "目标配置无效。",
+  destinationFileRequired: "请选择固定的目标配置文件。",
+  destinationPinMismatch: "目标与固定的修订版和指纹不符。",
+  destinationRevisionExists: "配置变更后请使用新的目标修订版。",
+  destinationAuthorizationRequired:
+    "自动填写前请授权此工作流修订版使用该目标。",
+  destinationNavigation: "页面尝试意外跳转。重试前请复核。",
+  destinationLocatorMissing: "目标控件未出现。",
+  destinationLocatorAmbiguous: "目标映射匹配到多个控件。",
+  destinationControlIncompatible:
+    "请确认目标控件可见、可编辑且支持配置的操作和值。",
+  destinationStaleValue: "不适用的控件仍有残留值。请先复核。",
+  destinationMappingMissing: "记录值缺少兼容的目标映射。",
+  destinationTimedOut: "目标未在限定时间内完成。",
   providerQuota: "Google Forms 限制了请求速率。后台进程将在稍后重试轮询。",
   providerConnectorUnavailable:
     "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",

@@ -28,6 +28,8 @@ const options = {
   revision: { type: "string" },
   acknowledge: { type: "boolean" },
   credentials: { type: "string" },
+  destination: { type: "string" },
+  revoke: { type: "boolean" },
 } as const;
 
 type Option = keyof typeof options;
@@ -45,9 +47,21 @@ const commands = {
     description:
       "Operate a linked Google Forms questionnaire through the running local worker.",
   },
+  "workflow-destination": {
+    args: ["destination"],
+    flags: [],
+    description:
+      "Validate a destination JSON or JSON5 file and show its configuration fingerprint.",
+  },
+  "workflow-authorize": {
+    args: ["workflow-id", "workflow-revision", "destination-fingerprint"],
+    flags: ["state", "acknowledge", "revoke"],
+    description:
+      "Authorize (or revoke) autofill for one pinned workflow revision. Autofill may transmit or persist data.",
+  },
   "workflow-add": {
     args: ["workflow", "form"],
-    flags: ["state"],
+    flags: ["state", "destination"],
     description:
       "Register a portable workflow and blank form as an immutable revision.",
   },
@@ -349,7 +363,13 @@ export function parseCommand(args: string[]) {
     throw new CliError("usage", "Choose either --all or --output-id.");
   if (values.step !== undefined && values["output-id"] !== undefined)
     throw new CliError("usage", "Choose either --step or --output-id.");
-  const inputPaths = [...operands, values.record, values.source, values.body];
+  const inputPaths = [
+    ...operands,
+    values.record,
+    values.source,
+    values.body,
+    values.destination,
+  ];
   if (inputPaths.filter((path) => path === "-").length > 1)
     throw new CliError("usage", "Use - for only one input.");
   return { name, operands, values };

@@ -43,6 +43,8 @@
 
 命令在本机运行。以管道输入 PDF 数据时，需提供 `--output`。确认要覆盖已有文件时，再使用 `--force`。仅用可信的模板和数据生成 PDF。
 
+参阅[可配置目标](configurable-destinations.zh-CN.md)，了解配置、授权和浏览器复核。
+
 ## 收集与审阅工作记录
 
 用 `gaps FORM [--record RECORD] [--output-id ID | --step N]` 分析缺项。资料未填完整时仍正常输出，退出状态为 0。收集交换可用 `collection-request`、`collection-inspect`、`collection-respond`、`collection-review`、`collection-apply` 和 `collection-close`。生成请求时用 `--output PRIVATE.vf` 保存私有工作记录，标准输出仅包含可分享的请求。审阅后加 `--accept` 才能应用，输出应另存为新文件。用 `map SOURCE MAPPING` 生成扁平记录，加 `--form FORM` 可生成保留来源的预填表单。

@@ -1,3 +1,8 @@
+import {
+  destinationSources,
+  pinDestination,
+  type WorkflowDestinationSpec,
+} from "./destination-spec";
 import { evaluate, parse, type ValueNode } from "@humanwhocodes/momoa";
 import { exchangeObject, readExchangeJSON } from "../core/exchange-json";
 import { mapSourceRecord, planTransformations } from "../core/interoperability";
@@ -29,12 +34,7 @@ export type Workflow = {
   collection: { provider: string };
   sourceMapping?: Record<string, unknown>;
   transformations?: Record<string, { kind: string; from: string; to: string }>;
-  destination: {
-    adapter: string;
-    id: string;
-    fields: Record<string, string>;
-    pages: string[];
-  };
+  destination: WorkflowDestinationSpec;
   policy: {
     autofill: "automatic" | "manual";
     defaults: "confirm" | "allow-assumed";
@@ -43,9 +43,13 @@ export type Workflow = {
   };
 };
 
-export function readWorkflow(text: string, authoring = false): Workflow {
+export function readWorkflowJSON(
+  text: string,
+  authoring: boolean,
+  code = invalidWorkflow,
+) {
   if (new TextEncoder().encode(text).length > recordInputLimit)
-    throw Error(invalidWorkflow);
+    throw Error(code);
   function decode(node: ValueNode, depth: number): unknown {
     if (depth > 12) throw Error(invalidWorkflow);
     if (node.type === "Array")
@@ -64,14 +68,27 @@ export function readWorkflow(text: string, authoring = false): Workflow {
     }
     return Object.fromEntries(entries);
   }
-  let data: unknown;
   try {
-    data = authoring
+    return authoring
       ? decode(parse(text.replace(/^\uFEFF/, ""), { mode: "json5" }).body, 1)
-      : readExchangeJSON(text, recordInputLimit, invalidWorkflow);
+      : readExchangeJSON(text, recordInputLimit, code);
   } catch {
-    throw Error(invalidWorkflow);
+    throw Error(code);
   }
+}
+
+export function readDestination(text: string, authoring = false) {
+  return pinDestination(
+    readWorkflowJSON(text, authoring, "invalidDestination"),
+  );
+}
+
+export function readWorkflow(
+  text: string,
+  authoring = false,
+  destinationFile?: string,
+): Workflow {
+  const data = readWorkflowJSON(text, authoring);
   const root = object(data, [
     "format",
     "version",
@@ -86,19 +103,17 @@ export function readWorkflow(text: string, authoring = false): Workflow {
     "policy",
   ]);
   const provider = object(root.collection, ["provider"]);
-  const destination = object(root.destination, [
-    "adapter",
-    "id",
-    "fields",
-    "pages",
-  ]);
+  const destination = readWorkflowDestination(
+    root.destination,
+    destinationFile,
+    authoring,
+  );
   const policy = object(root.policy, [
     "autofill",
     "defaults",
     "maxAttempts",
     "completion",
   ]);
-  const fields = Object.entries(object(destination.fields));
   if (
     root.format !== "veraflow-workflow" ||
     root.version !== 1 ||
@@ -106,16 +121,6 @@ export function readWorkflow(text: string, authoring = false): Workflow {
     !key(root.revision) ||
     !label(root.title) ||
     !key(provider.provider) ||
-    !key(destination.adapter) ||
-    !key(destination.id) ||
-    !fields.length ||
-    fields.length > 1000 ||
-    fields.some(([target, source]) => !key(target) || !fieldId(source)) ||
-    !Array.isArray(destination.pages) ||
-    !destination.pages.length ||
-    destination.pages.length > 32 ||
-    !destination.pages.every(key) ||
-    new Set(destination.pages).size !== destination.pages.length ||
     (policy.autofill !== "automatic" && policy.autofill !== "manual") ||
     (policy.defaults !== "confirm" && policy.defaults !== "allow-assumed") ||
     !Number.isInteger(policy.maxAttempts) ||
@@ -164,7 +169,46 @@ export function readWorkflow(text: string, authoring = false): Workflow {
         throw Error(invalidWorkflow);
     }
   }
-  return { ...root, scope } as Workflow;
+  return { ...root, scope, destination } as Workflow;
+}
+
+function readWorkflowDestination(
+  value: unknown,
+  file: string | undefined,
+  authoring: boolean,
+): WorkflowDestinationSpec {
+  const raw = object(value);
+  if (raw.format === "veraflow-destination" && file === undefined)
+    return pinDestination(raw);
+  if (raw.adapter === "playwright-form") {
+    const ref = object(raw, ["adapter", "id", "revision", "fingerprint"]);
+    if (!file) throw Error("destinationFileRequired");
+    const pinned = readDestination(file, authoring);
+    if (
+      ref.id !== pinned.config.id ||
+      ref.revision !== pinned.config.revision ||
+      ref.fingerprint !== pinned.fingerprint
+    )
+      throw Error("destinationPinMismatch");
+    return pinned;
+  }
+  if (file !== undefined) throw Error(invalidWorkflow);
+  const destination = object(value, ["adapter", "id", "fields", "pages"]);
+  const fields = Object.entries(object(destination.fields));
+  if (
+    !key(destination.adapter) ||
+    !key(destination.id) ||
+    !fields.length ||
+    fields.length > 1000 ||
+    fields.some(([target, source]) => !key(target) || !fieldId(source)) ||
+    !Array.isArray(destination.pages) ||
+    !destination.pages.length ||
+    destination.pages.length > 32 ||
+    !destination.pages.every(key) ||
+    new Set(destination.pages).size !== destination.pages.length
+  )
+    throw Error(invalidWorkflow);
+  return destination as WorkflowDestinationSpec;
 }
 
 export function workflowSession(
@@ -205,7 +249,7 @@ export function validateWorkflowForm(workflow: Workflow, content: string) {
   const session = workflowSession(workflow, content);
   recordGaps(session, workflow.scope);
   const ownerFields = [
-    ...Object.values(workflow.destination.fields),
+    ...destinationSources(workflow.destination),
     ...Object.keys(workflow.transformations ?? {}),
     ...Object.keys((workflow.sourceMapping?.fields ?? {}) as object),
   ];

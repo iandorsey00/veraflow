@@ -554,3 +554,28 @@ pre.diagnostic-json {
   overflow-wrap: normal;
   font-family: ui-monospace, "SF Mono", Consolas, monospace;
 }
+
+.operation-table {
+  contain: inline-size;
+  overflow-x: auto;
+}
+.operation-table table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 0.88rem;
+}
+.operation-table th,
+.operation-table td {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.4rem;
+  text-align: start;
+  vertical-align: top;
+}
+.operation-table small {
+  display: block;
+}
+.operation-warning {
+  font-weight: 600;
+}

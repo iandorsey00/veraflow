@@ -2,6 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   acquireWorker,
   claimExecution,
+  checkpointDestination,
+  hasDestinationAuthorization,
   definition,
   finishExecution,
   type Claim,
@@ -59,7 +61,11 @@ export class WorkflowWorker {
       instance.attempts.at(-1)?.id === claim.attemptId &&
       state.worker?.id === this.id &&
       !state.stopped &&
-      !definition(state, instance.workflowId, instance.revision).paused
+      !state.inboxError &&
+      !definition(state, instance.workflowId, instance.revision).paused &&
+      hasDestinationAuthorization(
+        definition(state, instance.workflowId, instance.revision),
+      )
     );
   }
 
@@ -84,6 +90,10 @@ export class WorkflowWorker {
           claim,
           () => this.mayContinue(claim),
           abort.signal,
+          (progress) =>
+            this.db.update((state) =>
+              checkpointDestination(state, claim, progress),
+            ),
         );
       } catch {
         outcome = {

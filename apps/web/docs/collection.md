@@ -29,3 +29,4 @@ Answer **职位** with `软件架构师` and **补充说明** with `可以远程
 ```
 
 When a response resolves a condition in the original form, Desktop reevaluates the form. Generate a new request for any newly applicable questions.
+New offline questionnaires credit the exporting Web version in the footer. Only **VeraFlow** links to the repository. Opening or filling a questionnaire offline loads no external resources.

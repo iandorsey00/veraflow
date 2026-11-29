@@ -6,6 +6,8 @@
 
 若要直接在「工作流」中管理问卷，请参阅[第二阶段连接器设置](questionnaire-connection.zh-CN.md)。以下演示介绍第一阶段的手动交接。
 
+参阅[可配置目标](configurable-destinations.zh-CN.md)，了解配置、授权和浏览器复核。
+
 ## 试用就业信息工作流
 
 请在源码目录中使用 Node.js 24。首次运行前安装依赖和 Chromium。

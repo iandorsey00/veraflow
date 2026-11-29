@@ -1,0 +1,25 @@
+{
+  "format": "veraflow-workflow",
+  "version": 1,
+  "id": "housing-phase3a",
+  "revision": "1",
+  "title": "Fictional housing workflow",
+  "scope": {
+    "outputId": "main"
+  },
+  "collection": {
+    "provider": "native-file"
+  },
+  "destination": {
+    "adapter": "playwright-form",
+    "id": "fictional-housing",
+    "revision": "1",
+    "fingerprint": "82ebf5d74285633afe590bf55f7b70862b7632c130d3df98e910d2bb721b419b"
+  },
+  "policy": {
+    "autofill": "automatic",
+    "defaults": "confirm",
+    "maxAttempts": 2,
+    "completion": "human-review"
+  }
+}

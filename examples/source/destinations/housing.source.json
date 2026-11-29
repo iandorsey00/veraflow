@@ -1,0 +1,9 @@
+{
+  "full_name": "陈 Example",
+  "budget": "+001.250e2",
+  "property": "apartment",
+  "furnishing": "furnished",
+  "has_pets": true,
+  "pet_description": "一只猫",
+  "notes": "Fictional housing test"
+}

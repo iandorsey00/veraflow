@@ -1,0 +1,25 @@
+{
+  "format": "veraflow-workflow",
+  "version": 1,
+  "id": "employment-phase3a",
+  "revision": "1",
+  "title": "Fictional employment profile workflow",
+  "scope": {
+    "outputId": "main"
+  },
+  "collection": {
+    "provider": "native-file"
+  },
+  "destination": {
+    "adapter": "playwright-form",
+    "id": "fictional-employment-profile",
+    "revision": "1",
+    "fingerprint": "16c637f8382fad7d27511848ed5c20b5470dfea943495e866cdf649d3ebc8d49"
+  },
+  "policy": {
+    "autofill": "automatic",
+    "defaults": "confirm",
+    "maxAttempts": 2,
+    "completion": "human-review"
+  }
+}

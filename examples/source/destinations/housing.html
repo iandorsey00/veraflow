@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fictional Housing Intake</title>
+<form id="housing">
+  <h1>Fictional Housing Intake</h1>
+  <label>Applicant <input id="tenant" value="Previous applicant"></label>
+  <label>Budget <input id="budget" value="0"></label>
+  <label>Property
+    <select id="property"><option value="">Choose</option><option value="APT">Apartment</option><option value="HOUSE">House</option></select>
+  </label>
+  <fieldset><legend>Furnishing</legend>
+    <label><input type="radio" name="furnishing" value="F"> Furnished</label>
+    <label><input type="radio" name="furnishing" value="U" checked> Unfurnished</label>
+  </fieldset>
+  <label>Pets <input id="pets" type="checkbox" checked></label>
+  <fieldset id="dependent"><legend>Pet details</legend></fieldset>
+  <label>Notes <textarea id="notes"></textarea></label>
+  <button type="submit">Submit fictional application</button>
+  <p id="submission">Not submitted</p>
+  <p id="autosave">No autosave</p>
+  <p id="ready" hidden>Ready</p>
+</form>
+<script>
+const find = (id) => document.getElementById(id);
+const mode = "__FIXTURE_MODE__";
+const pets = find("pets");
+const dependent = find("dependent");
+if (!["stale", "prefilled"].includes(mode)) pets.checked = false;
+pets.addEventListener("change", () => {
+  dependent.hidden = !pets.checked;
+  if (!pets.checked || mode === "missing") return;
+  if (!dependent.querySelector("textarea")) {
+    const label = document.createElement("label");
+    label.textContent = "Pet description ";
+    const value = document.createElement("textarea");
+    value.id = "pet-details";
+    value.disabled = true;
+    label.appendChild(value);
+    dependent.appendChild(label);
+    setTimeout(() => { value.disabled = false; }, 180);
+  }
+});
+if (mode === "stale") {
+  dependent.innerHTML = '<label>Pet description <textarea id="pet-details">Old pet details</textarea></label>';
+}
+if (mode === "disabled") find("tenant").disabled = true;
+if (mode === "ambiguous") find("tenant").after(find("tenant").cloneNode());
+find("notes").addEventListener("input", () => {
+  const value = find("notes").value;
+  localStorage.setItem("fictional-housing-draft", value);
+  fetch("/autosave", { method: "POST", body: value }).then((response) => {
+    if (response.ok) find("autosave").textContent = "AUTOSAVED";
+  });
+  if (mode === "navigation") location.assign("/unexpected");
+  if (mode === "immediate") find("budget").value = "0";
+  setTimeout(() => {
+    if (mode === "late") find("budget").value = "0";
+    find("ready").hidden = false;
+  }, 130);
+});
+find("housing").addEventListener("submit", (event) => {
+  event.preventDefault();
+  find("submission").textContent = "Fictional submission recorded";
+});
+</script>
+</html>

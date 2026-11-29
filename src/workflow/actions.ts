@@ -1,9 +1,13 @@
+import { destinationInfo } from "./destination-spec";
 import { sha256 } from "../core/collection";
 import {
   associateQuestionnaire,
+  authorizeDestination,
+  hasDestinationAuthorization,
   changeExecution,
   closeQuestionnaire,
   createInstance,
+  definition,
   findInstance,
   ingestResponse,
   providerIntakeRecovered,
@@ -30,12 +34,20 @@ export function workflowStatus(db: WorkflowDatabase) {
         ? { started: state.worker.started }
         : null,
     inboxError: state.inboxError,
-    definitions: state.definitions.map(({ workflow, paused }) => ({
-      id: workflow.id,
-      title: workflow.title,
-      revision: workflow.revision,
-      provider: workflow.collection.provider,
-      paused,
+    definitions: state.definitions.map((entry) => ({
+      id: entry.workflow.id,
+      title: entry.workflow.title,
+      revision: entry.workflow.revision,
+      provider: entry.workflow.collection.provider,
+      paused: entry.paused,
+      ...(entry.workflow.destination.config
+        ? {
+            destination: {
+              ...destinationInfo(entry.workflow.destination),
+              authorized: hasDestinationAuthorization(entry),
+            },
+          }
+        : {}),
     })),
     instances: state.instances.map(
       ({ form: _form, record: _record, receipts, requests, ...instance }) => ({
@@ -99,12 +111,36 @@ export async function workflowAction(
   };
   switch (action) {
     case "add": {
-      const workflow = readWorkflow(text("workflow"), true);
+      const workflow = readWorkflow(
+        text("workflow"),
+        true,
+        args.destination === undefined ? undefined : text("destination"),
+      );
       validateDestination(workflow.destination);
       await db.update((state) =>
         registerWorkflow(state, workflow, text("form")),
       );
       return { id: workflow.id, revision: workflow.revision };
+    }
+    case "destination-inspect": {
+      const entry = definition(db.read(), text("id"), text("revision"));
+      const destination = entry.workflow.destination;
+      if (!destination.config) throw Error("unsupportedWorkflowDestination");
+      return { ...destination, authorized: hasDestinationAuthorization(entry) };
+    }
+    case "destination-authorization": {
+      const enabled = flag("enabled");
+      if (enabled && args.acknowledge !== true)
+        throw Error("destinationAuthorizationRequired");
+      return db.update((state) =>
+        authorizeDestination(
+          state,
+          text("id"),
+          text("revision"),
+          text("fingerprint"),
+          enabled,
+        ),
+      );
     }
     case "create":
       return db.update(async (state) => {
@@ -149,9 +185,14 @@ export async function workflowAction(
       if (typeof args.response !== "string")
         throw Error("workflowMissingArgument");
       const response = args.response;
-      const key = await sha256(response);
+      const requestId =
+        args.requestId === undefined ? undefined : text("requestId");
+      // A selection in the wrong questionnaire must not replace the inbox entry for another import.
+      const key = await sha256(
+        requestId ? JSON.stringify([requestId, response]) : response,
+      );
       return db.update((state) =>
-        ingestResponse(state, response, "Manual import", key),
+        ingestResponse(state, response, "Manual import", key, false, requestId),
       );
     }
     case "values":

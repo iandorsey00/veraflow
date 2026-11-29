@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Credit the exporting Web version in standalone forms and questionnaires. Only VeraFlow links to the repository. Existing exports remain self-contained.
+- 独立表单与问卷注明导出时的网页版版本。只有 VeraFlow 链接到仓库。已有导出文件仍可独立运行。
+
 ## 0.6.0
 
 - Turn Desktop collection requests into self-contained offline questionnaires and download correlated responses for review in Desktop.
