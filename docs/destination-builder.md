@@ -2,6 +2,10 @@
 
 [简体中文](destination-builder.zh-CN.md)
 
+[Visual PDF destinations](visual-pdf-destinations.md) covers placing fields on non-fillable PDFs and scans.
+
+[Fillable PDF destinations](pdf-destinations.md) explains how to fill a local PDF from a verified record and review it in a PDF reader.
+
 [Multipage destinations](multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
 
 Open **Workflows → Destination builder** in VeraFlow Desktop or in the local dashboard started by `scripts/veraflow workflow-worker`. Select a blank VeraFlow form or a registered workflow revision to use its field names, IDs, and option IDs. Enter the exact address of a destination you are permitted to inspect. The browser opens in its own temporary Chromium session.

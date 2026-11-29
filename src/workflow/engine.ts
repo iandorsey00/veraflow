@@ -1,5 +1,7 @@
 import {
   destinationInfo,
+  isPinnedDestination,
+  isPdfDestination,
   verifyDestinationPin,
   type DestinationOperation,
   type DestinationProgress,
@@ -47,7 +49,18 @@ export type WorkflowState =
   | "cancelled"
   | "completed";
 type Issue = { code: string; fields?: string[]; page?: string };
-type PageReport = { checked: string[]; mismatches: string[] };
+type PageReport = {
+  checked: string[];
+  mismatches: string[];
+  pdf?: {
+    output: string;
+    digest: string;
+    attempted: string[];
+    populated: string[];
+    skipped: string[];
+    unsupported: string[];
+  };
+};
 
 export type Attempt = {
   id: string;
@@ -180,14 +193,22 @@ export function registerWorkflow(
   )
     throw Error("workflowRevisionExists");
   const pin = workflow.destination;
-  if (pin.config) {
+  if (isPinnedDestination(pin)) {
     verifyDestinationPin(pin);
+    const { id, revision } = isPdfDestination(pin) ? pin.pdf : pin.config;
     const reused = store.definitions.some(({ workflow: saved }) => {
       const existing = saved.destination;
+      if (
+        !isPinnedDestination(existing) ||
+        isPdfDestination(existing) !== isPdfDestination(pin)
+      )
+        return false;
+      const config = isPdfDestination(existing)
+        ? existing.pdf
+        : existing.config;
       return (
-        existing.config &&
-        existing.config.id === pin.config.id &&
-        existing.config?.revision === pin.config.revision &&
+        config.id === id &&
+        config.revision === revision &&
         existing.fingerprint !== pin.fingerprint
       );
     });
@@ -766,7 +787,10 @@ export function authorizeDestination(
 ) {
   const entry = definition(store, id, revision);
   const destination = entry.workflow.destination;
-  if (!destination.config || destination.fingerprint !== fingerprint)
+  if (
+    !isPinnedDestination(destination) ||
+    destination.fingerprint !== fingerprint
+  )
     throw Error("destinationPinMismatch");
   verifyDestinationPin(destination);
   if (enabled) entry.destinationAuthorized = fingerprint;
@@ -777,7 +801,7 @@ export function authorizeDestination(
 export function hasDestinationAuthorization(entry: Definition) {
   const destination = entry.workflow.destination;
   return (
-    !destination.config ||
+    !isPinnedDestination(destination) ||
     entry.destinationAuthorized === destination.fingerprint
   );
 }
@@ -807,7 +831,7 @@ export function checkpointDestination(
       store.inboxError ||
       entry.paused ||
       !hasDestinationAuthorization(entry) ||
-      !entry.workflow.destination.config ||
+      !isPinnedDestination(entry.workflow.destination) ||
       entry.workflow.destination.fingerprint !== claim.authorizedFingerprint
     )
       throw Error("executionPaused");
@@ -867,7 +891,7 @@ export function claimExecution(
     id: crypto.randomUUID(),
     owner,
     started: time,
-    ...(destination.config
+    ...(isPinnedDestination(destination)
       ? { destination: destinationInfo(destination) }
       : {}),
   };

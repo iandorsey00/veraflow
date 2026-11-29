@@ -1,4 +1,4 @@
-import { readDestination } from "./spec";
+import { readDestinationExchange } from "./spec";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { CliError } from "../cli-options";
@@ -90,7 +90,9 @@ export async function runWorkflowCommand(
   }
   const command = name.slice("workflow-".length);
   if (command === "destination")
-    return print(readDestination(await read(first, recordInputLimit), true));
+    return print(
+      readDestinationExchange(await read(first, recordInputLimit), true),
+    );
   const db = new WorkflowDatabase(flags.state ?? defaultStateFolder());
   try {
     const action = (operation: string, args: Record<string, unknown>) =>
@@ -227,7 +229,10 @@ export async function runWorkflowCommand(
         return;
       }
       case "test": {
-        const adapter = new BrowserDestination({ headless: true });
+        const adapter = new BrowserDestination({
+          headless: true,
+          stateFolder: db.folder,
+        });
         try {
           await adapter.test(
             definition(db.read(), first, flags.revision).workflow.destination,
@@ -244,7 +249,10 @@ export async function runWorkflowCommand(
         const worker = new WorkflowWorker(
           db,
           first === undefined ? undefined : resolve(first),
-          new BrowserDestination({ headless: flags.headless }),
+          new BrowserDestination({
+            headless: flags.headless,
+            stateFolder: db.folder,
+          }),
           (code) => console.error(`veraflow: ${code}`),
         );
         await worker.start();

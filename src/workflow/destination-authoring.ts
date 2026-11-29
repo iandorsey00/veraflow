@@ -1,3 +1,17 @@
+import { normalizeRecordValue, readRecordInput } from "../core/source-record";
+import { isPdfDestination } from "./destination-spec";
+import {
+  pdfFileLimit,
+  pinPdf,
+  type PdfDestination,
+} from "./pdf-destination-spec";
+import {
+  storePdfFont,
+  storePdfTemplate,
+  storedPdfSetup,
+  previewVisualPdf,
+  validatePdf,
+} from "./pdf-destination";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { BrowserContext, Page } from "playwright";
@@ -19,7 +33,12 @@ import {
   type ConfiguredDestination,
 } from "./destination-spec";
 import type { InspectionPage, InspectionSnapshot } from "./inspection-page";
-import { readDestination, readWorkflow, type Workflow } from "./spec";
+import {
+  readDestination,
+  readWorkflow,
+  readWorkflowJSON,
+  type Workflow,
+} from "./spec";
 import { definition, registerWorkflow } from "./engine";
 import type { WorkflowDatabase } from "./store";
 
@@ -684,7 +703,169 @@ export class DestinationAuthoring {
     return selected;
   }
 
+  private async register(
+    args: Record<string, unknown>,
+    form: string,
+    config: unknown,
+  ) {
+    const prior =
+      args.workflow !== undefined
+        ? definition(
+            this.db.read(),
+            text(args.workflow),
+            text(args.workflowRevision),
+          ).workflow
+        : undefined;
+    const initial: Omit<Workflow, "destination"> = prior ?? {
+      format: "veraflow-workflow",
+      version: 1,
+      id: text(args.id),
+      revision: text(args.revision),
+      title: text(args.title),
+      scope: { step: null },
+      collection: { provider: "native-file" },
+      policy: {
+        autofill: "manual",
+        defaults: "confirm",
+        maxAttempts: 2,
+        completion: "human-review",
+      },
+    };
+    const workflow = {
+      ...initial,
+      revision: text(args.revision),
+      destination: config,
+    };
+    // The normal workflow parser and registration validate the full definition.
+    const parsed = readWorkflow(JSON.stringify(workflow));
+    await this.db.update((state) => registerWorkflow(state, parsed, form));
+    return { id: parsed.id, revision: parsed.revision };
+  }
+
+  private async handlePdf(action: string, args: Record<string, unknown>) {
+    if (action === "builder-pdf-upload" || action === "builder-pdf-font") {
+      const data = text(args.data);
+      if (
+        data.length > Math.ceil(pdfFileLimit / 3) * 4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
+      )
+        throw Error("pdfLimit");
+      const bytes = Buffer.from(data, "base64");
+      return action === "builder-pdf-font"
+        ? storePdfFont(this.db.folder, bytes)
+        : storePdfTemplate(this.db.folder, bytes, args.visual === true);
+    }
+    if (action === "builder-pdf-import") {
+      const { pdf: config } = pinPdf(
+        readWorkflowJSON(text(args.source), true, "invalidPdfDestination"),
+      );
+      return {
+        config,
+        ...(await storedPdfSetup(this.db.folder, config)),
+      };
+    }
+    if (action === "builder-pdf-load") {
+      const { workflow } = definition(
+        this.db.read(),
+        text(args.workflow),
+        text(args.workflowRevision),
+      );
+      if (!isPdfDestination(workflow.destination))
+        throw Error("invalidPdfDestination");
+      const { pdf: config } = workflow.destination;
+      return {
+        config,
+        ...(await storedPdfSetup(this.db.folder, config)),
+      };
+    }
+    if (action !== "builder-pdf-validate" && action !== "builder-pdf-register")
+      throw Error("workflowUnknownAction");
+    const form = this.form(args);
+    const pinned = pinPdf(args.config);
+    const { pdf: config, fingerprint } = pinned;
+    const duplicateRevision = ({
+      pdf,
+      fingerprint: previous,
+    }: PdfDestination) =>
+      pdf.id === config.id &&
+      pdf.revision === config.revision &&
+      previous !== fingerprint;
+    if (
+      this.db
+        .read()
+        .definitions.some(
+          ({ workflow }) =>
+            isPdfDestination(workflow.destination) &&
+            duplicateRevision(workflow.destination),
+        )
+    )
+      throw Error("destinationRevisionExists");
+    const { controls } = await validatePdf(this.db.folder, pinned);
+    const native = new Map(
+      nativeFields(form).map((field) => [field.id, field]),
+    );
+    for (const mapping of config.fields) {
+      const { fieldId, target } = mapping;
+      const field = native.get(fieldId);
+      if (!field) throw Error("workflowUnknownField");
+      if ("kind" in mapping) {
+        if (
+          mapping.kind === "mark" &&
+          !field.options.some(({ id }) => id === mapping.equals)
+        )
+          throw Error("pdfChoiceMapping");
+        continue;
+      }
+      const { choices } = mapping;
+      if (
+        controls.find(({ name }) => name === target)?.choices &&
+        (!field.options.length ||
+          !choices ||
+          field.options.some(({ id }) => !Object.hasOwn(choices, id)) ||
+          Object.keys(choices).length !== field.options.length)
+      )
+        throw Error("pdfChoiceMapping");
+    }
+    return {
+      config,
+      fingerprint,
+      ...(action === "builder-pdf-register"
+        ? { registered: await this.register(args, form, config) }
+        : {}),
+    };
+  }
+
+  async visualPreview(args: Record<string, unknown>) {
+    const destination = pinPdf(args.config);
+    if (destination.adapter !== "pdf-overlay")
+      throw Error("invalidPdfDestination");
+    const form = this.form(args);
+    const fields = nativeFields(form);
+    const controls = parseSource(form).controls;
+    const input =
+      args.sample !== undefined
+        ? readRecordInput(text(args.sample))
+        : undefined;
+    const values = Object.fromEntries(
+      fields.map(({ id, kind, options }) => [
+        id,
+        input
+          ? normalizeRecordValue({ controls }, id, input.get(id) ?? null)
+          : (options[0]?.id ??
+            (kind === "number"
+              ? "+001.250e2"
+              : kind === "date"
+                ? "2026-11-29"
+                : kind === "textarea"
+                  ? "Example\nSecond line"
+                  : "Example")),
+      ]),
+    );
+    return previewVisualPdf(this.db.folder, destination, values);
+  }
+
   async handle(action: string, args: Record<string, unknown>, origin: string) {
+    if (action.startsWith("builder-pdf-")) return this.handlePdf(action, args);
     if (action === "builder-open")
       return this.open(args.url, origin, args.approved);
     if (action === "builder-fields")
@@ -746,40 +927,9 @@ export class DestinationAuthoring {
       })();
       if (action !== "builder-register" || !result.pinned || !form)
         return result;
-      const prior =
-        args.workflow !== undefined
-          ? definition(
-              this.db.read(),
-              text(args.workflow),
-              text(args.workflowRevision),
-            ).workflow
-          : undefined;
-      const initial: Omit<Workflow, "destination"> = prior ?? {
-        format: "veraflow-workflow",
-        version: 1,
-        id: text(args.id),
-        revision: text(args.revision),
-        title: text(args.title),
-        scope: { step: null },
-        collection: { provider: "native-file" },
-        policy: {
-          autofill: "manual",
-          defaults: "confirm",
-          maxAttempts: 2,
-          completion: "human-review",
-        },
-      };
-      const workflow = {
-        ...initial,
-        revision: text(args.revision),
-        destination: result.pinned.config,
-      };
-      // The normal workflow parser and registration validate the full definition.
-      const parsed = readWorkflow(JSON.stringify(workflow));
-      await this.db.update((state) => registerWorkflow(state, parsed, form));
       return {
         ...result,
-        registered: { id: parsed.id, revision: parsed.revision },
+        registered: await this.register(args, form, result.pinned.config),
       };
     }
     if (action === "builder-close") {

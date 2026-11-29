@@ -1,4 +1,36 @@
 export const en = {
+  invalidPdfDestination:
+    "Check the PDF destination name, revision and mappings.",
+  pdfPageGeometry: "The PDF has an unsupported page count or page geometry.",
+  pdfPlacementInvalid: "Check the placement’s page, bounds, and text settings.",
+  pdfVisualNeedsFlat:
+    "This PDF contains interactive fields. Open it as a fillable PDF.",
+  pdfPreviewUnavailable: "The PDF page preview could not be rendered.",
+  pdfInvalid: "The PDF could not be read as a supported document.",
+  pdfProtected: "Password-protected or encrypted PDFs are unsupported.",
+  pdfSigned: "Signed or certified PDFs are unsupported.",
+  pdfXfa: "XFA forms are unsupported. Choose a standard AcroForm.",
+  pdfNoForm: "This PDF has no fillable AcroForm fields.",
+  pdfNoSupportedFields: "This PDF has no supported editable fields.",
+  pdfLimit: "Choose a PDF or font within the 4 MiB upload limit.",
+  pdfAmbiguous:
+    "The PDF contains duplicate field names or inconsistent widgets.",
+  pdfActiveContent:
+    "This PDF contains actions or external content. Choose a passive fillable copy.",
+  pdfTemplateChanged:
+    "The pinned PDF template or font is missing or its bytes have changed.",
+  pdfStorageFailed:
+    "VeraFlow could not store the PDF asset in the worker state folder.",
+  pdfFontInvalid: "Choose an embeddable individual TrueType or OpenType font.",
+  pdfUnsupportedField: "A mapped PDF field cannot be filled.",
+  pdfChoiceMapping: "Choose a PDF option for every native choice.",
+  pdfUnsupportedText: "The field or appearance font cannot display this text.",
+  pdfTextOverflow: "This value may not fit inside the PDF field.",
+  pdfOutputExists:
+    "This instance already has an output PDF. Review the existing file.",
+  pdfOutputUnavailable:
+    "The generated PDF is missing, changed, or unavailable for download.",
+  pdfGenerationFailed: "VeraFlow could not generate and save the PDF.",
   selectionChanged: "The browser selection changed.",
   locatorChangedTarget:
     "The locator no longer identifies the selected control.",

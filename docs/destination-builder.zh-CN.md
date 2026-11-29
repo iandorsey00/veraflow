@@ -2,6 +2,10 @@
 
 [English](destination-builder.md)
 
+[可视化 PDF 目标](visual-pdf-destinations.zh-CN.md)说明如何在不可填写的 PDF 或扫描件上放置字段。
+
+[可填写 PDF 目标](pdf-destinations.zh-CN.md)介绍如何从已核验的记录填写本地 PDF，并在阅读器中复核生成的文件。
+
 [多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
 
 在 VeraFlow 桌面版中选择 **工作流 → 目标配置向导**，或使用 `scripts/veraflow workflow-worker` 启动本机控制面板。选择一份空白 VeraFlow 表单或一个已注册的工作流修订版，以读取字段名称、字段 ID 和选项 ID。输入你有权限检查的目标页面的完整地址。VeraFlow 会打开独立的临时 Chromium 会话。

@@ -1,3 +1,4 @@
+import { pinPdf, type PdfDestination } from "./pdf-destination-spec";
 import { createHash } from "node:crypto";
 import { exchangeObject } from "../core/exchange-json";
 import { fieldId } from "../core/record-state";
@@ -108,7 +109,20 @@ export type ConfiguredDestination = {
   config: DestinationConfig;
   fingerprint: string;
 };
-export type WorkflowDestinationSpec = LegacyDestination | ConfiguredDestination;
+export type PinnedDestination = ConfiguredDestination | PdfDestination;
+export type WorkflowDestinationSpec = LegacyDestination | PinnedDestination;
+
+export function isPdfDestination(
+  destination: WorkflowDestinationSpec,
+): destination is PdfDestination {
+  return "pdf" in destination;
+}
+
+export function isPinnedDestination(
+  destination: WorkflowDestinationSpec,
+): destination is PinnedDestination {
+  return !!destination.config || isPdfDestination(destination);
+}
 
 // Keep the established CLI/runtime error code while giving authoring the location.
 export class DestinationSchemaError extends Error {
@@ -389,14 +403,29 @@ export function pinDestination(value: unknown): ConfiguredDestination {
   return { adapter: "playwright-form", config, fingerprint };
 }
 
-export function verifyDestinationPin(destination: ConfiguredDestination) {
+export function verifyDestinationPin(destination: PinnedDestination) {
   if (
-    pinDestination(destination.config).fingerprint !== destination.fingerprint
+    (isPdfDestination(destination)
+      ? pinPdf(destination.pdf)
+      : pinDestination(destination.config)
+    ).fingerprint !== destination.fingerprint
   )
     throw Error("destinationPinMismatch");
 }
 
-export function destinationInfo(destination: ConfiguredDestination) {
+export function destinationInfo(destination: PinnedDestination) {
+  if (isPdfDestination(destination)) {
+    const { id, revision, name, template } = destination.pdf;
+    return {
+      id,
+      revision,
+      name,
+      fingerprint: destination.fingerprint,
+      template,
+      kind: "pdf" as const,
+      ...(destination.adapter === "pdf-overlay" ? { visual: true } : {}),
+    };
+  }
   return {
     id: destination.config.id,
     revision: destination.config.revision,
@@ -416,6 +445,8 @@ export function destinationInfo(destination: ConfiguredDestination) {
 }
 
 export function destinationSources(destination: WorkflowDestinationSpec) {
+  if (isPdfDestination(destination))
+    return destination.pdf.fields.map(({ fieldId }) => fieldId);
   return destination.config
     ? destinationPages(destination.config).flatMap(({ fields }) =>
         fields.map(({ fieldId }) => fieldId),

@@ -1,0 +1,113 @@
+{
+  "format": "veraflow-pdf-destination",
+  "id": "fictional-shipping-visual",
+  "revision": "1",
+  "name": "Fictional shipping overlay",
+  "template": "aec4b7e2f902432a2fa5c0e765127f69f8d63111ace95c07dc55df4eedbdaaf3",
+  "version": 2,
+  "fields": [
+    {
+      "fieldId": "applicant",
+      "target": "applicant",
+      "page": 1,
+      "box": {
+        "x": 1000,
+        "y": 2000,
+        "width": 8000,
+        "height": 700
+      },
+      "kind": "text",
+      "fontSize": 12,
+      "align": "left",
+      "wrap": false,
+      "fit": "reject"
+    },
+    {
+      "fieldId": "reference",
+      "target": "reference",
+      "page": 1,
+      "box": {
+        "x": 1000,
+        "y": 3500,
+        "width": 8000,
+        "height": 700
+      },
+      "kind": "text",
+      "fontSize": 12,
+      "align": "left",
+      "wrap": false,
+      "fit": "reject"
+    },
+    {
+      "fieldId": "notes",
+      "target": "notes",
+      "page": 1,
+      "box": {
+        "x": 1000,
+        "y": 5000,
+        "width": 8000,
+        "height": 1600
+      },
+      "kind": "multiline",
+      "fontSize": 12,
+      "align": "left",
+      "wrap": true,
+      "fit": "reject"
+    },
+    {
+      "fieldId": "envelope",
+      "target": "envelope",
+      "page": 1,
+      "box": {
+        "x": 1000,
+        "y": 7300,
+        "width": 800,
+        "height": 600
+      },
+      "kind": "mark",
+      "equals": "true"
+    },
+    {
+      "fieldId": "routing",
+      "target": "priority",
+      "page": 2,
+      "box": {
+        "x": 1000,
+        "y": 3000,
+        "width": 600,
+        "height": 1000
+      },
+      "kind": "mark",
+      "equals": "priority"
+    },
+    {
+      "fieldId": "routing",
+      "target": "standard",
+      "page": 2,
+      "box": {
+        "x": 1000,
+        "y": 5000,
+        "width": 600,
+        "height": 1000
+      },
+      "kind": "mark",
+      "equals": "standard"
+    },
+    {
+      "fieldId": "route_note",
+      "target": "routing-note",
+      "page": 2,
+      "box": {
+        "x": 1000,
+        "y": 7500,
+        "width": 8000,
+        "height": 1194
+      },
+      "kind": "text",
+      "fontSize": 12,
+      "align": "left",
+      "wrap": false,
+      "fit": "reject"
+    }
+  ]
+}

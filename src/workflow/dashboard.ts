@@ -1,3 +1,6 @@
+import { readPdfOutput, visualPdfTemplate } from "./pdf-destination";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
@@ -29,8 +32,34 @@ const assets = new Map([
     "/destination-builder.js",
     ["destination-builder.js", "text/javascript; charset=utf-8"],
   ],
+  ["/visual-pdf.js", ["visual-pdf.js", "text/javascript; charset=utf-8"]],
   ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
 ]);
+
+const pdfjs = dirname(
+  createRequire(import.meta.url).resolve("pdfjs-dist/package.json"),
+);
+const pdfjsModules = new Set(["pdf", "pdf.worker", "pdf.renderer"]);
+
+async function pdfPreviewAsset(path: string) {
+  const match =
+    /^\/pdfjs\/([a-zA-Z0-9_.-]+)(?:\/([a-zA-Z0-9_-]+\.(?:pfb|ttf|bcmap)))?$/.exec(
+      path,
+    );
+  if (!match) return;
+  const [, item, file] = match;
+  if (!file && pdfjsModules.has(item))
+    return {
+      type: "text/javascript; charset=utf-8",
+      bytes: await readFile(join(pdfjs, "legacy", "build", item + ".min.mjs")),
+    };
+  if (file && (item === "cmaps" || item === "standard_fonts")) {
+    const bytes = await readFile(join(pdfjs, item, file)).catch(
+      () => undefined,
+    );
+    if (bytes) return { type: "application/octet-stream", bytes };
+  }
+}
 
 async function body(request: IncomingMessage) {
   if (request.headers["content-type"] !== "application/json")
@@ -127,7 +156,11 @@ export async function startDashboard(
     if (request.headers.host !== origin.slice("http://".length))
       return json(response, 403, { code: "workflowHostRejected" });
     const path = (request.url ?? "").split("?")[0];
-    const asset = assetsContent.get(path);
+    const asset =
+      assetsContent.get(path) ??
+      (request.method === "GET" && path.startsWith("/pdfjs/")
+        ? await pdfPreviewAsset(path)
+        : undefined);
     if (request.method === "GET" && asset) {
       response.writeHead(200, { "Content-Type": asset.type });
       return response.end(asset.bytes);
@@ -162,6 +195,15 @@ export async function startDashboard(
       );
     }
     switch (args.action) {
+      case "pdf-visual-template":
+      case "pdf-visual-preview": {
+        const bytes =
+          args.action === "pdf-visual-template"
+            ? await visualPdfTemplate(db.folder, String(args.template))
+            : await authoring.visualPreview(args);
+        response.writeHead(200, { "Content-Type": "application/pdf" });
+        return response.end(bytes);
+      }
       case "record-inspect":
         result = { fields: inspectDashboardRecord(db.read(), String(args.id)) };
         break;
@@ -189,6 +231,25 @@ export async function startDashboard(
         );
         result = { ok: true };
         break;
+      case "pdf-output": {
+        const instance = findInstance(db.read(), String(args.id));
+        const pdf = instance.attempts.at(-1)?.report?.pdf;
+        if (
+          !pdf?.output ||
+          !["autofilled", "completed"].includes(instance.state)
+        )
+          throw Error("pdfOutputUnavailable");
+        const { filename, buffer } = await readPdfOutput(
+          db.folder,
+          instance.id,
+          pdf.digest,
+        );
+        response.writeHead(200, {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+        });
+        return response.end(buffer);
+      }
       case "reveal":
         await worker.adapter.reveal(
           findInstance(db.read(), String(args.id)).id,

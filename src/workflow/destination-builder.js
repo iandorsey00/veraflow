@@ -1,4 +1,88 @@
+import { visualPdfEditor } from "/visual-pdf.js";
+
 const words = {
+  visualPdfMode: ["Visual PDF", "可视化 PDF"],
+  visualPrevious: ["Previous page", "上一页"],
+  visualNext: ["Next page", "下一页"],
+  visualCanvas: ["PDF page preview", "PDF 页面预览"],
+  visualLoading: ["Rendering PDF page…", "正在渲染 PDF 页面…"],
+  visualSampleShown: ["Populated sample preview", "已填写的样例预览"],
+  visualBack: ["Back to placements", "返回放置区域"],
+  visualDrawHelp: [
+    "Choose a field, then drag on the page to draw. Drag a rectangle to move it or its corner to resize it.",
+    "选择字段后在页面上拖动鼠标绘制区域。拖动矩形可移动，拖动角点可调整大小。",
+  ],
+  visualPlaceField: ["Field to place", "待放置字段"],
+  visualAdd: ["Add placement", "添加放置区域"],
+  visualRemove: ["Remove placement", "移除放置区域"],
+  visualPlacementSettings: ["Selected placement", "当前放置区域"],
+  visualPlacementField: ["Native field", "原生字段"],
+  visualPlacementKind: ["Placement type", "放置类型"],
+  visualMark: ["Checkmark", "对勾"],
+  visualMarkWhen: ["Mark when the value is", "值为此选项时画对勾"],
+  visualFontSize: ["Font size (pt)", "字号（磅）"],
+  visualAlign: ["Alignment", "对齐"],
+  visualFit: ["If text does not fit", "文本放不下时"],
+  visualWrap: ["Wrap text", "自动换行"],
+  visualPosition: ["Position and size (%)", "位置和大小（%）"],
+  "visual-left": ["Left", "左对齐"],
+  "visual-center": ["Center", "居中"],
+  "visual-right": ["Right", "右对齐"],
+  "visual-reject": ["Report overflow", "报告溢出"],
+  "visual-shrink": ["Shrink to fit", "缩小字号"],
+  "visual-x": ["Left edge", "左边缘"],
+  "visual-y": ["Top edge", "上边缘"],
+  "visual-width": ["Width", "宽度"],
+  "visual-height": ["Height", "高度"],
+  visualPreview: ["Preview populated PDF", "预览已填写的 PDF"],
+  visualSampleFile: ["Sample record (optional)", "样例记录（可选）"],
+  visualSampleHelp: [
+    "Use a local JSON or JSON5 record, or preview with fictional values.",
+    "选择本地 JSON 或 JSON5 记录，或使用虚构值预览。",
+  ],
+  visualTemplateHelp: [
+    "Choose a non-fillable or scanned PDF. VeraFlow stores an exact local copy.",
+    "选择不可填写的 PDF 或扫描件。核流会在本地保存完全相同的副本。",
+  ],
+  visualPage: ["Page", "页面"],
+  visualAssetType: [
+    "Choose the matching PDF destination type before importing these settings.",
+    "导入这些设置前，请选择相应的 PDF 目标类型。",
+  ],
+
+  destinationType: ["Destination type", "目标类型"],
+  browserMode: ["Website", "网页"],
+  pdfMode: ["Fillable PDF", "可填写 PDF"],
+  pdfTemplate: ["PDF template", "PDF 模板"],
+  pdfTemplateHelp: [
+    "Choose a blank AcroForm. VeraFlow stores a local copy and ties authorization to its exact contents.",
+    "选择空白 AcroForm。核流在本地保存副本，并将授权绑定到文件的确切内容。",
+  ],
+  pdfNativeField: ["Map native field", "映射原生字段"],
+  pdfChooseOption: ["Choose a PDF option", "选择 PDF 选项"],
+  pdfUnmapped: ["Leave unchanged", "保留原值"],
+  pdfFont: ["Optional appearance font", "可选的外观字体"],
+  pdfFontLoaded: ["Font stored locally", "字体已保存到本地"],
+  pdfReviewHelp: [
+    "Review mappings and then register. Filling requires separate authorization.",
+    "复核映射后注册。填写前需要单独授权。",
+  ],
+  pdfValidated: ["PDF mappings validated", "PDF 映射验证通过"],
+  pdfRegistered: ["PDF destination registered", "PDF 目标已注册"],
+  pdfImport: ["Import PDF destination settings", "导入 PDF 目标设置"],
+  "pdf-name": ["Destination name", "目标名称"],
+  "pdf-id": ["Destination ID", "目标 ID"],
+  "pdf-revision": ["Destination revision", "目标修订版"],
+  "pdf-workflow-id": ["Workflow ID", "工作流 ID"],
+  "pdf-workflow-revision": ["Workflow revision", "工作流修订版"],
+  "pdfType-text": ["Text", "文本"],
+  "pdfType-multiline": ["Multiline text", "多行文本"],
+  "pdfType-checkbox": ["Checkbox", "复选框"],
+  "pdfType-radio": ["Radio group", "单选按钮组"],
+  "pdfType-dropdown": ["Dropdown", "下拉列表"],
+  "pdfType-list": ["Single-selection list", "单选列表"],
+  "pdfType-unsupported": ["Unsupported · unchanged", "不支持 · 保留原值"],
+
   chooseWorkflow: ["Choose workflow revision", "选择工作流修订版"],
   chooseMarker: ["Choose page marker", "选择页面标记"],
   chooseNative: ["Choose native value", "选择原生值"],
@@ -322,6 +406,7 @@ const nextRevision = (value) =>
 
 export function destinationBuilder({
   api,
+  pdfBytes,
   esc,
   translate,
   chinese,
@@ -373,6 +458,32 @@ export function destinationBuilder({
       ({ baseline, rawDraft } = saved);
     }
   } catch {}
+  let mode = "browser";
+  const pdfDrafts = new Map();
+  let pdfControls = [];
+  let pdfName = "";
+  let sampleText;
+  let sampleName;
+  const freshPdf = (version) => ({
+    format: "veraflow-pdf-destination",
+    version,
+    id: "pdf-" + crypto.randomUUID().slice(0, 8),
+    revision: "1",
+    name: "",
+    template: "",
+    fields: [],
+  });
+  let pdf = freshPdf(1);
+  const visual = visualPdfEditor({
+    t,
+    esc,
+    config: () => pdf,
+    fields: () => fields,
+    bytes: pdfBytes,
+    edited: () => invalidatePdf(),
+  });
+  let pdfReview;
+  let pdfMessage = "";
   let snapshot;
   let definitions = [];
   let source;
@@ -740,6 +851,222 @@ export function destinationBuilder({
     </details>`;
   }
   let workflowDraft = { workflowId: "", workflowRev: "1", workflowTitle: "" };
+  async function pdfFile(file) {
+    if (!file.size || file.size > 4 * 1048576) throw Error("pdfLimit");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let text = "";
+    for (let start = 0; start < bytes.length; start += 8192)
+      text += String.fromCharCode(...bytes.subarray(start, start + 8192));
+    return btoa(text);
+  }
+
+  function suggestPdfChoice(nativeOption, options) {
+    const normalize = (value) => value.normalize("NFC").trim().toLowerCase();
+    const matches = options.filter(({ id, label }) =>
+      [id, label].some((value) =>
+        [nativeOption.id, nativeOption.label].some(
+          (choice) => normalize(value) === normalize(choice),
+        ),
+      ),
+    );
+    return matches.length === 1 ? matches[0].id : undefined;
+  }
+
+  function pdfWorkspace(workflow) {
+    return `<section class="builder-active-page">
+      <div class="builder-grid">
+        <label>${t("pdfTemplate")}<input id="builder-pdf-template" type="file" accept=".pdf,application/pdf"></label>
+        ${input("pdf-name", pdf.name)}
+      </div>
+      ${pdfName ? `<p class="record-value">${esc(pdfName)}</p>` : ""}
+      ${workflow?.destination?.kind === "pdf" && !!workflow.destination.visual === (mode === "visual") ? btn("pdf-load", "openPinned") : ""}
+      <p class="muted">${t(mode === "visual" ? "visualTemplateHelp" : "pdfTemplateHelp")}</p>
+      <details id="builder-pdf-advanced" ${get("builder-pdf-advanced")?.open ? "open" : ""}><summary>${t("advanced")}</summary>
+        <div class="builder-grid">${input("pdf-id", pdf.id)}${input("pdf-revision", pdf.revision)}
+        <label>${t("pdfFont")}<input id="builder-pdf-font" type="file" accept=".ttf,.otf"></label>
+        <label>${t("pdfImport")}<input id="builder-pdf-import" type="file" accept=".json,.json5"></label></div>
+        ${pdf.font ? `<p>${t("pdfFontLoaded")} ${btn("pdf-remove-font", "remove")}</p>` : ""}
+      </details>
+      ${mode === "visual" ? visual.markup() : ""}
+      ${
+        mode === "visual" && source && pdf.template
+          ? `<div class="builder-grid">
+        <label>${t("visualSampleFile")}<input id="builder-pdf-sample" type="file" accept=".json,.json5"></label>
+        <div class="actions">${btn("pdf-preview", "visualPreview")}</div></div>
+        <p class="muted">${esc(sampleName ?? t("visualSampleHelp"))}</p>`
+          : ""
+      }
+      ${
+        pdfControls.length
+          ? `<h3>${t("mappings")}</h3><ul class="builder-mappings">
+        ${pdfControls
+          .map((control, index) => {
+            const { name, label, kind, choices } = control;
+            const mapping = pdf.fields.find(({ target }) => target === name);
+            const current = native(mapping?.fieldId);
+            return `<li><div><strong>${esc(label)}</strong> · ${t("pdfType-" + kind)}
+            ${label !== name ? `<small> · ${esc(name)}</small>` : ""}
+            ${
+              kind !== "unsupported"
+                ? `<label>${t("pdfNativeField")}
+              <select data-pdf-target="${index}">${option("", t("pdfUnmapped"))}
+                ${fields
+                  .filter(({ options }) => !choices || options.length)
+                  .map(({ id, label }) => option(id, label, id === current?.id))
+                  .join("")}
+              </select></label>`
+                : ""
+            }
+            ${
+              choices && current
+                ? current.options
+                    .map(
+                      (entry, choiceIndex) =>
+                        `<label>${esc(entry.label)}<select data-pdf-choice="${index}" data-native-choice="${choiceIndex}">
+              ${option("", t("pdfChooseOption"))}${choices
+                .map(({ id, label }) =>
+                  option(id, label, mapping.choices?.[entry.id] === id),
+                )
+                .join("")}</select></label>`,
+                    )
+                    .join("")
+                : ""
+            }
+          </div></li>`;
+          })
+          .join("")}</ul>`
+          : ""
+      }
+      <p id="builder-pdf-status" role="status" tabindex="-1">${esc(pdfMessage ? t(pdfMessage) : "")}</p>
+      ${source && pdf.template ? btn("pdf-review", "reviewAction") : ""}
+      ${
+        pdfReview
+          ? `<div id="builder-pdf-review">
+        <h3>${t("reviewTitle")}</h3><p>${t("pdfReviewHelp")}</p>
+        <ol>${pdf.fields
+          .map(
+            (row) =>
+              `<li>${esc(fieldLabel(row.fieldId))} → ${
+                "page" in row
+                  ? esc(
+                      t("visualPage") +
+                        " " +
+                        row.page +
+                        " · " +
+                        t(
+                          row.kind === "mark"
+                            ? "visualMark"
+                            : "pdfType-" + row.kind,
+                        ) +
+                        (row.kind === "mark" ? " · " + row.equals : ""),
+                    )
+                  : esc(row.target)
+              }</li>`,
+          )
+          .join("")}</ol>
+        <p class="record-value">${t("pdfTemplateHash")} · ${esc(pdf.template)}</p>
+        <p class="record-value">${t("destinationFingerprint")} · ${esc(pdfReview.fingerprint)}</p>
+        ${btn("pdf-export", "export")}
+        <div class="builder-grid">
+          ${source.workflow ? "" : input("pdf-workflow-id", pdf.id)}
+          ${input("pdf-workflow-revision", workflowDraft.workflowRev || "1")}
+        </div>
+        ${btn("pdf-register", "register")}
+      </div>`
+          : ""
+      }
+    </section>`;
+  }
+
+  function invalidatePdf() {
+    pdfReview = undefined;
+    pdfMessage = "";
+    get("builder-pdf-review")?.remove();
+    syncPdfActions();
+    const status = get("builder-pdf-status");
+    if (status) status.textContent = "";
+  }
+
+  function syncPdfActions() {
+    for (const control of panel.querySelectorAll(
+      '[data-builder="pdf-review"], [data-builder="pdf-preview"]',
+    ))
+      control.disabled = !pdf.fields.length;
+  }
+
+  async function performPdf(command) {
+    if (["pdf-mode", "visual-mode", "browser-mode"].includes(command)) {
+      if (editing) throw Error("unsavedMapping");
+      await closeInspection();
+      if (mode !== "browser")
+        pdfDrafts.set(mode, { pdf, pdfControls, pdfName, source });
+      const next = command.replace("-mode", "");
+      if (next !== mode) {
+        visual.reset();
+        mode = next;
+        if (mode !== "browser") {
+          const saved = pdfDrafts.get(mode);
+          ({ pdf, pdfControls, pdfName } = saved ?? {
+            pdf: freshPdf(mode === "visual" ? 2 : 1),
+            pdfControls: [],
+            pdfName: "",
+          });
+          if (saved?.source !== source) pdf.fields = [];
+        }
+        invalidatePdf();
+      }
+      return;
+    }
+    if (command === "pdf-load") {
+      const result = await api("builder-pdf-load", sourcePayload());
+      visual.reset();
+      pdf = result.config;
+      pdfControls = result.controls;
+      pdfName = pdf.name;
+      invalidatePdf();
+      return;
+    }
+    if (command === "pdf-remove-font") {
+      delete pdf.font;
+      visual.clearSample();
+      invalidatePdf();
+      return;
+    }
+    if (command === "pdf-export") {
+      download(
+        pdf.id + "-" + pdf.revision + ".pdf-destination.json",
+        pdfReview.config,
+      );
+      return;
+    }
+    const payload = { ...sourcePayload(), config: pdf };
+    if (command === "pdf-preview") {
+      visual.preview(
+        await pdfBytes("pdf-visual-preview", {
+          ...payload,
+          sample: sampleText,
+        }),
+      );
+      return;
+    }
+    if (command === "pdf-review") {
+      pdfReview = await api("builder-pdf-validate", payload);
+      pdfMessage = "pdfValidated";
+      return;
+    }
+    if (command === "pdf-register") {
+      await api("builder-pdf-register", {
+        ...payload,
+        id: source.workflow ?? get("builder-pdf-workflow-id").value.trim(),
+        revision: get("builder-pdf-workflow-revision").value.trim(),
+        title: pdf.name,
+      });
+      pdfReview = undefined;
+      pdfMessage = "pdfRegistered";
+      await updated();
+    }
+  }
+
   function render() {
     if (panel.hidden) return;
     const active =
@@ -759,11 +1086,9 @@ export function destinationBuilder({
       ({ id, revision }) =>
         id === source?.workflow && revision === source?.workflowRevision,
     );
-    panel.innerHTML = `<div class="section-heading"><h2 id="builder-heading" tabindex="-1">${t("builder")}</h2>${btn("close", "close")}</div>
-      <div class="builder-destination">
-      <div class="builder-grid">${input("name", config.name)}
-      <div><strong>${t("revision")}</strong> <span id="builder-revision-label">${esc(config.revision)}</span><br><small>${t(saved ? "draft" : "unsaved")}</small></div></div>
-      <div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vf,.veraflow"></label>
+    const heading = `<div class="section-heading"><h2 id="builder-heading" tabindex="-1">${t("builder")}</h2>${btn("close", "close")}</div>
+      <div class="actions" aria-label="${t("destinationType")}">${btn("browser-mode", "browserMode", "", mode === "browser")}${btn("pdf-mode", "pdfMode", "", mode === "pdf")}${btn("visual-mode", "visualPdfMode", "", mode === "visual")}</div>`;
+    const sourceMarkup = `      <div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vf,.veraflow"></label>
       ${
         definitions.length
           ? `<label>${t("registeredSource")}<select id="builder-workflow">${option("", t("chooseWorkflow"))}${definitions
@@ -783,7 +1108,25 @@ export function destinationBuilder({
           ? `<strong>${t(formName ? "loadedForm" : "loadedWorkflow")}</strong> · ${esc(formName ?? (workflow?.title ?? source.workflow) + " · " + source.workflowRevision)}<br>${t("formCount")} · ${fields.length}`
           : t("chooseSource")
       }</p>
-      ${workflow?.destination ? btn("pinned", "openPinned") : ""}
+      `;
+    if (mode !== "browser") {
+      panel.innerHTML =
+        heading +
+        '<div class="builder-destination">' +
+        sourceMarkup +
+        "</div>" +
+        pdfWorkspace(workflow);
+      syncPdfActions();
+      visual.mount(panel);
+      return;
+    }
+    panel.innerHTML =
+      heading +
+      `<div class="builder-destination">
+      <div class="builder-grid">${input("name", config.name)}
+      <div><strong>${t("revision")}</strong> <span id="builder-revision-label">${esc(config.revision)}</span><br><small>${t(saved ? "draft" : "unsaved")}</small></div></div>
+      ${sourceMarkup}
+      ${workflow?.destination && workflow.destination.kind !== "pdf" ? btn("pinned", "openPinned") : ""}
       <details id="builder-advanced" ${advanced ? "open" : ""}><summary>${t("advanced")}</summary>
         <div class="builder-grid">${input("id", config.id)}${input("revision", config.revision)}${input("fieldMs", config.timeouts.fieldMs, 'type="number" min="100" max="10000"')}${input("runMs", config.timeouts.runMs, 'type="number" min="100" max="120000"')}</div>
         <label>${t("import")}<input id="builder-import" type="file" accept=".json,.json5"></label>
@@ -1060,9 +1403,16 @@ export function destinationBuilder({
     message = operation === "remove-page" ? "pageRemoved" : "changedOrder";
   }
   async function perform(cmd, value) {
+    if (
+      cmd.startsWith("pdf-") ||
+      cmd === "browser-mode" ||
+      cmd === "visual-mode"
+    )
+      return performPdf(cmd);
     const index = Number(value);
     switch (cmd) {
       case "close":
+        visual.reset();
         await closeInspection();
         panel.hidden = true;
         document.querySelector('[data-action="destination-builder"]')?.focus();
@@ -1403,6 +1753,7 @@ export function destinationBuilder({
       await callback();
     } catch (error) {
       const code = error.message;
+      if (mode !== "browser") pdfMessage = code;
       if (mappingAction && editing) editing.feedback = t(code);
       else message = code;
       if (command === "inspect-next" || command === "inspect-direct")
@@ -1462,6 +1813,14 @@ export function destinationBuilder({
     });
   });
   panel.addEventListener("input", (event) => {
+    if (mode !== "browser") {
+      const key = event.target.id.replace("builder-pdf-", "");
+      if (["name", "id", "revision"].includes(key)) {
+        pdf[key] = event.target.value.trim();
+        invalidatePdf();
+      }
+      return;
+    }
     if (event.target.id === "builder-pageName" && pages) {
       pages[pageIndex].name = event.target.value.trim();
       updatePageFeedback();
@@ -1484,6 +1843,8 @@ export function destinationBuilder({
         const file = id === "form" ? target.files[0] : undefined;
         if (!chosen && !file) {
           if (id === "workflow" && source?.workflow) {
+            pdf.fields = [];
+            invalidatePdf();
             source = formName = undefined;
             fields = [];
             localChecks.clear();
@@ -1500,6 +1861,10 @@ export function destinationBuilder({
           localChecks.clear();
           pageWarnings.clear();
         }
+        if (JSON.stringify(source) !== JSON.stringify(payload)) {
+          pdf.fields = [];
+          invalidatePdf();
+        }
         source = payload;
         formName = file?.name;
         fields = result.fields;
@@ -1508,6 +1873,90 @@ export function destinationBuilder({
           : "1";
         edit();
       });
+      return;
+    }
+    if (mode !== "browser") {
+      if (
+        ["pdf-template", "pdf-font", "pdf-import", "pdf-sample"].includes(id) &&
+        target.files[0]
+      ) {
+        const file = target.files[0];
+        void act(async () => {
+          if (id === "pdf-sample") {
+            sampleText = await fileText(file);
+            sampleName = file.name;
+            visual.clearSample();
+            return;
+          }
+          if (id === "pdf-import") {
+            if (pdf.fields.length && !window.confirm(t("replaceConfirm")))
+              return;
+            const result = await api("builder-pdf-import", {
+              source: await fileText(file),
+            });
+            if (result.config.version !== pdf.version)
+              throw Error("visualAssetType");
+            visual.reset();
+            pdf = result.config;
+            pdfControls = result.controls;
+            pdfName = pdf.name;
+          } else if (id === "pdf-font") {
+            ({ font: pdf.font } = await api("builder-pdf-font", {
+              data: await pdfFile(file),
+            }));
+            visual.clearSample();
+          } else {
+            const { controls, template } = await api("builder-pdf-upload", {
+              data: await pdfFile(file),
+              visual: mode === "visual",
+            });
+            if (pdf.template !== template) {
+              pdf.fields = [];
+              visual.reset();
+            }
+            pdfControls = controls;
+            pdf.template = template;
+            pdfName = file.name;
+            if (!pdf.name) pdf.name = file.name.replace(/\.pdf$/i, "");
+          }
+          invalidatePdf();
+        });
+      } else if (target.dataset.pdfTarget !== undefined) {
+        const control = pdfControls[Number(target.dataset.pdfTarget)];
+        pdf.fields = pdf.fields.filter(({ target }) => target !== control.name);
+        const field = native(target.value);
+        if (field) {
+          const row = { fieldId: field.id, target: control.name };
+          if (control.choices)
+            row.choices = Object.fromEntries(
+              field.options.flatMap((entry) => {
+                const choice = suggestPdfChoice(entry, control.choices);
+                return choice === undefined ? [] : [[entry.id, choice]];
+              }),
+            );
+          pdf.fields.push(row);
+        }
+        invalidatePdf();
+        render();
+        panel
+          .querySelector(`[data-pdf-target="${target.dataset.pdfTarget}"]`)
+          ?.focus();
+      } else if (target.dataset.pdfChoice !== undefined) {
+        const { name } = pdfControls[Number(target.dataset.pdfChoice)];
+        const row = pdf.fields.find(({ target }) => target === name);
+        const key = native(row.fieldId).options[
+          Number(target.dataset.nativeChoice)
+        ].id;
+        if (target.value)
+          Object.defineProperty(row.choices, key, {
+            value: target.value,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        else delete row.choices[key];
+        invalidatePdf();
+      }
       return;
     }
     if (id === "import" && target.files[0]) {

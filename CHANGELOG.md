@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.32.0
+
+- Add Fillable PDF destinations for AcroForms and Visual PDF destinations for non-fillable and scanned forms.
+- Author mappings and multipage placements in the Destination builder, preview sample data locally, and generate separate PDFs from verified records.
+- Pin authorization to the template, optional font, and destination revision. Check the generated document before publishing the output atomically.
+- Web stays at 0.6.1 and Integrations at 0.2.0. [Release notes / 发行说明](docs/binary-release-notes.md)
+
+## 0.31.0
+
+- Add authorized, deterministic multipage website destinations with per-page readback and uncertain-transition recovery.
+- Redesign the Destination builder around the selected page, with draft recovery, reordering, and actionable validation. [Published notes / 发布说明](https://github.com/iandorsey00/veraflow/releases/tag/v0.31.0)
+
 ## 0.30.0
 
 - Add the Workflows Destination builder for inspecting a single page, mapping native form fields, and validating and exporting a pinned destination.

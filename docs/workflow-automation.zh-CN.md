@@ -2,6 +2,8 @@
 
 [English](workflow-automation.md)
 
+[可填写 PDF 目标](pdf-destinations.zh-CN.md)介绍如何从已核验的记录填写本地 PDF，并在阅读器中复核生成的文件。
+
 [多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
 
 核流负责准备和校验记录。VeraFlow Integrations 负责对接问卷提供方。本机后台进程定期检查答复文件夹，应用符合条件的答复，并在单独的 Chromium 窗口中填写虚构的就业信息页面。用户负责复核并标记完成。后台进程不会提交目标表单。

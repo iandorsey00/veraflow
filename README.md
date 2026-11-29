@@ -2,6 +2,10 @@
 
 English · [简体中文](README.zh-CN.md)
 
+[Visual PDF destinations](docs/visual-pdf-destinations.md) covers placing fields on non-fillable PDFs and scans.
+
+[Fillable PDF destinations](docs/pdf-destinations.md) explains how to fill a local PDF from a verified record and review it in a PDF reader.
+
 [Multipage destinations](docs/multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
 
 VeraFlow is a local desktop app for collecting information, checking it in one form, and reusing the same record for outputs such as emails, tickets, and spreadsheet rows. It runs on macOS and Windows. VeraFlow has no account, analytics, or AI service. It contacts GitHub for update checks and downloads.
@@ -27,7 +31,7 @@ Use **Form tools → Record tools…** to collect only missing fields, review co
 
 For recurring questionnaires, [local workflow automation](docs/workflow-automation.md) watches for responses, pauses for verification or conflicts, and fills a fictional destination for review.
 
-Google Forms REST is the preferred provider. Workflows requires the VeraFlow v0.31.0 source checkout with the adjacent VeraFlow Integrations v0.2.0 checkout, Node.js 24, and Playwright Chromium. [Setup and manual Apps Script alternative](docs/questionnaire-connection.md)
+Google Forms REST is the preferred provider. Workflows requires the VeraFlow v0.32.0 source checkout with the adjacent VeraFlow Integrations v0.2.0 checkout and Node.js 24. Website destinations also require Playwright Chromium. [Setup and manual Apps Script alternative](docs/questionnaire-connection.md)
 
 See [configurable destinations](docs/configurable-destinations.md) for configuration, authorization, and browser review.
 
@@ -35,7 +39,7 @@ Use the [Destination builder](docs/destination-builder.md) to select controls, m
 
 ## Install
 
-Get the [v0.31.0 preview binaries](https://github.com/iandorsey00/veraflow/releases/tag/v0.31.0): macOS Apple Silicon (`macos-arm64.zip`), macOS Intel (`macos-x64.zip`), or Windows x64 (`windows-x64-setup.exe`). Compare downloads with the release’s `SHA256SUMS.txt`. The Desktop installer runs independently. The optional workflow worker and CLI run from a source checkout using Node.js 24.
+Get the [v0.32.0 preview binaries](https://github.com/iandorsey00/veraflow/releases/tag/v0.32.0): macOS Apple Silicon (`macos-arm64.zip`), macOS Intel (`macos-x64.zip`), or Windows x64 (`windows-x64-setup.exe`). Compare downloads with the release’s `SHA256SUMS.txt`. The Desktop installer runs independently. The optional workflow worker and CLI run from a source checkout using Node.js 24.
 
 - **macOS 12+**: Extract the ZIP and move VeraFlow.app to Applications. This preview uses ad hoc signing to seal the bundle. Developer ID signing and Apple notarization are pending. After confirming the download's checksum and source, you may need to open VeraFlow once and approve it with **System Settings → Privacy & Security → Open Anyway**. Give VeraFlow Accessibility permission for cross-app capture and paste. [Apple’s app-opening guidance](https://support.apple.com/en-us/102445)
 - **Windows**: Run the installer. Windows may show an unrecognized-publisher warning, and the installer may install WebView2 if needed.

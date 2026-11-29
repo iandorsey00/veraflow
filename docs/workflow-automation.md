@@ -2,6 +2,8 @@
 
 [简体中文](workflow-automation.zh-CN.md)
 
+[Fillable PDF destinations](pdf-destinations.md) explains how to fill a local PDF from a verified record and review it in a PDF reader.
+
 [Multipage destinations](multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
 
 VeraFlow prepares and validates the record. VeraFlow Integrations handles the collection provider. A local worker reconciles a response directory, applies eligible answers, and fills a fictional employment website in a separate Chromium window. The user reviews the result and marks the instance complete. The worker never submits the destination form.

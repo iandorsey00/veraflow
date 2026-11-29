@@ -1,0 +1,16 @@
+--- veraflow 2
+{
+  "title": "Fictional PDF housing application",
+  "fields": {
+    "full_name": {"type":"text", "label":"Applicant", "verify":true},
+    "budget": {"type":"number", "label":"Budget"},
+    "property": {"type":"dropdown", "options":[{"id":"apartment","label":"Apartment"},{"id":"house","label":"House"}]},
+    "furnishing": {"type":"radio", "options":[{"id":"furnished","label":"Furnished"},{"id":"unfurnished","label":"Unfurnished"}]},
+    "has_pets": {"type":"boolean", "label":"Pets"},
+    "queue": {"type":"dropdown", "options":[{"id":"normal","label":"Standard"},{"id":"priority","label":"Priority"}]},
+    "notes": {"type":"textarea", "label":"Notes"}
+  }
+}
+---
+{{full_name}} · {{budget}} · {{property}} · {{furnishing}} · {{has_pets}} · {{queue}}
+{{notes}}

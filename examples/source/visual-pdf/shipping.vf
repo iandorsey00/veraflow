@@ -1,0 +1,16 @@
+--- veraflow 2
+{
+  "title": "Fictional shipping request",
+  "fields": {
+    "applicant": {"type":"text", "label":"Applicant", "verify":true},
+    "reference": {"type":"number", "label":"Reference"},
+    "notes": {"type":"textarea", "label":"Notes"},
+    "envelope": {"type":"boolean", "label":"Include return envelope"},
+    "routing": {"type":"dropdown", "label":"Routing", "options":[{"id":"priority","label":"Priority"},{"id":"standard","label":"Standard"}]},
+    "route_note": {"type":"text", "label":"Routing note"}
+  }
+}
+---
+{{applicant}} · {{reference}} · {{routing}} · {{envelope}}
+{{notes}}
+{{route_note}}

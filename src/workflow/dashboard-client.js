@@ -81,6 +81,12 @@ const labels = {
   opPlan: ["Planned action", "计划操作"],
   opAttempted: ["Attempted", "已尝试"],
   opApplied: ["Applied in browser", "已在浏览器应用"],
+  opPlaced: ["Written to PDF", "已写入 PDF"],
+  pdfInterruptedReview: [
+    "Check the instance’s PDF file in the worker’s pdf-output folder before retrying. Existing outputs are retained.",
+    "重试前，请在后台进程的 pdf-output 目录中检查此实例的 PDF。已有输出会保留。",
+  ],
+  pdfReady: ["PDF ready for review", "PDF 待复核"],
   opReadback: ["Readback", "读回"],
   opOutcome: ["Outcome", "结果"],
   opYes: ["Yes", "是"],
@@ -606,6 +612,148 @@ const labels = {
     "I checked for previous side effects and accept the risk of repeating them.",
     "我已检查上次运行可能产生的副作用，并接受重复产生副作用的风险。",
   ],
+  invalidPdfDestination: [
+    "Check the PDF destination name, revision and mappings.",
+    "请检查 PDF 目标名称、修订版和映射。",
+  ],
+  pdfPageGeometry: [
+    "The PDF has an unsupported page count or page geometry.",
+    "该 PDF 的页数或页面几何设置不受支持。",
+  ],
+  pdfPlacementInvalid: [
+    "Check the placement’s page, bounds, and text settings.",
+    "请检查放置区域的页码、边界和文本设置。",
+  ],
+  pdfVisualNeedsFlat: [
+    "This PDF contains interactive fields. Open it as a fillable PDF.",
+    "此 PDF 包含交互式字段，请以可填写 PDF 打开。",
+  ],
+  pdfPreviewUnavailable: [
+    "The PDF page preview could not be rendered.",
+    "无法渲染该 PDF 页面预览。",
+  ],
+  pdfInvalid: [
+    "The PDF could not be read as a supported document.",
+    "无法读取该 PDF 文档。",
+  ],
+  pdfProtected: [
+    "Password-protected or encrypted PDFs are unsupported.",
+    "不支持受密码保护或加密的 PDF。",
+  ],
+  pdfSigned: [
+    "Signed or certified PDFs are unsupported.",
+    "不支持已签名或已认证的 PDF。",
+  ],
+  pdfXfa: [
+    "XFA forms are unsupported. Choose a standard AcroForm.",
+    "不支持 XFA 表单，请选择标准 AcroForm。",
+  ],
+  pdfNoForm: [
+    "This PDF has no fillable AcroForm fields.",
+    "该 PDF 没有可填写的 AcroForm 字段。",
+  ],
+  pdfNoSupportedFields: [
+    "This PDF has no supported editable fields.",
+    "该 PDF 没有受支持的可编辑字段。",
+  ],
+  pdfLimit: [
+    "Choose a PDF or font within the 4 MiB upload limit.",
+    "请选择不超过 4 MiB 的 PDF 或字体。",
+  ],
+  pdfAmbiguous: [
+    "The PDF contains duplicate field names or inconsistent widgets.",
+    "该 PDF 包含重复字段名称或不一致的控件。",
+  ],
+  pdfActiveContent: [
+    "This PDF contains actions or external content. Choose a passive fillable copy.",
+    "该 PDF 含有动作或外部内容，请选择无活动内容的可填写副本。",
+  ],
+  pdfTemplateChanged: [
+    "The pinned PDF template or font is missing or its bytes have changed.",
+    "固定的 PDF 模板或字体已丢失，或文件内容已更改。",
+  ],
+  pdfStorageFailed: [
+    "VeraFlow could not store the PDF asset in the worker state folder.",
+    "核流无法将 PDF 资源保存到后台进程的状态目录。",
+  ],
+  pdfFontInvalid: [
+    "Choose an embeddable individual TrueType or OpenType font.",
+    "请选择可嵌入的单个 TrueType 或 OpenType 字体。",
+  ],
+  pdfUnsupportedField: [
+    "A mapped PDF field cannot be filled.",
+    "某个已映射的 PDF 字段无法填写。",
+  ],
+  pdfChoiceMapping: [
+    "Choose a PDF option for every native choice.",
+    "请为每个原生选项选择对应的 PDF 选项。",
+  ],
+  pdfUnsupportedText: [
+    "The field or appearance font cannot display this text.",
+    "该字段或外观字体无法显示此文本。",
+  ],
+  pdfTextOverflow: [
+    "This value may not fit inside the PDF field.",
+    "此值可能超出 PDF 字段的显示范围。",
+  ],
+  pdfOutputExists: [
+    "This instance already has an output PDF. Review the existing file.",
+    "此实例已有输出 PDF，请复核现有文件。",
+  ],
+  pdfOutputUnavailable: [
+    "The generated PDF is missing, changed, or unavailable for download.",
+    "生成的 PDF 已丢失、更改或无法下载。",
+  ],
+  pdfGenerationFailed: [
+    "VeraFlow could not generate and save the PDF.",
+    "核流无法生成并保存 PDF。",
+  ],
+  pdfSetup: ["PDF setup", "PDF 设置"],
+  pdfToolNotFound: ["Executable needed", "需要选择可执行文件"],
+  pdfUseTools: ["Use these tools", "使用这些工具"],
+  pdfReview: ["Review Markdown for PDF", "审阅用于生成 PDF 的 Markdown"],
+  pdfPreparedMarkdown: ["Prepared Markdown", "已准备的 Markdown"],
+  pdfChooseDestination: ["Choose PDF destination…", "选择 PDF 保存位置…"],
+  pdfConverting: ["Creating PDF…", "正在生成 PDF…"],
+  pdfCancelling: ["Cancelling…", "正在取消…"],
+  pdfCancelled: ["PDF creation cancelled.", "已取消生成 PDF。"],
+  pdfSaved: ["PDF saved.", "已保存 PDF。"],
+  pdfPandocMissing: [
+    "Locate an installed Pandoc executable in PDF setup.",
+    "请在 PDF 设置中选择已安装的 Pandoc 可执行文件。",
+  ],
+  pdfEngineMissing: [
+    "Locate an installed XeLaTeX executable in PDF setup.",
+    "请在 PDF 设置中选择已安装的 XeLaTeX 可执行文件。",
+  ],
+  pdfBusy: ["A PDF is already being created.", "正在生成另一份 PDF。"],
+  pdfInvalidResult: [
+    "The converter did not produce a readable PDF.",
+    "转换程序未生成可读的 PDF。",
+  ],
+  pdfDestination: [
+    "Choose a writable folder and a regular .pdf file.",
+    "请选择可写入的文件夹和普通的 .pdf 文件。",
+  ],
+  reviewPdf: ["Download PDF for review", "下载 PDF 以复核"],
+  pdfOutputPath: ["Generated PDF", "生成的 PDF"],
+  pdfVisualReviewLimit: [
+    "Readback checks placement streams and page membership. Open the PDF to confirm how it looks.",
+    "结构读回检查放置内容流及所在页面。请打开 PDF 核对显示效果。",
+  ],
+  pdfReviewLimit: [
+    "Check how the fields look in a PDF reader. Structural readback checks values and appearance data.",
+    "请在 PDF 阅读器中检查显示效果。结构读回仅检查值及外观数据。",
+  ],
+  pdfUnsupported: ["Unsupported fields", "不支持的字段"],
+  pdfSkipped: ["Fields left unchanged", "保留原值的字段"],
+  pdfPopulated: ["Populated fields", "已填写字段"],
+  pdfAttempted: ["Attempted fields", "尝试填写的字段"],
+  pdfAuthorize: [
+    "Allow VeraFlow to create a local PDF using this exact template and mapping revision.",
+    "允许核流使用此确切模板和映射修订版创建本地 PDF。",
+  ],
+  pdfTemplateHash: ["Template SHA-256", "模板 SHA-256"],
   reveal: ["Review populated page", "复核已填写页面"],
   complete: ["Mark complete", "标记为已完成"],
   cancel: ["Cancel instance", "取消实例"],
@@ -794,6 +942,19 @@ async function api(action, args = {}, keepalive = false) {
   const result = await response.json();
   if (!response.ok) throw Error(result.code);
   return result;
+}
+
+async function pdfBytes(action, args) {
+  const response = await fetch("/api", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ action, ...args }),
+  });
+  if (!response.ok) throw Error((await response.json()).code);
+  return response.arrayBuffer();
 }
 
 function language() {
@@ -1002,12 +1163,12 @@ function questionnaireActions(request, id, canClose, connection) {
   return actions;
 }
 
-function operationTable(operations, labels, issue) {
+function operationTable(operations, labels, issue, pdf = false) {
   const headers = [
     "opField",
     "opPlan",
     "opAttempted",
-    "opApplied",
+    pdf ? "opPlaced" : "opApplied",
     "opReadback",
     "opOutcome",
   ];
@@ -1057,12 +1218,17 @@ function attemptView(attempt, labels) {
     retry: "executionRetry",
     uncertain: "executionUncertain",
   };
+  const pdf = attempt.report?.pdf;
   const completeReadback =
+    (pdf &&
+      (!!pdf.output ||
+        (attempt.report.checked.length > 0 &&
+          attempt.report.checked.length === pdf.populated.length))) ||
     !attempt.destination ||
     (attempt.operations?.length &&
       attempt.operations.every(({ checked }) => checked));
   return `<div class="attempt">
-    <strong>${esc(t(result[attempt.result] ?? "running"))}</strong>
+    <strong>${esc(t(attempt.result === "autofilled" && attempt.destination?.kind === "pdf" ? "pdfReady" : (result[attempt.result] ?? "running")))}</strong>
     <dl class="metrics">
       <div><dt>${t("executionStartedAt")}</dt><dd>${dateTime(attempt.started)}</dd></div>
       ${
@@ -1080,7 +1246,7 @@ function attemptView(attempt, labels) {
             : ""
       }
     </dl>
-    ${attempt.destination ? `<p>${esc(attempt.destination.name)} · ${t("revisionLabel")} ${esc(attempt.destination.revision)}</p><p class="muted">${t("destinationSideEffects")}</p>` : ""}
+    ${attempt.destination ? `<p>${esc(attempt.destination.name)} · ${t("revisionLabel")} ${esc(attempt.destination.revision)}</p><p class="muted">${t(attempt.destination.kind === "pdf" ? (attempt.destination.visual ? "pdfVisualReviewLimit" : "pdfReviewLimit") : "destinationSideEffects")}</p>` : ""}
     ${
       attempt.destination?.pages
         ? attemptPages(attempt, labels)
@@ -1088,9 +1254,24 @@ function attemptView(attempt, labels) {
           ? disclosure(
               attempt.id + "-operations",
               "destinationOperationLog",
-              operationTable(attempt.operations, labels, attempt.issue),
+              operationTable(
+                attempt.operations,
+                labels,
+                attempt.issue,
+                attempt.destination?.kind === "pdf",
+              ),
             )
           : ""
+    }
+    ${
+      pdf
+        ? `<dl class="metrics">
+      <div><dt>${t("pdfAttempted")}</dt><dd>${pdf.attempted.length}</dd></div>
+      <div><dt>${t("pdfPopulated")}</dt><dd>${pdf.populated.length}</dd></div>
+      <div><dt>${t("pdfSkipped")}</dt><dd>${pdf.skipped.length + (pdf.skipped.length ? " · " + esc(pdf.skipped.join(", ")) : "")}</dd></div>
+      ${pdf.unsupported.length ? `<div><dt>${t("pdfUnsupported")}</dt><dd>${esc(pdf.unsupported.join(", "))}</dd></div>` : ""}
+    </dl>${pdf.output ? `<p class="record-value">${t("pdfOutputPath")} · ${esc(pdf.output)}</p>` : ""}`
+        : ""
     }
     ${attempt.issue && (!attempt.destination?.pages || !attempt.issue.page) ? `<p>${esc(t(attempt.issue.code))}${attempt.issue.fields?.length ? ` · ${esc(names(labels, attempt.issue.fields))}` : ""}</p>` : ""}
   </div>`;
@@ -1350,7 +1531,11 @@ function renderInstance(instance, state) {
   } else if (status === "autofilled") {
     primary = reviewOpened.has(id)
       ? primaryButton("execution", "complete", id, "complete")
-      : primaryButton("reveal", "reveal", id);
+      : primaryButton(
+          "reveal",
+          latest?.report?.pdf ? "reviewPdf" : "reveal",
+          id,
+        );
   } else if (unauthorized) {
     primary = authorizationButton();
   } else if (status === "ready" && !suspended) {
@@ -1393,13 +1578,13 @@ function renderInstance(instance, state) {
   return `<article class="instance" id="instance-${esc(id)}" tabindex="-1">
     <div class="instance-heading"><div><h3>${esc(definition?.title ?? workflowId)}</h3>
     <p class="muted instance-id">${dateTime(created)} · <code>${esc(id.slice(0, 8))}</code></p></div>
-    ${badge(status, status === "needs-attention" || review ? "warning" : status === "completed" ? "positive" : "")}</div>
+    ${badge(status === "autofilled" && definition?.destination?.kind === "pdf" ? "pdfReady" : status, status === "needs-attention" || review ? "warning" : status === "completed" ? "positive" : "")}</div>
     ${progressView(instance, canCollect, blocked.length, suspended)}
     ${blockers ? `<ul class="blockers">${blockers}</ul>` : ""}
     ${suspended ? `<p class="muted">${t(state.stopped ? "pausedGlobal" : unauthorized ? "destinationAuthorizationRequired" : "pausedWorkflow")}</p>` : ""}
     <div class="actions instance-actions">${primary}
       ${button("inspect-record", "inspectRecord", id)}
-      ${status === "autofilled" ? (reviewOpened.has(id) ? button("reveal", "reveal", id) : button("execution", "complete", id, "complete")) : ""}
+      ${status === "autofilled" ? (reviewOpened.has(id) ? button("reveal", latest?.report?.pdf ? "reviewPdf" : "reveal", id) : button("execution", "complete", id, "complete")) : ""}
       ${conflicts
         .filter(({ id }) => id !== primaryConflict)
         .map((receipt) => button("conflict", "conflict", id, receipt.id))
@@ -1440,6 +1625,7 @@ function renderInstance(instance, state) {
     </div>`,
       )
       .join("")}
+    ${status === "completed" && latest?.report?.pdf?.output ? button("reveal", "reviewPdf", id) : ""}
     ${latest ? `<section class="execution-summary"><h4>${t(status === "queued" ? "previousExecution" : "executionResult")}</h4>${attemptView(latest, labels)}</section>` : ""}
     ${activityView(instance, labels)}
     ${disclosure(
@@ -1644,7 +1830,11 @@ function download(filename, value, raw = false) {
       type: raw ? "text/plain" : "application/json",
     },
   );
-  const href = URL.createObjectURL(catalog);
+  downloadBlob(filename, catalog);
+}
+
+function downloadBlob(filename, blob) {
+  const href = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = href;
   anchor.download = filename;
@@ -1770,6 +1960,7 @@ function conflictView(fields, incoming) {
 
 const builder = destinationBuilder({
   api,
+  pdfBytes,
   esc,
   translate: t,
   chinese: () => chinese,
@@ -1893,9 +2084,9 @@ async function perform(action, args) {
         label,
         `<p><strong>${esc(destination.name)}</strong> · ${t("destinationRevision")} ${esc(destination.revision)}</p>
         <p>${t("destinationWorkflowRevision")} ${esc(id)} · ${esc(secondary)}</p>
-        <p class="record-value">${esc(destination.url)}</p>
+        <p class="record-value">${destination.kind === "pdf" ? esc(t("pdfTemplateHash") + " · " + destination.template) : esc(destination.url)}</p>
         <p class="record-value"><strong>${t("destinationFingerprint")}</strong><br><code>${esc(destination.fingerprint)}</code></p>
-        ${enabled ? `<p>${t("destinationScope")}</p><p>${t("destinationSideEffects")}</p>${destination.pages ? `<p>${t("intermediateEffects")}</p><ol>${destination.pages.map(({ name, transition }) => `<li>${esc(name)}${transition ? " · " + esc(transition) : ""}</li>`).join("")}</ol>` : ""}<label class="confirmation"><input type="checkbox" required> ${t("destinationAcknowledge")}</label>` : ""}`,
+        ${enabled ? `<p>${t(destination.kind === "pdf" ? "pdfAuthorize" : "destinationScope")}</p>${destination.kind === "pdf" ? "" : `<p>${t("destinationSideEffects")}</p>`}${destination.pages ? `<p>${t("intermediateEffects")}</p><ol>${destination.pages.map(({ name, transition }) => `<li>${esc(name)}${transition ? " · " + esc(transition) : ""}</li>`).join("")}</ol>` : ""}<label class="confirmation"><input type="checkbox" required> ${t("destinationAcknowledge")}</label>` : ""}`,
         update("destination-authorization", {
           id,
           revision: secondary,
@@ -2039,15 +2230,26 @@ async function perform(action, args) {
         true,
       );
     case "reveal":
-      await api("reveal", { id });
+      if (
+        latestAttempt(
+          dashboardState.instances.find((item) => item.id === id).attempts,
+        )?.report?.pdf
+      ) {
+        const data = await pdfBytes("pdf-output", { id });
+        downloadBlob(
+          id + ".pdf",
+          new Blob([data], { type: "application/pdf" }),
+        );
+      } else await api("reveal", { id });
       reviewOpened.add(id);
       return;
     case "execution-review": {
       const instance = dashboardState.instances.find((item) => item.id === id);
+      const pdf = latestAttempt(instance.attempts)?.destination?.kind === "pdf";
       return dialog(
         "reviewExecution",
-        `<p>${t("executionReviewHelp")}</p>${attemptView(latestAttempt(instance.attempts), instanceLabels(instance))}
-          <div class="actions">${instance.state === "uncertain" ? button("reveal", "reveal", id) : ""}
+        `<p>${t(pdf ? "pdfInterruptedReview" : "executionReviewHelp")}</p>${attemptView(latestAttempt(instance.attempts), instanceLabels(instance))}
+          <div class="actions">${instance.state === "uncertain" && !pdf ? button("reveal", "reveal", id) : ""}
           ${button("retry", "retry", id, instance.state)}</div>`,
         null,
       );

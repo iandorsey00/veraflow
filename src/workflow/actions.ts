@@ -1,4 +1,9 @@
-import { destinationInfo } from "./destination-spec";
+import { validatePdf } from "./pdf-destination";
+import {
+  destinationInfo,
+  isPdfDestination,
+  isPinnedDestination,
+} from "./destination-spec";
 import { sha256 } from "../core/collection";
 import {
   associateQuestionnaire,
@@ -40,7 +45,7 @@ export function workflowStatus(db: WorkflowDatabase) {
       revision: entry.workflow.revision,
       provider: entry.workflow.collection.provider,
       paused: entry.paused,
-      ...(entry.workflow.destination.config
+      ...(isPinnedDestination(entry.workflow.destination)
         ? {
             destination: {
               ...destinationInfo(entry.workflow.destination),
@@ -117,6 +122,8 @@ export async function workflowAction(
         args.destination === undefined ? undefined : text("destination"),
       );
       validateDestination(workflow.destination);
+      if (isPdfDestination(workflow.destination))
+        await validatePdf(db.folder, workflow.destination);
       await db.update((state) =>
         registerWorkflow(state, workflow, text("form")),
       );
@@ -125,7 +132,8 @@ export async function workflowAction(
     case "destination-inspect": {
       const entry = definition(db.read(), text("id"), text("revision"));
       const destination = entry.workflow.destination;
-      if (!destination.config) throw Error("unsupportedWorkflowDestination");
+      if (!isPinnedDestination(destination))
+        throw Error("unsupportedWorkflowDestination");
       return { ...destination, authorized: hasDestinationAuthorization(entry) };
     }
     case "destination-authorization": {

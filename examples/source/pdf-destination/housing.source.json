@@ -1,0 +1,9 @@
+{
+  "full_name": "Zoë Exemple",
+  "budget": "+001.250e2",
+  "property": "apartment",
+  "furnishing": "furnished",
+  "has_pets": false,
+  "queue": "priority",
+  "notes": "Fictional application\nAlready reviewed"
+}

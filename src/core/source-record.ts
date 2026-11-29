@@ -221,7 +221,7 @@ export type RecordChange = {
 };
 
 export function normalizeRecordValue(
-  session: Session,
+  session: Pick<Session, "controls">,
   name: string,
   value: string | null,
 ) {

@@ -1,3 +1,4 @@
+import { executePdf, validatePdf } from "./pdf-destination";
 import {
   destinationFailure,
   executeConfigured,
@@ -5,6 +6,7 @@ import {
 } from "./configured-browser";
 import {
   verifyDestinationPin,
+  isPdfDestination,
   type DestinationProgress,
 } from "./destination-spec";
 import { readFile } from "node:fs/promises";
@@ -53,7 +55,8 @@ const targets = new Set([
 ]);
 
 export function validateDestination(destination: Workflow["destination"]) {
-  if (destination.config) return verifyDestinationPin(destination);
+  if (destination.config || isPdfDestination(destination))
+    return verifyDestinationPin(destination);
   if (
     destination.adapter !== "playwright-employment" ||
     destination.id !== "fictional-employment" ||
@@ -70,6 +73,7 @@ type BrowserOptions = {
   headless?: boolean;
   // Integration tests exercise unexpected layout changes without contacting a website.
   fixtureHtml?: string;
+  stateFolder?: string;
 };
 
 export class BrowserDestination implements DestinationAdapter {
@@ -167,8 +171,17 @@ export class BrowserDestination implements DestinationAdapter {
       throw Error("destinationPageChanged");
   }
 
+  private pdfFolder() {
+    if (!this.options.stateFolder) throw Error("pdfStorageFailed");
+    return this.options.stateFolder;
+  }
+
   async test(destination: Workflow["destination"]) {
     validateDestination(destination);
+    if (isPdfDestination(destination)) {
+      await validatePdf(this.pdfFolder(), destination);
+      return;
+    }
     if (destination.config) {
       const context = await this.newContext(true).catch(() => {
         throw Error("destinationBrowserUnavailable");
@@ -204,6 +217,15 @@ export class BrowserDestination implements DestinationAdapter {
     checkpoint?: (progress: DestinationProgress) => Promise<void>,
   ): Promise<Outcome> {
     const { destination, instanceId, record } = claim;
+    if (isPdfDestination(destination))
+      return executePdf(
+        this.pdfFolder(),
+        destination,
+        claim,
+        mayContinue,
+        signal,
+        checkpoint,
+      );
     if (destination.config)
       return executeConfigured(
         claim,

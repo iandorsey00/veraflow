@@ -1,5 +1,7 @@
+import { pdfFormat, pinPdf } from "./pdf-destination-spec";
 import {
   destinationSources,
+  isPdfDestination,
   pinDestination,
   type WorkflowDestinationSpec,
 } from "./destination-spec";
@@ -81,6 +83,16 @@ export function readDestination(text: string, authoring = false) {
   return pinDestination(
     readWorkflowJSON(text, authoring, "invalidDestination"),
   );
+}
+
+export function readDestinationExchange(text: string, authoring = false) {
+  const value = readWorkflowJSON(text, authoring, "invalidDestination");
+  return value &&
+    typeof value === "object" &&
+    "format" in value &&
+    value.format === pdfFormat
+    ? pinPdf(value)
+    : pinDestination(value);
 }
 
 export function readWorkflow(
@@ -178,15 +190,20 @@ function readWorkflowDestination(
   authoring: boolean,
 ): WorkflowDestinationSpec {
   const raw = object(value);
+  if (raw.format === pdfFormat && file === undefined) return pinPdf(raw);
   if (raw.format === "veraflow-destination" && file === undefined)
     return pinDestination(raw);
-  if (raw.adapter === "playwright-form") {
+  if (
+    ["playwright-form", "acroform", "pdf-overlay"].includes(String(raw.adapter))
+  ) {
     const ref = object(raw, ["adapter", "id", "revision", "fingerprint"]);
     if (!file) throw Error("destinationFileRequired");
-    const pinned = readDestination(file, authoring);
+    const pinned = readDestinationExchange(file, authoring);
+    const config = "pdf" in pinned ? pinned.pdf : pinned.config;
     if (
-      ref.id !== pinned.config.id ||
-      ref.revision !== pinned.config.revision ||
+      ref.adapter !== pinned.adapter ||
+      ref.id !== config.id ||
+      ref.revision !== config.revision ||
       ref.fingerprint !== pinned.fingerprint
     )
       throw Error("destinationPinMismatch");
@@ -255,6 +272,21 @@ export function validateWorkflowForm(workflow: Workflow, content: string) {
   ];
   if (ownerFields.some((name) => !source.fields.includes(name)))
     throw Error("workflowUnknownField");
+  if (
+    isPdfDestination(workflow.destination) &&
+    workflow.destination.adapter === "pdf-overlay"
+  ) {
+    for (const row of workflow.destination.pdf.fields) {
+      if (row.kind !== "mark") continue;
+      const control = source.controls.get(row.fieldId);
+      if (
+        control?.kind === "boolean"
+          ? row.equals !== "true" && row.equals !== "false"
+          : !control?.options?.has(row.equals)
+      )
+        throw Error("pdfChoiceMapping");
+    }
+  }
   // Validate replacement values through the same rules used by interactive forms.
   for (const [name, rule] of Object.entries(workflow.transformations ?? {})) {
     const example = structuredClone(session);
