@@ -431,10 +431,13 @@ test("same-address steps change identity; faulty transitions stop on the affecte
   const worker = await startWorker(state, request);
   try {
     const normal = await fixtureConfig(site.origin);
+    // These fixtures share a run limit. Allow a worker polling cycle and time
+    // to observe the persisted result after the execution deadline.
+    const executionPoll = { timeout: normal.timeouts.runMs + 3000 };
     const successful = await register(worker, normal);
     await worker.act("execution", { id: successful, transition: "queue" });
     await expect
-      .poll(async () => (await worker.find(successful))?.state)
+      .poll(async () => (await worker.find(successful))?.state, executionPoll)
       .toBe("autofilled");
     expect(
       (await worker.find(successful))?.attempts[0].report?.mismatches,
@@ -467,7 +470,7 @@ test("same-address steps change identity; faulty transitions stop on the affecte
     const id = await register(worker, same);
     await worker.act("execution", { id, transition: "queue" });
     await expect
-      .poll(async () => (await worker.find(id))?.state)
+      .poll(async () => (await worker.find(id))?.state, executionPoll)
       .toBe("autofilled");
     expect((await worker.find(id))?.attempts[0].report?.checked).toEqual([
       "full_name",
@@ -489,7 +492,7 @@ test("same-address steps change identity; faulty transitions stop on the affecte
       const id = await register(worker, config);
       await worker.act("execution", { id, transition: "queue" });
       await expect
-        .poll(async () => (await worker.find(id))?.state, { timeout: 6000 })
+        .poll(async () => (await worker.find(id))?.state, executionPoll)
         .toBe("uncertain");
       const issued = (await worker.find(id))!.attempts[0];
       expect(issued.issue).toMatchObject({ code, page: "personal" });
