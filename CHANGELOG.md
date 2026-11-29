@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- Add the Workflows Destination builder for inspecting a single page, mapping native form fields, and validating and exporting a pinned destination.
+- Show incomplete mappings and browser selection changes beside the editor. Keep source-checkout inspection startup, revision authorization, and instance creation covered by browser regressions.
+- Keep VeraFlow Web at 0.6.1 and VeraFlow Integrations at 0.2.0. Existing workflow databases require no migration. [Release notes / 发行说明](docs/binary-release-notes.md)
+
 ## 0.29.0
 
 - Add configurable single-page destinations with revision authorization, durable operation reports and uncertain recovery.

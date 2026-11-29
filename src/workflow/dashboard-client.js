@@ -1,4 +1,56 @@
+import { destinationBuilder } from "/destination-builder.js";
+
 const labels = {
+  destinationBuilder: ["Destination builder", "目标配置向导"],
+  inspectionClosed: [
+    "The inspection browser is closed. Reopen it to continue.",
+    "检查浏览器已关闭。请重新打开以继续。",
+  ],
+  inspectionApprovalRequired: [
+    "Confirm that you approve this inspection or manual interaction.",
+    "请确认允许此次检查或手动操作。",
+  ],
+  inspectionInvalidUrl: [
+    "Enter a canonical HTTPS URL or an HTTP URL on 127.0.0.1, without a query or fragment.",
+    "请输入规范的 HTTPS 网址或 127.0.0.1 HTTP 网址，且不要包含查询参数或片段。",
+  ],
+  inspectionNavigationFailed: [
+    "The inspection page could not be loaded. Check its address and availability, then reopen the inspection browser.",
+    "无法加载检查页面。请确认地址正确且页面可访问，然后重新打开检查浏览器。",
+  ],
+  inspectionInitializationFailed: [
+    "The inspection tools could not start in Chromium. Reopen the inspection browser. If it fails again, check the worker’s terminal for the diagnostic code.",
+    "无法在 Chromium 中启动检查工具。请重新打开检查浏览器。如再次失败，请查看工作流进程所在终端中的诊断代码。",
+  ],
+  inspectionDiscoveryFailed: [
+    "The inspection tools could not read the page controls. Refresh the control list if the browser is open, or reopen the inspection browser.",
+    "检查工具无法读取页面控件。若浏览器仍打开，请刷新控件列表，否则请重新打开检查浏览器。",
+  ],
+  inspectionTimedOut: [
+    "The inspection page stopped responding. Reopen the inspection browser to retry.",
+    "检查页面停止响应。请重新打开检查浏览器后重试。",
+  ],
+  inspectionLocator: [
+    "Reveal the control and check that the locator identifies exactly one supported control or radio group.",
+    "请显示控件，并检查定位方式是否只匹配一个受支持控件或单选组。",
+  ],
+  inspectionDuplicateControl: [
+    "Choose a different destination control. This target is also used by",
+    "请选择其他目标控件。此控件也被以下字段使用",
+  ],
+  inspectionChoiceMapping: [
+    "Choose an available destination option for this native value.",
+    "请为此原生值选择可用的目标选项。",
+  ],
+  inspectionConditionValue: [
+    "Choose a value available in the controlling native field.",
+    "请选择控制字段中的有效原生值。",
+  ],
+  inspectionInvalidReady: [
+    "Use a valid readiness selector.",
+    "请输入有效的就绪选择器。",
+  ],
+
   importAccepted: [
     "Response imported. Follow the next action on the instance, including any required verification.",
     "已导入答复。请按实例提示继续，包括所需的独立核验。",
@@ -474,6 +526,7 @@ const labels = {
   workflow: ["Workflow JSON or JSON5", "工作流 JSON 或 JSON5"],
   form: ["Blank VeraFlow form", "空白核流表单"],
   create: ["New instance", "创建实例"],
+  instanceCreated: ["Instance created.", "实例已创建。"],
   source: ["Optional source JSON or JSON5", "可选的来源 JSON 或 JSON5"],
   test: ["Test destination", "测试目标"],
   testPassed: [
@@ -705,9 +758,10 @@ const primaryButton = (action, label, ...args) =>
 const field = (name, label, type = "text", required = true) =>
   `<label>${esc(t(label))}<input name="${name}" type="${type}" ${required ? "required" : ""}></label>`;
 
-async function api(action, args = {}) {
+async function api(action, args = {}, keepalive = false) {
   const response = await fetch(action ? "/api" : "/api/status", {
     method: action ? "POST" : "GET",
+    keepalive,
     headers: {
       Authorization: `Bearer ${key}`,
       ...(action ? { "Content-Type": "application/json" } : {}),
@@ -1395,7 +1449,8 @@ function render(state) {
   ]
     .filter(Boolean)
     .join(" ");
-  $("definition-actions").innerHTML = button("add", "add");
+  $("definition-actions").innerHTML =
+    button("destination-builder", "destinationBuilder") + button("add", "add");
   $("inbox-actions").innerHTML =
     button("import", "import") +
     (connection.responseDirectory ? button("rescan", "scan") : "");
@@ -1460,7 +1515,7 @@ async function refresh(force = false, trigger = document.activeElement) {
     if (!$("editor").open && (force || content !== snapshot)) {
       const focused = trigger;
       const disclosureId =
-        focused?.closest("[data-disclosure]")?.dataset.disclosure;
+        focused?.closest("[data-disclosure]")?.dataset?.disclosure;
       const opened = new Set(
         [...document.querySelectorAll("[data-disclosure][open]")].map(
           (element) => element.dataset.disclosure,
@@ -1477,15 +1532,16 @@ async function refresh(force = false, trigger = document.activeElement) {
           detail.querySelector("summary").focus();
       }
       const scope = (instanceId && $(instanceId)) || $("dashboard");
-      if (focused?.dataset.action) {
+      const focusAction = focused?.dataset;
+      if (focusAction?.action) {
         const buttons = [...scope.querySelectorAll("button[data-action]")];
         const next =
           buttons.find(
             (element) =>
-              element.dataset.action === focused.dataset.action &&
-              element.dataset.args === focused.dataset.args,
+              element.dataset.action === focusAction.action &&
+              element.dataset.args === focusAction.args,
           ) ??
-          (focused.dataset.action === "stop"
+          (focusAction.action === "stop"
             ? scope.querySelector('[data-action="stop"]')
             : null) ??
           (instanceId
@@ -1663,10 +1719,26 @@ function conflictView(fields, incoming) {
     .join("")}</dl>`;
 }
 
+const builder = destinationBuilder({
+  api,
+  esc,
+  translate: t,
+  chinese: () => chinese,
+  fileText,
+  download,
+  updated: async () => {
+    await refresh(true);
+    return dashboardState?.definitions;
+  },
+});
+
 async function perform(action, args) {
   const [id, secondary, third] = args;
   const update = (name, payload) => () => api(name, payload);
   switch (action) {
+    case "destination-builder":
+      builder.show(dashboardState.definitions);
+      return;
     case "provider-configure":
       return dialog(
         "providerConfigure",
@@ -1806,11 +1878,12 @@ async function perform(action, args) {
         field("source", "source", "file", false),
         async (data) => {
           const source = data.get("source");
-          await api("create", {
+          const instance = await api("create", {
             id,
             revision: secondary,
             ...(source.size ? { source: await fileText(source) } : {}),
           });
+          return { createdInstance: instance.id };
         },
       );
     case "import":
@@ -1998,7 +2071,7 @@ document.addEventListener("click", async (event) => {
   control.disabled = true;
   try {
     await perform(control.dataset.action, JSON.parse(control.dataset.args));
-    await refresh(true, control);
+    if (!$("editor").open) await refresh(true, control);
   } catch (error) {
     await refresh(true, control);
     if ($("editor").open) $("editor-error").textContent = t(error.message);
@@ -2015,9 +2088,21 @@ $("edit-form").addEventListener("submit", async (event) => {
   pending = true;
   $("save").disabled = true;
   try {
-    await editing(new FormData(event.currentTarget));
+    const result = await editing(new FormData(event.currentTarget));
     $("editor").close();
     await refresh(true);
+    if (result?.createdInstance) {
+      const target = $("instance-" + result.createdInstance);
+      if (target) {
+        const status = document.createElement("p");
+        status.setAttribute("role", "status");
+        status.textContent = t("instanceCreated");
+        target.prepend(status);
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "start" });
+      }
+      $("feedback").textContent = t("instanceCreated");
+    }
   } catch (error) {
     $("editor-error").textContent = t(error.message);
   } finally {
@@ -2046,6 +2131,7 @@ $("unlock").addEventListener("submit", (event) => {
 $("language").addEventListener("click", () => {
   chinese = !chinese;
   language();
+  builder.render();
   void refresh(true);
 });
 language();

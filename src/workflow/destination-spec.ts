@@ -15,6 +15,19 @@ const string = (value: unknown, limit = 512): value is string =>
 const css = (value: unknown): value is string =>
   string(value) && !value.includes(">>");
 
+export function destinationUrl(value: unknown) {
+  const url = string(value, 2048) ? URL.parse(value) : null;
+  return url &&
+    url.href === value &&
+    !url.username &&
+    !url.password &&
+    !/[?#]/.test(url.href) &&
+    (url.protocol === "https:" ||
+      (url.protocol === "http:" && url.hostname === "127.0.0.1"))
+    ? url
+    : null;
+}
+
 type Locator = { by: "css" | "label"; value: string };
 export type DestinationField = {
   fieldId: string;
@@ -58,6 +71,16 @@ export type ConfiguredDestination = {
 };
 export type WorkflowDestinationSpec = LegacyDestination | ConfiguredDestination;
 
+// Keep the established CLI/runtime error code while giving authoring the location.
+export class DestinationSchemaError extends Error {
+  constructor(
+    readonly property: string,
+    readonly field?: string,
+  ) {
+    super(invalidDestination);
+  }
+}
+
 export function validateDestinationConfig(value: unknown): DestinationConfig {
   const raw = object(value, [
     "format",
@@ -80,38 +103,49 @@ export function validateDestinationConfig(value: unknown): DestinationConfig {
     "navigation",
     "sideEffects",
   ]);
-  const url = string(raw.url, 2048) ? URL.parse(raw.url) : null;
+  const requireProperty = (
+    valid: unknown,
+    property: string,
+    field?: string,
+  ) => {
+    if (!valid) throw new DestinationSchemaError(property, field);
+  };
+  requireProperty(
+    raw.format === "veraflow-destination" && raw.version === 1,
+    "format/version",
+  );
+  requireProperty(id(raw.id), "id");
+  requireProperty(id(raw.revision), "revision");
+  requireProperty(string(raw.name, 250), "name");
+  requireProperty(destinationUrl(raw.url), "url");
+  requireProperty(string(identity.title), "identity.title");
+  requireProperty(css(identity.selector), "identity.selector");
+  requireProperty(raw.ready === undefined || css(raw.ready), "ready");
+  requireProperty(
+    Number.isInteger(timeouts.fieldMs) &&
+      Number(timeouts.fieldMs) >= 100 &&
+      Number(timeouts.fieldMs) <= 10000,
+    "timeouts.fieldMs",
+  );
+  requireProperty(
+    Number.isInteger(timeouts.runMs) &&
+      Number(timeouts.runMs) >= Number(timeouts.fieldMs) &&
+      Number(timeouts.runMs) <= 120000,
+    "timeouts.runMs",
+  );
+  requireProperty(
+    policy.readback === "required" &&
+      policy.submission === "manual" &&
+      policy.navigation === "exact" &&
+      policy.sideEffects === "authorization-required",
+    "policy",
+  );
   if (
-    raw.format !== "veraflow-destination" ||
-    raw.version !== 1 ||
-    !id(raw.id) ||
-    !id(raw.revision) ||
-    !string(raw.name, 250) ||
-    !url ||
-    url.href !== raw.url ||
-    url.username ||
-    url.password ||
-    /[?#]/.test(url.href) ||
-    (url.protocol !== "https:" &&
-      !(url.protocol === "http:" && url.hostname === "127.0.0.1")) ||
-    !string(identity.title) ||
-    !css(identity.selector) ||
-    (raw.ready !== undefined && !css(raw.ready)) ||
-    !Number.isInteger(timeouts.fieldMs) ||
-    Number(timeouts.fieldMs) < 100 ||
-    Number(timeouts.fieldMs) > 10000 ||
-    !Number.isInteger(timeouts.runMs) ||
-    Number(timeouts.runMs) < Number(timeouts.fieldMs) ||
-    Number(timeouts.runMs) > 120000 ||
-    policy.readback !== "required" ||
-    policy.submission !== "manual" ||
-    policy.navigation !== "exact" ||
-    policy.sideEffects !== "authorization-required" ||
     !Array.isArray(raw.fields) ||
     !raw.fields.length ||
     raw.fields.length > 100
   )
-    throw Error(invalidDestination);
+    throw new DestinationSchemaError("fields");
   const prior = new Set<string>();
   const controllers = new Set<string>();
   for (const item of raw.fields) {
@@ -125,37 +159,63 @@ export function validateDestinationConfig(value: unknown): DestinationConfig {
       "dynamic",
       "onInapplicable",
     ]);
+    const field = row.fieldId;
+    if (!fieldId(field)) throw new DestinationSchemaError("fieldId");
+    requireProperty(!prior.has(field), "fieldId", field);
     const locator = object(row.locator, ["by", "value"]);
-    if (
-      !fieldId(row.fieldId) ||
-      prior.has(row.fieldId) ||
-      (locator.by === "css"
-        ? !css(locator.value)
-        : locator.by !== "label" || !string(locator.value)) ||
-      typeof row.action !== "string" ||
-      !["fill", "select", "radio", "checkbox"].includes(row.action) ||
-      (row.optional !== undefined && row.optional !== true) ||
-      (row.dynamic !== undefined && (row.dynamic !== true || !prior.size)) ||
-      (row.onInapplicable !== undefined &&
-        !(row.onInapplicable === "empty" || row.onInapplicable === "clear")) ||
-      (row.onInapplicable === "clear" &&
-        !["fill", "checkbox"].includes(String(row.action))) ||
-      (row.onInapplicable !== undefined && !row.when && !row.optional)
-    )
-      throw Error(invalidDestination);
-    if ((row.when || row.optional) && locator.by !== "css")
-      throw Error(invalidDestination);
+    requireProperty(
+      locator.by === "css"
+        ? css(locator.value)
+        : locator.by === "label" && string(locator.value),
+      "locator",
+      field,
+    );
+    requireProperty(
+      typeof row.action === "string" &&
+        ["fill", "select", "radio", "checkbox"].includes(row.action),
+      "action",
+      field,
+    );
+    requireProperty(
+      row.optional === undefined || row.optional === true,
+      "optional",
+      field,
+    );
+    requireProperty(
+      row.dynamic === undefined || (row.dynamic === true && prior.size > 0),
+      "dynamic",
+      field,
+    );
+    requireProperty(
+      row.onInapplicable === undefined ||
+        ((row.when || row.optional) &&
+          (row.onInapplicable === "empty" ||
+            (row.onInapplicable === "clear" &&
+              ["fill", "checkbox"].includes(String(row.action))))),
+      "onInapplicable",
+      field,
+    );
+    requireProperty(
+      !(row.when || row.optional) || locator.by === "css",
+      "locator",
+      field,
+    );
     if (row.when !== undefined) {
       const rule = object(row.when, ["fieldId", "equals"]);
-      if (
-        !fieldId(rule.fieldId) ||
-        !controllers.has(rule.fieldId) ||
-        !string(rule.equals, 4096)
-      )
-        throw Error(invalidDestination);
+      requireProperty(
+        fieldId(rule.fieldId) && controllers.has(rule.fieldId),
+        "when.fieldId",
+        field,
+      );
+      requireProperty(string(rule.equals, 4096), "when.equals", field);
     }
     if (row.valueMap !== undefined) {
-      const entries = Object.entries(object(row.valueMap));
+      let entries;
+      try {
+        entries = Object.entries(object(row.valueMap));
+      } catch {
+        throw new DestinationSchemaError("valueMap", field);
+      }
       if (
         !entries.length ||
         entries.length > 100 ||
@@ -168,10 +228,10 @@ export function validateDestinationConfig(value: unknown): DestinationConfig {
               value !== "false"),
         )
       )
-        throw Error(invalidDestination);
+        throw new DestinationSchemaError("valueMap", field);
     }
-    prior.add(row.fieldId);
-    if (!row.when && !row.optional) controllers.add(row.fieldId);
+    prior.add(field);
+    if (!row.when && !row.optional) controllers.add(field);
   }
   return raw as DestinationConfig;
 }

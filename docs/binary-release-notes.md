@@ -1,19 +1,19 @@
-## Desktop and CLI 0.29.0
+## Desktop and CLI 0.30.0
 
-VeraFlow fills supported controls on a configured single page after explicit authorization and independent verification. Configurations can use JSON or JSON5 and pin the destination’s revision and SHA-256 fingerprint. The worker records write intent in SQLite before acting and reads back the final values. An interrupted or uncertain attempt requires informed operator review before retry. Existing workflow databases require no migration.
+Use **Workflows → Destination builder** to inspect a single page in an isolated Chromium context, map controls to a VeraFlow form, and validate, export, or register the configuration. The builder shows incomplete choice mappings and target conflicts beside the editor. It verifies the live selection before saving and requires separate authorization for a new workflow revision. [Destination builder](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.md)
 
-The dashboard restores direct offline-response import, retains request downloads, and separates incomplete readback from zero mismatches. [Configuration and setup](https://github.com/iandorsey00/veraflow/blob/main/docs/configurable-destinations.md)
+The site may save data before submission. Check the destination before retrying an uncertain attempt.
 
-A site may autosave or transmit information before manual submission. Closing Chromium cannot undo external effects, and readback is a point-in-time check. Automated login, CAPTCHA bypass, multipage navigation, website discovery, and automatic submission are outside this release. Complex widgets may be unsupported.
+Installed Safari may report a CSP warning when inserting native controls with no inline CSS. Keep the security policy enabled. [Safari reproduction](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.md#safari-acceptance-and-csp-compatibility)
 
-The CLI and worker run from source. Google Forms REST remains compatible with VeraFlow Integrations v0.2.0. Web v0.6.1 is distributed separately. macOS bundles use ad hoc signing and may need per-app authorization. Windows remains publisher unsigned. Compare downloads with `SHA256SUMS.txt`. Updater artifacts carry the existing VeraFlow signatures.
+Existing workflow databases and destination definitions require no migration. The CLI and worker run from a source checkout with Node.js 24 and Playwright Chromium. Web stays at v0.6.1 and Integrations at v0.2.0. macOS preview packages use ad hoc signing without Developer ID or notarization, and Windows packages are publisher unsigned. Compare downloads with `SHA256SUMS.txt`. Updater artifacts use the established VeraFlow signatures.
 
-## 桌面版和命令行 0.29.0
+## 桌面版和命令行 0.30.0
 
-核流在获得明确授权并完成独立核验后，填写单个配置页面上受支持的控件。支持 JSON 或 JSON5 配置，并固定目标修订版和 SHA-256 指纹。后台进程在操作前将写入意图保存到 SQLite，并读回最终结果。中断或结果不确定时，必须人工复核后重试。现有工作流数据库无需迁移。
+通过 **工作流 → 目标配置向导**，在独立的 Chromium 会话中检查单个网页，将控件映射到核流表单，并验证、导出或注册目标配置。向导在编辑器旁显示未完成的选项映射和目标冲突。保存前会核对浏览器中的当前选择。新的工作流修订版需要单独授权。[目标配置向导](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.zh-CN.md)
 
-面板恢复了离线答复的直接导入和请求下载，并区分读回未完成和零差异。[配置与安装](https://github.com/iandorsey00/veraflow/blob/main/docs/configurable-destinations.zh-CN.md)
+网站可能在提交前保存数据。结果不确定时，请先检查目标再重试。
 
-网站在手动提交前也可能自动保存或传输信息。关闭 Chromium 无法撤销外部副作用，读回仅反映检查当时的状态。本版不支持自动登录、绕过验证码、多页导航、网站发现或自动提交。复杂控件可能不受支持。
+插入不含内联 CSS 的原生控件时，Safari 可能报告 CSP 警告。请保留安全策略。[Safari 复现步骤](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.zh-CN.md#safari-验收与-csp-兼容性)
 
-命令行和后台进程从源码运行。Google Forms REST 仍兼容 VeraFlow Integrations v0.2.0。网页版 v0.6.1 单独发布。macOS 安装包使用临时签名，可能需要对应用单独授权。Windows 安装包仍无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包继续使用核流现有签名。
+现有工作流数据库和目标定义无需迁移。命令行和后台进程从源码运行，需要 Node.js 24 和 Playwright Chromium。网页版保持 v0.6.1，Integrations 保持 v0.2.0。macOS 预览安装包使用临时签名，尚无 Developer ID 签名或公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包继续使用核流现有签名。

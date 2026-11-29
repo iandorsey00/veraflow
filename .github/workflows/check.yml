@@ -64,6 +64,13 @@ jobs:
           Pop-Location
       - run: npx playwright install chromium
       - run: npm run test:ui
+      - name: WebKit destination authoring
+        if: runner.os == 'macOS'
+        env:
+          VERAFLOW_AUTHORING_WEBKIT: "1"
+        run: |
+          npx playwright install webkit
+          npm run test:ui -- --workers=2 destination-builder.spec
       - run: npm run desktop:build -- --no-bundle
 
       - name: Build isolated Windows test installer

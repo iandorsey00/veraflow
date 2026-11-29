@@ -13,6 +13,7 @@ import {
 } from "./dashboard-record";
 import type { WorkflowDatabase } from "./store";
 import type { WorkflowWorker } from "./worker";
+import { DestinationAuthoring } from "./destination-authoring";
 import { en } from "../locales/en";
 import { SourceSyntaxError } from "../core/source";
 
@@ -24,6 +25,10 @@ export const dashboardPort = 49337;
 const assets = new Map([
   ["/", ["dashboard.html", "text/html; charset=utf-8"]],
   ["/dashboard.js", ["dashboard-client.js", "text/javascript; charset=utf-8"]],
+  [
+    "/destination-builder.js",
+    ["destination-builder.js", "text/javascript; charset=utf-8"],
+  ],
   ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
 ]);
 
@@ -51,6 +56,11 @@ export async function startDashboard(
   port = dashboardPort,
   provider: ConnectedCollectionProvider = googleFormsProvider(),
 ) {
+  const authoring = new DestinationAuthoring(db, () => {
+    if (!worker.adapter.inspectionContext)
+      throw Error("destinationBrowserUnavailable");
+    return worker.adapter.inspectionContext();
+  });
   const questionnaires = new Questionnaires(
     db,
     provider,
@@ -144,6 +154,13 @@ export async function startDashboard(
       return json(response, 403, { code: "workflowOriginRejected" });
     const args = await body(request);
     let result;
+    if (typeof args.action === "string" && args.action.startsWith("builder-")) {
+      return json(
+        response,
+        200,
+        await authoring.handle(args.action, args, origin),
+      );
+    }
     switch (args.action) {
       case "record-inspect":
         result = { fields: inspectDashboardRecord(db.read(), String(args.id)) };
@@ -206,6 +223,7 @@ export async function startDashboard(
         server.close(() => resolve());
         server.closeAllConnections();
       });
+      await authoring.close();
       await questionnaires.disconnect();
       await Promise.allSettled(requests);
       await stopped;

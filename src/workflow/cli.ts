@@ -52,6 +52,8 @@ export async function runWorkflowCommand(
     credentials?: string;
     destination?: string;
     revoke?: boolean;
+    "dashboard-port"?: string;
+    headless?: boolean;
     "request-id"?: string;
   },
   read: (path: string, limit: number) => Promise<string>,
@@ -236,10 +238,13 @@ export async function runWorkflowCommand(
         }
       }
       case "worker": {
+        const port = flags["dashboard-port"] ?? String(dashboardPort);
+        if (!/^\d{1,5}$/.test(port) || Number(port) > 65535)
+          throw new CliError("usage", "Use a dashboard port from 0 to 65535.");
         const worker = new WorkflowWorker(
           db,
           first === undefined ? undefined : resolve(first),
-          new BrowserDestination(),
+          new BrowserDestination({ headless: flags.headless }),
           (code) => console.error(`veraflow: ${code}`),
         );
         await worker.start();
@@ -248,7 +253,7 @@ export async function runWorkflowCommand(
         process.on("SIGINT", abort);
         process.on("SIGTERM", abort);
         try {
-          const dashboard = await startDashboard(db, worker);
+          const dashboard = await startDashboard(db, worker, Number(port));
           try {
             print({
               format: "veraflow-workflow-worker",

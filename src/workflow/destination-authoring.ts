@@ -1,0 +1,664 @@
+import { readFile } from "node:fs/promises";
+import type { BrowserContext, Page } from "playwright";
+import { parseSource } from "../core/source";
+import { openConfigured, locate } from "./configured-browser";
+import {
+  destinationUrl,
+  pinDestination,
+  DestinationSchemaError,
+  type DestinationConfig,
+  type ConfiguredDestination,
+} from "./destination-spec";
+import type { InspectionPage, InspectionSnapshot } from "./inspection-page";
+import { readDestination, readWorkflow, type Workflow } from "./spec";
+import { definition, registerWorkflow } from "./engine";
+import type { WorkflowDatabase } from "./store";
+
+const idleMs = 15 * 60_000;
+const timeouts = { fieldMs: 2500, runMs: 30000 };
+const browserScript = new URL("./inspection-browser.js", import.meta.url);
+const browserErrorTypes = new Set([
+  "ReferenceError",
+  "SyntaxError",
+  "TypeError",
+  "RangeError",
+  "Error",
+]);
+const inspectionFailures = {
+  startup: "destinationBrowserUnavailable",
+  navigation: "inspectionNavigationFailed",
+  initialization: "inspectionInitializationFailed",
+  discovery: "inspectionDiscoveryFailed",
+} as const;
+const text = (value: unknown) => {
+  if (typeof value !== "string" || !value)
+    throw Error("workflowMissingArgument");
+  return value;
+};
+type Opened = Awaited<ReturnType<typeof openConfigured>>;
+type Issue = {
+  code: string;
+  field?: string;
+  otherField?: string;
+  optionId?: string;
+  property?: string;
+};
+type Mapping = DestinationConfig["fields"][number];
+function checkableMapping(
+  value: unknown,
+): value is Pick<Mapping, "fieldId" | "locator"> {
+  const item = value as Partial<Mapping> | null;
+  return (
+    typeof item?.fieldId === "string" &&
+    (item.locator?.by === "css" || item.locator?.by === "label") &&
+    typeof item.locator.value === "string" &&
+    item.locator.value.length <= 512 &&
+    (item.locator.by === "label" || !item.locator.value.includes(">>"))
+  );
+}
+
+function nativeFields(form: string) {
+  const source = parseSource(form);
+  if (
+    source.snippets ||
+    source.workflow === "csv" ||
+    source.workflow === "append" ||
+    source.responses.size ||
+    source.verification.size ||
+    source.recordState
+  )
+    throw Error("workflowNeedsBlankForm");
+  return source.fields.map((id) => {
+    const control = source.controls.get(id);
+    return {
+      id,
+      label: control?.label ?? id,
+      kind: control?.kind ?? "text",
+      options:
+        control?.kind === "boolean"
+          ? [
+              { id: "true", label: "true" },
+              { id: "false", label: "false" },
+            ]
+          : [...(control?.options ?? [])].map(([id, label]) => ({
+              id,
+              label: control?.optionLabels?.get(id) ?? label,
+            })),
+    };
+  });
+}
+
+type Session = {
+  id: string;
+  token: string;
+  url: string;
+  abort: AbortController;
+  expiry?: ReturnType<typeof setTimeout>;
+  context?: BrowserContext;
+  opened?: Opened;
+  snapshot?: InspectionSnapshot;
+  manual: boolean;
+};
+
+export class DestinationAuthoring {
+  private session?: Session;
+
+  constructor(
+    private db: WorkflowDatabase,
+    private newContext: () => Promise<BrowserContext>,
+    private report: (diagnostic: string) => void = console.error,
+  ) {}
+
+  async close() {
+    const session = this.session;
+    if (!session) return;
+    this.session = undefined;
+    clearTimeout(session.expiry);
+    session.abort.abort();
+    await session.context?.close().catch(() => {});
+  }
+
+  private touch(session: Session) {
+    clearTimeout(session.expiry);
+    session.expiry = setTimeout(() => {
+      if (this.session === session) void this.close();
+    }, idleMs);
+    session.expiry.unref();
+  }
+
+  private get(id: unknown) {
+    const session = this.session;
+    if (
+      !session ||
+      session.id !== id ||
+      !session.opened ||
+      session.opened.page.isClosed()
+    )
+      throw Error("inspectionClosed");
+    return session as Session & { opened: Opened };
+  }
+
+  private async inspect<T>(session: Session, operation: () => Promise<T>) {
+    // A site's JavaScript can stop responding. Close only its inspection
+    // context so the dashboard and execution contexts can keep working.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        operation(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(Error("inspectionTimedOut"));
+            if (this.session === session) void this.close();
+          }, 10000);
+          timer.unref();
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async open(raw: unknown, localOrigin: string, approved: unknown) {
+    if (approved !== true) throw Error("inspectionApprovalRequired");
+    const url = destinationUrl(raw);
+    if (!url || url.origin === localOrigin) throw Error("inspectionInvalidUrl");
+    await this.close();
+    const session: Session = {
+      id: crypto.randomUUID(),
+      token: "__veraflowInspection_" + crypto.randomUUID(),
+      url: url.href,
+      abort: new AbortController(),
+      manual: false,
+    };
+    this.session = session;
+    let stage: keyof typeof inspectionFailures = "startup";
+    let firstPage: Page | undefined;
+    let browserErrorType: string | undefined;
+    const recordPageError = (error: Error) => {
+      if (!browserErrorType && browserErrorTypes.has(error.name))
+        browserErrorType = error.name;
+    };
+    try {
+      const context = await this.newContext();
+      session.context = context;
+      const guard = () => {
+        if (this.session !== session || session.abort.signal.aborted)
+          throw Error("inspectionClosed");
+      };
+      guard();
+      stage = "initialization";
+      // Load raw JavaScript as an asset so no Node-side loader can inject a
+      // helper into browser code. Install before the destination's own scripts.
+      const source = await readFile(browserScript, "utf8");
+      context.once("page", (page) => {
+        firstPage = page;
+        page.on("pageerror", recordPageError);
+      });
+      await context.addInitScript({
+        content: `(() => {\n${source}\ninstallInspection(${JSON.stringify(session.token)});\n})();`,
+      });
+      stage = "navigation";
+      const opened = await openConfigured(
+        context,
+        { url: url.href, timeouts },
+        guard,
+        false,
+        session.abort.signal,
+      );
+      session.opened = opened;
+      opened.page.once("close", () => {
+        if (this.session === session) void this.close();
+      });
+      stage = "initialization";
+      const ready = await this.inspect(session, () =>
+        opened.page.evaluate((key) => {
+          const inspection = (window as unknown as Partial<InspectionPage>)[
+            key
+          ];
+          return (
+            !!inspection &&
+            ["scan", "selected", "mode", "highlight", "ids"].every(
+              (method) =>
+                typeof inspection[method as keyof typeof inspection] ===
+                "function",
+            )
+          );
+        }, session.token),
+      );
+      if (!ready) throw Error("inspectionInitializationFailed");
+      stage = "discovery";
+      this.touch(session);
+      return await this.inspect(session, () => this.scan(this.get(session.id)));
+    } catch (error) {
+      const cause = error instanceof Error ? error.message : "";
+      let code: string = inspectionFailures[stage];
+      if (cause === "inspectionTimedOut" || cause === "destinationNavigation")
+        code = cause;
+      else if (
+        cause === "inspectionClosed" ||
+        session.abort.signal.aborted ||
+        firstPage?.isClosed()
+      )
+        code = "inspectionClosed";
+      const detail =
+        stage === "initialization" && browserErrorType
+          ? ` (${browserErrorType})`
+          : "";
+      this.report(
+        `veraflow: destination inspection ${stage}: ${code}${detail}`,
+      );
+      if (this.session === session) await this.close();
+      else await session.context?.close().catch(() => {});
+      throw Error(code);
+    } finally {
+      firstPage?.off("pageerror", recordPageError);
+    }
+  }
+
+  private async scan(session: ReturnType<DestinationAuthoring["get"]>) {
+    const { page, check } = session.opened;
+    check();
+    this.touch(session);
+    const snapshot = await page.evaluate((key) => {
+      const inspection = (window as unknown as InspectionPage)[key];
+      return { ...inspection.scan(), selected: inspection.selected() };
+    }, session.token);
+    for (const control of snapshot.controls) {
+      // CSS candidates are checked in the document. Exact-label candidates
+      // also use the same Playwright locator semantics as the executor.
+      const candidate = control.candidates.find(({ by }) => by === "label");
+      if (!candidate) continue;
+      const ids = await this.locatorIds(session, candidate);
+      if (ids.length !== 1 || ids[0] !== control.id)
+        control.candidates = control.candidates.filter(
+          ({ by }) => by !== "label",
+        );
+    }
+    check();
+    session.snapshot = snapshot;
+    return { session: session.id, url: session.url, ...snapshot };
+  }
+
+  private async refreshControls(
+    session: ReturnType<DestinationAuthoring["get"]>,
+  ) {
+    try {
+      return await this.scan(session);
+    } catch (error) {
+      session.opened.check();
+      if (session.opened.page.isClosed()) throw Error("inspectionClosed");
+      this.report(
+        "veraflow: destination inspection discovery: inspectionDiscoveryFailed",
+      );
+      throw Error("inspectionDiscoveryFailed");
+    }
+  }
+
+  private async locatorIds(
+    session: ReturnType<DestinationAuthoring["get"]>,
+    locator: DestinationConfig["fields"][number]["locator"],
+  ) {
+    const { page, check } = session.opened;
+    check();
+    const ids = await locate(page, {
+      locator,
+      action: "fill",
+      fieldId: "control",
+    }).evaluateAll(
+      (elements, key) =>
+        (window as unknown as InspectionPage)[key].ids(elements),
+      session.token,
+    );
+    check();
+    return ids;
+  }
+
+  private form(args: Record<string, unknown>) {
+    return args.workflow !== undefined
+      ? definition(
+          this.db.read(),
+          text(args.workflow),
+          text(args.workflowRevision),
+        ).form
+      : text(args.form);
+  }
+
+  private async validate(args: Record<string, unknown>): Promise<{
+    issues: Issue[];
+    warnings?: { required: string[]; native: string[] };
+    pinned?: ConfiguredDestination;
+    form?: string;
+  }> {
+    const session = this.get(args.session);
+    const form = this.form(args);
+    let pinned;
+    try {
+      pinned = pinDestination(args.config);
+    } catch (error) {
+      return {
+        issues: [
+          error instanceof DestinationSchemaError
+            ? {
+                code: "inspectionSchemaProperty",
+                field: error.field,
+                property: error.property,
+              }
+            : { code: "invalidDestination" },
+        ],
+      };
+    }
+    const snapshot = await this.refreshControls(session);
+    const { config } = pinned;
+    const issues: Issue[] = [];
+    const marker = await session.opened.page
+      .locator("css=" + config.identity.selector)
+      .evaluateAll(
+        (elements) =>
+          elements.length === 1 &&
+          (elements[0].matches(
+            "form, main, section, article, h1, h2, [role=main], [role=region]",
+          ) ||
+            (elements[0].matches("div") &&
+              !!elements[0].querySelector("input, select, textarea"))),
+      )
+      .catch(() => false);
+    if (
+      config.url !== session.url ||
+      config.identity.title !== snapshot.title ||
+      config.identity.title !== (await session.opened.page.title()) ||
+      !marker
+    )
+      issues.push({ code: "destinationPageChanged" });
+    if (
+      config.ready &&
+      (await session.opened.page
+        .locator("css=" + config.ready)
+        .count()
+        .catch(() => -1)) < 0
+    )
+      issues.push({ code: "inspectionInvalidReady" });
+    if (args.baseline !== undefined) {
+      const baseline = pinDestination(args.baseline);
+      if (
+        baseline.config.id === config.id &&
+        baseline.config.revision === config.revision &&
+        pinned.fingerprint !== baseline.fingerprint
+      )
+        issues.push({ code: "destinationRevisionExists" });
+    }
+    if (
+      this.db.read().definitions.some(({ workflow }) => {
+        const old = workflow.destination;
+        return (
+          old.config &&
+          old.config.id === config.id &&
+          old.config.revision === config.revision &&
+          old.fingerprint !== pinned.fingerprint
+        );
+      })
+    )
+      issues.push({ code: "destinationRevisionExists" });
+
+    const fields = nativeFields(form);
+    const native = new Map(fields.map((field) => [field.id, field]));
+    const assigned = new Map<string, string>();
+    for (const row of config.fields) {
+      const warn = (code: string) => issues.push({ field: row.fieldId, code });
+      const field = native.get(row.fieldId);
+      if (!field) {
+        warn("workflowUnknownField");
+        continue;
+      }
+      const ids = await this.locatorIds(session, row.locator).catch(() => []);
+      const control =
+        ids.length === 1 && snapshot.controls.find(({ id }) => id === ids[0]);
+      if (!control || (row.when && (!control.visible || !control.enabled))) {
+        warn("inspectionLocator");
+        continue;
+      }
+      const previous = assigned.get(control.id);
+      if (previous)
+        issues.push({
+          code: "inspectionDuplicateControl",
+          field: row.fieldId,
+          otherField: previous,
+        });
+      else assigned.set(control.id, row.fieldId);
+      if (
+        row.action !== control.action ||
+        control.readOnly ||
+        !control.visible ||
+        !control.enabled ||
+        (row.action === "checkbox" && field.kind !== "boolean") ||
+        (row.action === "fill" && field.kind === "boolean")
+      )
+        warn("destinationControlIncompatible");
+      if (row.action === "select" || row.action === "radio") {
+        if (
+          control.choiceProblem ||
+          (field.options.length &&
+            Object.keys(row.valueMap ?? {}).some(
+              (id) => !field.options.some((option) => option.id === id),
+            ))
+        )
+          warn("inspectionChoiceMapping");
+        const options = field.options.length
+          ? field.options.map(
+              ({ id }) =>
+                [
+                  id,
+                  row.valueMap
+                    ? Object.hasOwn(row.valueMap, id)
+                      ? row.valueMap[id]
+                      : undefined
+                    : id,
+                ] as const,
+            )
+          : Object.entries(row.valueMap ?? {});
+        for (const [id, mapped] of options)
+          if (
+            !control.choices.some(
+              ({ value, enabled }) => enabled && value === mapped,
+            )
+          )
+            issues.push({
+              code: "inspectionChoiceMapping",
+              field: row.fieldId,
+              optionId: id,
+              property: "valueMap",
+            });
+      }
+      if (row.when) {
+        const controller = native.get(row.when.fieldId);
+        if (
+          controller?.options.length &&
+          !controller.options.some(({ id }) => id === row.when?.equals)
+        )
+          warn("inspectionConditionValue");
+      }
+    }
+    session.opened.check();
+    const warnings = {
+      required: snapshot.controls
+        .filter(
+          ({ required, visible, id }) =>
+            required && visible && !assigned.has(id),
+        )
+        .map(({ label }) => label),
+      native: fields
+        .filter(
+          ({ id }) => !config.fields.some(({ fieldId }) => id === fieldId),
+        )
+        .map(({ label }) => label),
+    };
+    return { issues, warnings, ...(issues.length ? {} : { pinned }), form };
+  }
+
+  private async selection(session: ReturnType<DestinationAuthoring["get"]>) {
+    const { page, check } = session.opened;
+    const selected = await page.evaluate(
+      (key) => (window as unknown as InspectionPage)[key].selected(),
+      session.token,
+    );
+    check();
+    return selected;
+  }
+
+  async handle(action: string, args: Record<string, unknown>, origin: string) {
+    if (action === "builder-open")
+      return this.open(args.url, origin, args.approved);
+    if (action === "builder-fields")
+      return { fields: nativeFields(this.form(args)) };
+    if (action === "builder-import") {
+      try {
+        return readDestination(text(args.source), true);
+      } catch (error) {
+        if (error instanceof DestinationSchemaError)
+          return {
+            issues: [
+              {
+                code: "inspectionSchemaProperty",
+                field: error.field,
+                property: error.property,
+              },
+            ],
+          };
+        throw error;
+      }
+    }
+    if (action === "builder-validate" || action === "builder-register") {
+      const session = this.get(args.session);
+      const { form, ...result } = await this.inspect(session, () =>
+        this.validate(args),
+      );
+      if (action !== "builder-register" || !result.pinned || !form)
+        return result;
+      const prior =
+        args.workflow !== undefined
+          ? definition(
+              this.db.read(),
+              text(args.workflow),
+              text(args.workflowRevision),
+            ).workflow
+          : undefined;
+      const initial: Omit<Workflow, "destination"> = prior ?? {
+        format: "veraflow-workflow",
+        version: 1,
+        id: text(args.id),
+        revision: text(args.revision),
+        title: text(args.title),
+        scope: { step: null },
+        collection: { provider: "native-file" },
+        policy: {
+          autofill: "manual",
+          defaults: "confirm",
+          maxAttempts: 2,
+          completion: "human-review",
+        },
+      };
+      const workflow = {
+        ...initial,
+        revision: text(args.revision),
+        destination: result.pinned.config,
+      };
+      // The normal workflow parser and registration validate the full definition.
+      const parsed = readWorkflow(JSON.stringify(workflow));
+      await this.db.update((state) => registerWorkflow(state, parsed, form));
+      return {
+        ...result,
+        registered: { id: parsed.id, revision: parsed.revision },
+      };
+    }
+    if (action === "builder-close") {
+      if (this.session?.id === args.session) await this.close();
+      return { ok: true };
+    }
+    const session = this.get(args.session);
+    const { page, check } = session.opened;
+    check();
+    switch (action) {
+      case "builder-refresh":
+        return this.inspect(session, () => this.refreshControls(session));
+      case "builder-mode":
+        if (args.manual === true && args.approved !== true)
+          throw Error("inspectionApprovalRequired");
+        session.manual = args.manual === true;
+        await this.inspect(session, () =>
+          page.evaluate(
+            ({ key, manual }) =>
+              (window as unknown as InspectionPage)[key].mode(manual),
+            { key: session.token, manual: session.manual },
+          ),
+        );
+        this.touch(session);
+        break;
+      case "builder-select":
+        if (
+          !session.snapshot?.controls.some(({ id }) => id === args.control) ||
+          session.manual
+        )
+          throw Error("inspectionLocator");
+        await this.inspect(session, () =>
+          page.evaluate(
+            ({ key, control }) =>
+              (window as unknown as InspectionPage)[key].highlight(control),
+            { key: session.token, control: text(args.control) },
+          ),
+        );
+        await page.bringToFront();
+        this.touch(session);
+        break;
+      case "builder-selection":
+        return {
+          selected: await this.inspect(session, () => this.selection(session)),
+        };
+      case "builder-check-mapping": {
+        const { row, others } = args;
+        if (
+          !checkableMapping(row) ||
+          !Array.isArray(others) ||
+          others.length > 100
+        )
+          throw Error("invalidDestination");
+        return this.inspect(session, async () => {
+          const ids = await this.locatorIds(session, row.locator).catch(
+            () => [],
+          );
+          if (
+            args.selection &&
+            (session.manual ||
+              args.selection !== (await this.selection(session)))
+          )
+            throw Error("selectionChanged");
+          if (ids.length !== 1 || ids[0] !== args.control)
+            throw Error("locatorChangedTarget");
+          for (const other of others.filter(checkableMapping)) {
+            const target = await this.locatorIds(session, other.locator).catch(
+              () => [],
+            );
+            if (target.length === 1 && target[0] === ids[0])
+              return {
+                issues: [
+                  {
+                    code: "inspectionDuplicateControl",
+                    field: row.fieldId,
+                    otherField: other.fieldId,
+                  },
+                ],
+              };
+          }
+          if (
+            args.selection &&
+            args.selection !== (await this.selection(session))
+          )
+            throw Error("selectionChanged");
+          return { issues: [] };
+        });
+      }
+      default:
+        throw Error("workflowUnknownAction");
+    }
+    check();
+    return { ok: true };
+  }
+}

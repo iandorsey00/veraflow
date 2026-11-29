@@ -1,5 +1,15 @@
 import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
+  selectionChanged: "浏览器中的选择已更改。",
+  locatorChangedTarget: "定位方式已无法识别选中的控件。",
+  inspectionClosed: "检查浏览器已关闭。",
+  inspectionApprovalRequired: "请确认检查或手动操作。",
+  inspectionInvalidUrl: "请选择有效的检查网址。",
+  inspectionNavigationFailed: "无法加载检查页面。",
+  inspectionInitializationFailed: "无法在 Chromium 中启动检查工具。",
+  inspectionDiscoveryFailed: "检查工具无法读取页面控件。",
+  inspectionTimedOut: "检查页面停止响应。",
+  inspectionLocator: "检查定位方式不可用。",
   invalidDestination: "目标配置无效。",
   destinationFileRequired: "请选择固定的目标配置文件。",
   destinationPinMismatch: "目标与固定的修订版和指纹不符。",

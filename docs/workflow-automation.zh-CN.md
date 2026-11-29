@@ -8,6 +8,8 @@
 
 参阅[可配置目标](configurable-destinations.zh-CN.md)，了解配置、授权和浏览器复核。
 
+在工作流中通过[目标配置向导](destination-builder.zh-CN.md)学习如何以交互方式选取控件、配置映射并导出目标。
+
 ## 试用就业信息工作流
 
 请在源码目录中使用 Node.js 24。首次运行前安装依赖和 Chromium。

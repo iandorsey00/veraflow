@@ -45,6 +45,8 @@
 
 参阅[可配置目标](configurable-destinations.zh-CN.md)，了解配置、授权和浏览器复核。
 
+在工作流中通过[目标配置向导](destination-builder.zh-CN.md)学习如何以交互方式选取控件、配置映射并导出目标。
+
 ## 收集与审阅工作记录
 
 用 `gaps FORM [--record RECORD] [--output-id ID | --step N]` 分析缺项。资料未填完整时仍正常输出，退出状态为 0。收集交换可用 `collection-request`、`collection-inspect`、`collection-respond`、`collection-review`、`collection-apply` 和 `collection-close`。生成请求时用 `--output PRIVATE.vf` 保存私有工作记录，标准输出仅包含可分享的请求。审阅后加 `--accept` 才能应用，输出应另存为新文件。用 `map SOURCE MAPPING` 生成扁平记录，加 `--form FORM` 可生成保留来源的预填表单。

@@ -1,4 +1,17 @@
 export const en = {
+  selectionChanged: "The browser selection changed.",
+  locatorChangedTarget:
+    "The locator no longer identifies the selected control.",
+  inspectionClosed: "The inspection browser is closed.",
+  inspectionApprovalRequired: "Confirm inspection or manual interaction.",
+  inspectionInvalidUrl: "Choose a valid destination inspection URL.",
+  inspectionNavigationFailed: "The inspection page could not be loaded.",
+  inspectionInitializationFailed:
+    "The inspection tools could not start in Chromium.",
+  inspectionDiscoveryFailed:
+    "The inspection tools could not read the page controls.",
+  inspectionTimedOut: "The inspection page stopped responding.",
+  inspectionLocator: "The inspected locator is unavailable.",
   invalidDestination: "The destination configuration is invalid.",
   destinationFileRequired: "Choose the pinned destination file.",
   destinationPinMismatch:

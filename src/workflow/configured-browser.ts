@@ -39,7 +39,7 @@ function css(page: Page, value: string) {
   return page.locator("css=" + value);
 }
 
-function locate(page: Page, field: DestinationField) {
+export function locate(page: Page, field: DestinationField) {
   return field.locator.by === "label"
     ? page.getByLabel(field.locator.value, { exact: true })
     : css(page, field.locator.value);
@@ -192,7 +192,7 @@ async function resolveOperation(
 
 export async function openConfigured(
   context: BrowserContext,
-  config: DestinationConfig,
+  config: Pick<DestinationConfig, "url" | "timeouts">,
   guard: () => void,
   allowWrites: boolean,
   signal?: AbortSignal,

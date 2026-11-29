@@ -30,6 +30,8 @@ const options = {
   credentials: { type: "string" },
   destination: { type: "string" },
   revoke: { type: "boolean" },
+  "dashboard-port": { type: "string" },
+  headless: { type: "boolean" },
 } as const;
 
 type Option = keyof typeof options;
@@ -156,7 +158,7 @@ const commands = {
   },
   "workflow-worker": {
     args: ["inbox-directory?"],
-    flags: ["state"],
+    flags: ["state", "dashboard-port", "headless"],
     description:
       "Watch the response inbox, run queued autofill and serve the local workflow controls.",
   },

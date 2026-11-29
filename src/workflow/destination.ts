@@ -22,6 +22,7 @@ import type { Claim, Outcome } from "./engine";
 import type { Workflow } from "./spec";
 
 export interface DestinationAdapter {
+  inspectionContext?(): Promise<BrowserContext>;
   test(destination: Workflow["destination"]): Promise<void>;
   execute(
     claim: Claim,
@@ -108,6 +109,10 @@ export class BrowserDestination implements DestinationAdapter {
       serviceWorkers: "block",
       acceptDownloads: false,
     });
+  }
+
+  async inspectionContext() {
+    return this.newContext(true);
   }
 
   private async open() {

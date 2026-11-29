@@ -2,6 +2,8 @@
 
 [简体中文](configurable-destinations.zh-CN.md)
 
+Use the [Destination builder](destination-builder.md) to select controls, map fields, and export a destination interactively.
+
 Phase 3A fills supported controls on one configured page. Use **Workflows** in Desktop or the source-checkout CLI and worker. Existing fictional employment workflows continue to use their bundled adapter. Google Forms and offline collection still produce the same native responses. The worker requires Node.js 24 and Playwright Chromium.
 
 ## Author a destination

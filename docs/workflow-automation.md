@@ -8,6 +8,8 @@ For direct questionnaire management from Workflows, use the [Phase 2 connector s
 
 See [configurable destinations](configurable-destinations.md) for configuration, authorization, and browser review.
 
+Use the [Destination builder](destination-builder.md) to select controls, map fields, and export a destination interactively.
+
 ## Try the employment workflow
 
 Use a source checkout with Node.js 24. Install the project dependencies and Chromium once.

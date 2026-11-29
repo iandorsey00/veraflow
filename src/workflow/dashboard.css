@@ -579,3 +579,78 @@ pre.diagnostic-json {
 .operation-warning {
   font-weight: 600;
 }
+
+#destination-builder {
+  border-top: 1px solid var(--rule);
+  padding-block: 1rem;
+}
+#definition-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.builder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.65rem;
+  margin-block: 0.65rem;
+}
+.builder-grid > label {
+  min-width: 0;
+}
+.builder-grid select {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  font: inherit;
+}
+.builder-controls {
+  max-height: 15rem;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  padding: 0.45rem;
+  list-style: none;
+}
+.builder-controls li,
+.builder-mappings li {
+  margin-block: 0.4rem;
+  overflow-wrap: anywhere;
+}
+.builder-controls [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.builder-mapping {
+  min-width: 0;
+  border: 1px solid var(--rule);
+  margin-block: 0.75rem;
+}
+#builder-raw {
+  font-family: ui-monospace, monospace;
+}
+
+.builder-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.25rem 0.65rem;
+  max-height: min(20rem, 45vh);
+}
+.builder-mappings li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.builder-mapping [aria-invalid="true"] {
+  outline: 2px solid var(--warning);
+  outline-offset: 2px;
+}
+
+.builder-mapping-feedback {
+  color: var(--warning);
+  margin-block: 0.65rem;
+}
+.builder-mapping-feedback:empty {
+  margin: 0;
+}
