@@ -2,6 +2,11 @@ export const en = {
   selectionChanged: "The browser selection changed.",
   locatorChangedTarget:
     "The locator no longer identifies the selected control.",
+  inspectionCurrentIdentity:
+    "Set the current page title and marker before continuing.",
+  inspectionNextIdentity:
+    "Set the next page title and marker, or open it directly.",
+  inspectionNextUrl: "Enter the exact URL of the next page on this site.",
   inspectionClosed: "The inspection browser is closed.",
   inspectionApprovalRequired: "Confirm inspection or manual interaction.",
   inspectionInvalidUrl: "Choose a valid destination inspection URL.",
@@ -31,6 +36,9 @@ export const en = {
     "An inapplicable control still holds a value. Review it before continuing.",
   destinationMappingMissing:
     "A record value has no compatible destination mapping.",
+  destinationTransitionUnavailable:
+    "The intermediate control cannot be safely activated.",
+  destinationTransitionTimedOut: "The expected next page did not appear.",
   destinationTimedOut: "The destination did not finish in the allowed time.",
   providerQuota:
     "Google Forms is rate-limiting requests. Polling will retry after a delay.",

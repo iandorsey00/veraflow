@@ -71,6 +71,7 @@ jobs:
         run: |
           npx playwright install webkit
           npm run test:ui -- --workers=2 destination-builder.spec
+          npm run test:ui -- multipage-destination.spec -g "visual multipage"
       - run: npm run desktop:build -- --no-bundle
 
       - name: Build isolated Windows test installer

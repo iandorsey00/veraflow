@@ -2,6 +2,8 @@
 
 [English](configurable-destinations.md)
 
+[多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
+
 在工作流中通过[目标配置向导](destination-builder.zh-CN.md)学习如何以交互方式选取控件、配置映射并导出目标。
 
 第三阶段 A 支持在单一配置页面上填写受支持的控件。可使用桌面版的 **工作流** 或从源码运行的命令行和后台进程。之前的虚构就业流程继续使用内置适配器。Google Forms 和离线采集仍生成相同的原生答复。后台进程需要 Node.js 24 和 Playwright Chromium。

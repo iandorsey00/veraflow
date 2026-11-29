@@ -2,6 +2,8 @@
 
 [English](workflow-automation.md)
 
+[多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
+
 核流负责准备和校验记录。VeraFlow Integrations 负责对接问卷提供方。本机后台进程定期检查答复文件夹，应用符合条件的答复，并在单独的 Chromium 窗口中填写虚构的就业信息页面。用户负责复核并标记完成。后台进程不会提交目标表单。
 
 若要直接在「工作流」中管理问卷，请参阅[第二阶段连接器设置](questionnaire-connection.zh-CN.md)。以下演示介绍第一阶段的手动交接。

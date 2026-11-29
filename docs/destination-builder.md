@@ -2,6 +2,8 @@
 
 [简体中文](destination-builder.zh-CN.md)
 
+[Multipage destinations](multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
+
 Open **Workflows → Destination builder** in VeraFlow Desktop or in the local dashboard started by `scripts/veraflow workflow-worker`. Select a blank VeraFlow form or a registered workflow revision to use its field names, IDs, and option IDs. Enter the exact address of a destination you are permitted to inspect. The browser opens in its own temporary Chromium session.
 
 The builder displays the loaded filename or workflow revision and its field count. Use **Replace form** to choose a different file. If inspection fails to load or initialize, follow the dashboard's retry message. For repeated failures, check the worker terminal for a diagnostic code. The diagnostic omits website content, addresses, and access keys.

@@ -1,0 +1,142 @@
+{
+  "format": "veraflow-destination",
+  "version": 2,
+  "id": "fictional-multipage-housing",
+  "revision": "1",
+  "name": "Fictional multipage housing",
+  "url": "http://127.0.0.1:8766/normal/personal",
+  "timeouts": {
+    "fieldMs": 1500,
+    "runMs": 18000
+  },
+  "policy": {
+    "readback": "required",
+    "submission": "manual",
+    "navigation": "exact",
+    "sideEffects": "authorization-required"
+  },
+  "pages": [
+    {
+      "id": "personal",
+      "name": "Personal information",
+      "url": "http://127.0.0.1:8766/normal/personal",
+      "identity": {
+        "title": "Personal information",
+        "selector": "#personal"
+      },
+      "timeoutMs": 10000,
+      "fields": [
+        {
+          "fieldId": "full_name",
+          "locator": {
+            "by": "css",
+            "value": "#applicant"
+          },
+          "action": "fill"
+        }
+      ],
+      "transition": {
+        "locator": {
+          "by": "css",
+          "value": "#next"
+        },
+        "timeoutMs": 4000,
+        "approved": true
+      }
+    },
+    {
+      "id": "housing",
+      "name": "Housing information",
+      "url": "http://127.0.0.1:8766/normal/housing",
+      "identity": {
+        "title": "Housing information",
+        "selector": "#housing"
+      },
+      "timeoutMs": 10000,
+      "fields": [
+        {
+          "fieldId": "budget",
+          "locator": {
+            "by": "label",
+            "value": "Budget"
+          },
+          "action": "fill"
+        },
+        {
+          "fieldId": "property",
+          "locator": {
+            "by": "css",
+            "value": "#property"
+          },
+          "action": "select",
+          "valueMap": {
+            "apartment": "APT",
+            "house": "HOUSE"
+          }
+        },
+        {
+          "fieldId": "furnishing",
+          "locator": {
+            "by": "css",
+            "value": "input[name=furnishing]"
+          },
+          "action": "radio",
+          "valueMap": {
+            "furnished": "F",
+            "unfurnished": "U"
+          }
+        },
+        {
+          "fieldId": "has_pets",
+          "locator": {
+            "by": "css",
+            "value": "#pets"
+          },
+          "action": "checkbox"
+        },
+        {
+          "fieldId": "pet_description",
+          "locator": {
+            "by": "css",
+            "value": "#pet-details"
+          },
+          "action": "fill",
+          "dynamic": true,
+          "when": {
+            "fieldId": "has_pets",
+            "equals": "true"
+          },
+          "onInapplicable": "empty"
+        }
+      ],
+      "transition": {
+        "locator": {
+          "by": "css",
+          "value": "#review-link"
+        },
+        "timeoutMs": 4000,
+        "approved": true
+      }
+    },
+    {
+      "id": "review",
+      "name": "Final review",
+      "url": "http://127.0.0.1:8766/normal/review",
+      "identity": {
+        "title": "Final review",
+        "selector": "#review"
+      },
+      "timeoutMs": 10000,
+      "fields": [
+        {
+          "fieldId": "notes",
+          "locator": {
+            "by": "css",
+            "value": "#notes"
+          },
+          "action": "fill"
+        }
+      ]
+    }
+  ]
+}

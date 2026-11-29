@@ -2,6 +2,8 @@
 
 [English](cli.md) · 简体中文
 
+[多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
+
 在 VeraFlow 源码目录运行 `npm ci`，然后使用 `./scripts/veraflow`。无法直接执行脚本时，可用 `node scripts/veraflow`。在其他目录运行时，请提供命令及输入文件的路径。[macOS PDF 设置](../examples/source/pdf-demo.zh-CN.md#在命令行中运行)
 
 ```sh

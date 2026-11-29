@@ -4,6 +4,7 @@ export type InspectionPage = Record<
     scan: () => InspectionSnapshot;
     selected: () => string;
     mode: (manual: boolean) => void;
+    permit: (control: Element | null) => void;
     highlight: (id: string) => void;
     ids: (elements: Element[]) => string[];
   }
@@ -31,4 +32,5 @@ export type InspectionSnapshot = {
   controls: InspectionControl[];
   markers: { selector: string; tag: string }[];
   unsupported: number;
+  transitions: { selector: string; label: string }[];
 };

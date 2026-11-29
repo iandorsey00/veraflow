@@ -2,6 +2,8 @@
 
 [English](destination-builder.md)
 
+[多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
+
 在 VeraFlow 桌面版中选择 **工作流 → 目标配置向导**，或使用 `scripts/veraflow workflow-worker` 启动本机控制面板。选择一份空白 VeraFlow 表单或一个已注册的工作流修订版，以读取字段名称、字段 ID 和选项 ID。输入你有权限检查的目标页面的完整地址。VeraFlow 会打开独立的临时 Chromium 会话。
 
 向导会显示已加载的文件名或工作流修订版以及字段数。点击 **更换表单** 可选择其他文件。如果检查页面无法加载或初始化，请按控制面板中的提示重试。如反复失败，请在工作流进程所在的终端中查看诊断代码。诊断省略网页内容、网址和访问密钥。

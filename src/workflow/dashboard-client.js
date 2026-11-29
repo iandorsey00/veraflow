@@ -114,6 +114,29 @@ const labels = {
     "Autofill can transmit or persist information when fields change, even without final submission.",
     "即使没有最终提交，更改字段时也可能传输或保存信息。",
   ],
+  executionPages: ["Page progress", "页面进度"],
+  pageNotStarted: ["Not started", "未开始"],
+  page_started: ["Populating fields", "正在填写字段"],
+  page_checked: ["Readback completed", "已完成读回"],
+  page_verified: ["Next page verified", "下一页已确认"],
+  transition_attempted: ["Transition attempted", "已尝试转页"],
+  transition_uncertain: [
+    "Transition uncertain. Check for an external draft before retrying.",
+    "转页结果不确定。重试前请检查外部草稿。",
+  ],
+  transition_verified: ["Transition verified", "转页已验证"],
+  intermediateEffects: [
+    "You also authorize the intermediate actions below. They may save a draft or transmit information. Final submission requires your review.",
+    "您同时授权以下中间操作。它们可能保存草稿或传输信息。最终提交仍需人工复核。",
+  ],
+  destinationTransitionUnavailable: [
+    "Check the intermediate control. It must be visible, enabled, and an approved link or non-submit button.",
+    "请检查中间操作控件。它必须可见、可用，且是已批准的链接或非提交按钮。",
+  ],
+  destinationTransitionTimedOut: [
+    "The expected next page did not appear. Check the destination for saved information before retrying.",
+    "预期的下一页未出现。重试前请检查目标是否已保存信息。",
+  ],
   destinationRevoke: ["Revoke destination authorization", "撤销目标授权"],
   destinationAuthorize: ["Authorize destination", "授权目标"],
   destinationInspect: ["Inspect destination", "查看目标配置"],
@@ -1002,6 +1025,30 @@ function operationTable(operations, labels, issue) {
       .join("")}</tbody></table></div>`;
 }
 
+function attemptPages(attempt, labels) {
+  const pages = attempt.destination?.pages;
+  if (!pages) return "";
+  return `<h5>${t("executionPages")}</h5><ol>${pages
+    .map(({ id, name }, index) => {
+      const progress = attempt.pages?.find(({ page }) => page === id);
+      const operations = (attempt.operations ?? []).filter(
+        ({ page }) => page === id,
+      );
+      const issue = attempt.issue?.page === id ? attempt.issue : undefined;
+      const count = (flag) =>
+        operations.filter((operation) => operation[flag]).length;
+      const mismatches = operations.filter(
+        ({ result }) => result === "mismatched",
+      ).length;
+      return `<li><strong>${index + 1} / ${pages.length} · ${esc(name)}</strong> · ${t(progress ? "page_" + progress.stage : "pageNotStarted")}
+      ${progress?.transition ? `<span> · ${t("transition_" + progress.transition)}</span>` : ""}
+      <p class="muted">${t("opAttempted")} ${count("attempted")} · ${t("opApplied")} ${count("applied")} · ${t("executionChecked")} ${count("checked")} · ${t("executionMismatches")} ${mismatches}</p>
+      ${issue ? `<p>${esc(t(issue.code))}</p>` : ""}
+      ${operations.length ? disclosure(attempt.id + "-page-" + id, "destinationOperationLog", operationTable(operations, labels, issue)) : ""}</li>`;
+    })
+    .join("")}</ol>`;
+}
+
 function attemptView(attempt, labels) {
   if (!attempt) return "";
   const result = {
@@ -1035,15 +1082,17 @@ function attemptView(attempt, labels) {
     </dl>
     ${attempt.destination ? `<p>${esc(attempt.destination.name)} · ${t("revisionLabel")} ${esc(attempt.destination.revision)}</p><p class="muted">${t("destinationSideEffects")}</p>` : ""}
     ${
-      attempt.operations?.length
-        ? disclosure(
-            attempt.id + "-operations",
-            "destinationOperationLog",
-            operationTable(attempt.operations, labels, attempt.issue),
-          )
-        : ""
+      attempt.destination?.pages
+        ? attemptPages(attempt, labels)
+        : attempt.operations?.length
+          ? disclosure(
+              attempt.id + "-operations",
+              "destinationOperationLog",
+              operationTable(attempt.operations, labels, attempt.issue),
+            )
+          : ""
     }
-    ${attempt.issue ? `<p>${esc(t(attempt.issue.code))}${attempt.issue.fields?.length ? ` · ${esc(names(labels, attempt.issue.fields))}` : ""}</p>` : ""}
+    ${attempt.issue && (!attempt.destination?.pages || !attempt.issue.page) ? `<p>${esc(t(attempt.issue.code))}${attempt.issue.fields?.length ? ` · ${esc(names(labels, attempt.issue.fields))}` : ""}</p>` : ""}
   </div>`;
 }
 
@@ -1846,7 +1895,7 @@ async function perform(action, args) {
         <p>${t("destinationWorkflowRevision")} ${esc(id)} · ${esc(secondary)}</p>
         <p class="record-value">${esc(destination.url)}</p>
         <p class="record-value"><strong>${t("destinationFingerprint")}</strong><br><code>${esc(destination.fingerprint)}</code></p>
-        ${enabled ? `<p>${t("destinationScope")}</p><p>${t("destinationSideEffects")}</p><label class="confirmation"><input type="checkbox" required> ${t("destinationAcknowledge")}</label>` : ""}`,
+        ${enabled ? `<p>${t("destinationScope")}</p><p>${t("destinationSideEffects")}</p>${destination.pages ? `<p>${t("intermediateEffects")}</p><ol>${destination.pages.map(({ name, transition }) => `<li>${esc(name)}${transition ? " · " + esc(transition) : ""}</li>`).join("")}</ol>` : ""}<label class="confirmation"><input type="checkbox" required> ${t("destinationAcknowledge")}</label>` : ""}`,
         update("destination-authorization", {
           id,
           revision: secondary,

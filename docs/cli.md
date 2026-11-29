@@ -2,6 +2,8 @@
 
 English · [简体中文](cli.zh-CN.md)
 
+[Multipage destinations](multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
+
 Run `npm ci` in the VeraFlow checkout, then use `./scripts/veraflow` on macOS or `node scripts/veraflow` where a shell launcher is unavailable. Commands can run from any directory when you supply paths to the launcher and input files. [PDF setup on macOS](../examples/source/pdf-demo.md#run-from-the-command-line)
 
 ```sh

@@ -3,6 +3,7 @@ import {
   verifyDestinationPin,
   type DestinationOperation,
   type DestinationProgress,
+  type DestinationPageProgress,
 } from "./destination-spec";
 import {
   applyCollectionResponse,
@@ -45,7 +46,7 @@ export type WorkflowState =
   | "uncertain"
   | "cancelled"
   | "completed";
-type Issue = { code: string; fields?: string[] };
+type Issue = { code: string; fields?: string[]; page?: string };
 type PageReport = { checked: string[]; mismatches: string[] };
 
 export type Attempt = {
@@ -58,6 +59,7 @@ export type Attempt = {
   report?: PageReport;
   destination?: ReturnType<typeof destinationInfo>;
   operations?: DestinationOperation[];
+  pages?: DestinationPageProgress[];
 };
 
 type Definition = {
@@ -798,12 +800,7 @@ export function checkpointDestination(
     attempt.operations = progress;
     return;
   }
-  const operation = attempt.operations?.find(
-    ({ field }) => field === progress.field,
-  );
-  if (!operation) throw Error("workflowAttemptStale");
-  // Check permission in the transaction that first records the write intent.
-  if (progress.attempted && !operation.attempted) {
+  const requireWritePermission = () => {
     const entry = definition(store, instance.workflowId, instance.revision);
     if (
       store.stopped ||
@@ -814,7 +811,24 @@ export function checkpointDestination(
       entry.workflow.destination.fingerprint !== claim.authorizedFingerprint
     )
       throw Error("executionPaused");
+  };
+  if ("stage" in progress) {
+    const page = attempt.pages?.find(({ page }) => page === progress.page);
+    if (progress.transition === "attempted") requireWritePermission();
+    if (page) {
+      const ranks = { started: 0, checked: 1, verified: 2 };
+      if (ranks[page.stage] > ranks[progress.stage])
+        progress.stage = page.stage;
+      Object.assign(page, progress);
+    } else (attempt.pages ??= []).push(progress);
+    return;
   }
+  const operation = attempt.operations?.find(
+    ({ field, page }) => field === progress.field && page === progress.page,
+  );
+  if (!operation) throw Error("workflowAttemptStale");
+  // The transaction that first records write intent also checks permission.
+  if (progress.attempted && !operation.attempted) requireWritePermission();
   Object.assign(operation, progress);
 }
 
@@ -889,14 +903,18 @@ export function finishExecution(
   if (instance.state !== "running" || attempt?.id !== claim.attemptId)
     throw Error("workflowAttemptStale");
   if (
-    attempt.operations?.some(({ attempted }) => attempted) &&
+    (attempt.operations?.some(({ attempted }) => attempted) ||
+      attempt.pages?.some(({ transition }) => transition)) &&
     outcome.kind !== "autofilled"
   ) {
     outcome = { ...outcome, kind: "uncertain" };
-    for (const operation of attempt.operations) {
+    for (const operation of attempt.operations ?? []) {
       if (operation.attempted && !operation.result)
         operation.result = "uncertain";
     }
+  }
+  for (const page of attempt.pages ?? []) {
+    if (page.transition === "attempted") page.transition = "uncertain";
   }
   attempt.finished = time;
   attempt.report = outcome.report;
@@ -907,8 +925,9 @@ export function finishExecution(
     const max = definition(store, instance.workflowId, instance.revision)
       .workflow.policy.maxAttempts;
     const count = instance.attempts.length - instance.retryFrom;
-    attempt.issue = outcome.issue;
-    instance.issues = [outcome.issue];
+    const page = outcome.issue.page ?? attempt.pages?.at(-1)?.page;
+    attempt.issue = { ...outcome.issue, ...(page ? { page } : {}) };
+    instance.issues = [attempt.issue];
     if (outcome.kind === "transient" && count < max) {
       attempt.result = "retry";
       instance.state = "queued";

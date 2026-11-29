@@ -1,19 +1,15 @@
-## Desktop and CLI 0.30.0
+## Desktop and CLI 0.31.0
 
-Use **Workflows → Destination builder** to inspect a single page in an isolated Chromium context, map controls to a VeraFlow form, and validate, export, or register the configuration. The builder shows incomplete choice mappings and target conflicts beside the editor. It verifies the live selection before saving and requires separate authorization for a new workflow revision. [Destination builder](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.md)
+VeraFlow now fills approved pages in a fixed order, checks each page before advancing, and leaves final submission to the operator. The redesigned **Destination builder** shows page progress, supports draft recovery and page reordering, and explains what is needed to map conditional fields or approve intermediate controls. Existing single-page configurations and workflow databases require no migration. The CLI and workflow worker run from the source checkout. Web stays at 0.6.1 and Integrations at 0.2.0. [Multipage authoring](https://github.com/iandorsey00/veraflow/blob/main/docs/multipage-destinations.md)
 
-The site may save data before submission. Check the destination before retrying an uncertain attempt.
+External website compatibility remains unverified. Readback confirms the displayed values at the time of the check. It cannot establish permanent remote persistence. Intermediate controls can save or transmit data before final submission. Safari can still report a native-control CSP warning. [Safari compatibility note](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.md#safari-acceptance-and-csp-compatibility)
 
-Installed Safari may report a CSP warning when inserting native controls with no inline CSS. Keep the security policy enabled. [Safari reproduction](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.md#safari-acceptance-and-csp-compatibility)
+macOS packages use ad hoc signatures and have no Developer ID signature or notarization. The Windows installer has no publisher signature. Compare downloads with `SHA256SUMS.txt`. Updater packages carry VeraFlow’s existing update signatures.
 
-Existing workflow databases and destination definitions require no migration. The CLI and worker run from a source checkout with Node.js 24 and Playwright Chromium. Web stays at v0.6.1 and Integrations at v0.2.0. macOS preview packages use ad hoc signing without Developer ID or notarization, and Windows packages are publisher unsigned. Compare downloads with `SHA256SUMS.txt`. Updater artifacts use the established VeraFlow signatures.
+## 桌面版和命令行 0.31.0
 
-## 桌面版和命令行 0.30.0
+核流按固定顺序填写已获批准的页面，在继续前读取并核对当前页面，最终由操作者提交。重新设计的**目标配置向导**显示各页进度，支持恢复草稿和调整页面顺序，并提示配置条件字段或批准中间控件所需的信息。现有单页配置和工作流数据库无需迁移。命令行和工作流后台进程从源码运行。网页版保持 0.6.1，Integrations 保持 0.2.0。[多页配置](https://github.com/iandorsey00/veraflow/blob/main/docs/multipage-destinations.zh-CN.md)
 
-通过 **工作流 → 目标配置向导**，在独立的 Chromium 会话中检查单个网页，将控件映射到核流表单，并验证、导出或注册目标配置。向导在编辑器旁显示未完成的选项映射和目标冲突。保存前会核对浏览器中的当前选择。新的工作流修订版需要单独授权。[目标配置向导](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.zh-CN.md)
+外部网站兼容性尚未验证。读回仅确认核对当时页面显示的值，无法证明远端永久保存。中间控件可能在最终提交前保存或传输数据。Safari 仍可能报告原生控件的 CSP 警告。[Safari 兼容性说明](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.zh-CN.md#safari-验收与-csp-兼容性)
 
-网站可能在提交前保存数据。结果不确定时，请先检查目标再重试。
-
-插入不含内联 CSS 的原生控件时，Safari 可能报告 CSP 警告。请保留安全策略。[Safari 复现步骤](https://github.com/iandorsey00/veraflow/blob/main/docs/destination-builder.zh-CN.md#safari-验收与-csp-兼容性)
-
-现有工作流数据库和目标定义无需迁移。命令行和后台进程从源码运行，需要 Node.js 24 和 Playwright Chromium。网页版保持 v0.6.1，Integrations 保持 v0.2.0。macOS 预览安装包使用临时签名，尚无 Developer ID 签名或公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包继续使用核流现有签名。
+macOS 安装包使用临时签名，尚无 Developer ID 签名或公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包继续使用核流现有的更新签名。

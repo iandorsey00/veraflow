@@ -21,12 +21,118 @@ const words = {
     "Use Interact manually to reveal the control, then return to selection mode and validate again.",
     "请使用手动交互显示控件，然后返回选择模式并重新验证。",
   ],
+  pageUrl: ["Page URL", "页面网址"],
+  pageSettings: ["Advanced page settings", "高级页面设置"],
+  destinationSettings: ["Destination setup", "目标设置"],
+  pageWorkspace: ["Page", "页面"],
+  onePage: ["Page setup", "页面设置"],
+  pageManage: ["Manage this page", "管理此页"],
+  removePage: ["Remove page", "移除页面"],
+  pageEarlier: ["Move page earlier", "将页面前移"],
+  pageLater: ["Move page later", "将页面后移"],
+  removePageConfirm: [
+    "Remove this page and its mappings from the draft? Approvals for affected transitions must be renewed.",
+    "要从草稿中移除此页面及其映射吗？受影响的转页操作需要重新批准。",
+  ],
+  changedOrder: [
+    "Page order changed. Review the affected transitions before approving them again.",
+    "页面顺序已更改。请复核受影响的转页操作，然后重新批准。",
+  ],
+  pageRemoved: [
+    "Page removed from this draft. Review any affected transitions.",
+    "已从此草稿移除页面。请复核受影响的转页操作。",
+  ],
+  needsSetup: ["Needs setup", "待设置"],
+  needsCheck: ["Ready to check", "可校验"],
+  checkedPage: ["Live check passed", "现场校验通过"],
+  pageValidate: ["Validate page", "校验此页"],
+  reviewTitle: ["Destination review", "目标复核"],
+  reviewAction: ["Review destination", "复核目标"],
+  inspectionOpen: ["Inspection open", "检查窗口已打开"],
+  inspectionClosedStatus: ["Inspection closed", "检查窗口已关闭"],
+  returnToInspection: [
+    "Return to selection mode before using this action.",
+    "请先返回选择模式，然后执行此操作。",
+  ],
+  toPage: ["Continue to", "继续前往"],
+  prepareNext: ["Set up the next page", "设置下一页"],
+  nextUrl: ["Next page URL", "下一页网址"],
+  nextTitle: ["Next page title", "下一页标题"],
+  nextMarker: ["Next page marker", "下一页标记"],
+  inspectDirectly: ["Open the next page directly", "直接打开下一页"],
+  inspectionNextUrl: [
+    "Enter the next page’s exact URL on the same site.",
+    "请输入同一网站内下一页的精确网址。",
+  ],
+  inspectionNextIdentity: [
+    "Enter the expected next page title and a unique page marker, or open that page directly.",
+    "请输入下一页的预期标题和唯一标记，或直接打开该页。",
+  ],
+  inspectionCurrentIdentity: [
+    "Open this page and confirm its title and marker before continuing.",
+    "请打开此页并确认标题和标记后再继续。",
+  ],
+  chooseAndApprove: [
+    "Choose and approve a control before continuing.",
+    "请先选择并批准一个控件，然后继续。",
+  ],
+  pageNeedsFields: [
+    "Map at least one field on this page.",
+    "请在此页映射至少一个字段。",
+  ],
+  pageNeedsUrl: [
+    "Enter the exact page URL, without a query or fragment.",
+    "请输入页面的精确网址，不带查询参数或片段。",
+  ],
+  conditionMissing: [
+    "Choose the expected value for the controlling field.",
+    "请选择控制字段的预期值。",
+  ],
+  dynamicNeedsEarlier: [
+    "A dynamic control needs an earlier mapping on this page.",
+    "动态控件需要在此页排在它之前的映射。",
+  ],
+  unsavedMapping: [
+    "Save or cancel the open mapping before switching pages.",
+    "请先保存或取消当前映射，再切换页面。",
+  ],
+  sequence: ["Page sequence", "页面顺序"],
+  addPage: ["Add page", "添加页面"],
+  openPage: ["Edit page", "编辑页面"],
+  pageId: ["Page ID", "页面 ID"],
+  pageName: ["Page name", "页面名称"],
+  pageMs: ["Page time limit (ms)", "页面时限（毫秒）"],
+  transitionSelector: ["Intermediate control selector", "中间操作控件选择器"],
+  transitionChoice: ["Discovered navigation controls", "已发现的导航控件"],
+  chooseTransition: ["Choose an intermediate control", "选择中间操作控件"],
+  transitionMs: ["Transition time limit (ms)", "转页时限（毫秒）"],
+  transitionApproved: [
+    "I approve this intermediate control. It may transmit or save data.",
+    "我批准此中间操作。它可能传输或保存数据。",
+  ],
+  inspectNext: [
+    "Inspect next page through this control",
+    "通过此控件检查下一页",
+  ],
+  inspectConsent: [
+    "Activate this intermediate control in the inspection browser? Use fictional data. The action may create a draft or send information.",
+    "要在检查浏览器中触发此中间操作吗？请使用虚构数据。此操作可能创建草稿或发送信息。",
+  ],
+  inspectionPageUnchecked: [
+    "Open this page and validate it against the current mappings.",
+    "请打开该页，并根据当前映射进行校验。",
+  ],
+  sequenceValid: [
+    "Validated all configured pages. Execution still requires authorization and verification.",
+    "所有配置页面均已校验。运行仍需授权和核验。",
+  ],
+  finalPage: [
+    "Final page · stop for human review",
+    "最后一页 · 停止并等待人工复核",
+  ],
+  pageMappings: ["Mappings", "映射"],
   builder: ["Destination builder", "目标配置向导"],
   close: ["Close builder", "关闭向导"],
-  guide: [
-    "Choose a blank VeraFlow form, inspect a page, then match its controls to your fields.",
-    "选择空白核流表单，检查页面，然后将控件与字段配对。",
-  ],
   source: ["Blank VeraFlow form", "空白核流表单"],
   loadedForm: ["Loaded form", "已加载表单"],
   replaceForm: ["Replace form", "更换表单"],
@@ -121,7 +227,6 @@ const words = {
   chooseValue: ["Choose destination option", "选择目标选项"],
   saveMap: ["Save mapping", "保存映射"],
   cancel: ["Cancel", "取消"],
-  details: ["Destination details", "目标详细信息"],
   name: ["Destination name", "目标名称"],
   id: ["Destination ID", "目标 ID"],
   revision: ["Destination revision", "目标修订版"],
@@ -228,11 +333,45 @@ export function destinationBuilder({
   const t = (key) => words[key]?.[Number(chinese())] ?? translate(key);
   let config = fresh();
   let baseline;
+  let pages;
+  let pageIndex = 0;
+  function savePage() {
+    if (!pages) return;
+    const { url, identity, ready, fields } = config;
+    Object.assign(pages[pageIndex], { url, identity, fields });
+    if (ready) pages[pageIndex].ready = ready;
+    else delete pages[pageIndex].ready;
+  }
+  function draftConfig() {
+    if (!pages) return config;
+    savePage();
+    const { fields, identity, ready, ...common } = config;
+    return { ...common, version: 2, url: pages[0].url, pages };
+  }
+  function loadPage(index) {
+    pageIndex = index;
+    const { url, identity, ready, fields } = pages[index];
+    config = { ...config, url, identity, ready, fields };
+  }
+  function loadConfig(value, index = 0) {
+    if (value.version === 2) {
+      const { pages: list, ...common } = value;
+      pages = list;
+      config = { ...common, version: 1 };
+      loadPage(list[index] ? index : 0);
+    } else {
+      pages = undefined;
+      pageIndex = 0;
+      config = value;
+    }
+  }
   let rawDraft;
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved?.config?.format === config.format)
-      ({ config, baseline, rawDraft } = saved);
+    if (saved?.config?.format === config.format) {
+      loadConfig(saved.config, saved.pageIndex);
+      ({ baseline, rawDraft } = saved);
+    }
   } catch {}
   let snapshot;
   let definitions = [];
@@ -250,14 +389,75 @@ export function destinationBuilder({
   let message = "";
   let busy = false;
   let manual = false;
+  let transitionHint = "";
+  let reviewing = false;
+  let inspectionUrl = "";
+  const pageWarnings = new Map();
+  const localChecks = new Map();
+  function checkKey(step, next) {
+    return JSON.stringify([
+      step,
+      next?.url,
+      next?.identity,
+      config.timeouts.fieldMs,
+      source?.workflow,
+      source?.workflowRevision,
+    ]);
+  }
+  function hasLiveCheck(step, index) {
+    return localChecks.get(step.id) === checkKey(step, pages[index + 1]);
+  }
+  function namedPage(index) {
+    return pages?.[index]?.name || t("pageWorkspace") + " " + (index + 1);
+  }
+  function pageUrl(value) {
+    try {
+      const url = new URL(value);
+      return !url.username &&
+        !url.password &&
+        !/[?#]/.test(url.href) &&
+        (url.protocol === "https:" ||
+          (url.protocol === "http:" && url.hostname === "127.0.0.1"))
+        ? url
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  function pageIssue(step, next) {
+    if (!pageUrl(step.url)) return "pageNeedsUrl";
+    if (!step.identity?.title?.trim() || !step.identity?.selector?.trim())
+      return "inspectionCurrentIdentity";
+    if (!step.fields?.length) return "pageNeedsFields";
+    if (step.fields.some(({ when }) => when && !when.equals?.trim()))
+      return "conditionMissing";
+    if (next) {
+      if (
+        !pageUrl(next.url) ||
+        pageUrl(next.url).origin !== pageUrl(step.url).origin
+      )
+        return "inspectionNextUrl";
+      if (!step.transition?.locator?.value || !step.transition.approved)
+        return "chooseAndApprove";
+    }
+    return "";
+  }
   let saved = true;
   const get = (id) => panel.querySelector("#" + id);
   const option = (value, label, selected = false) =>
     `<option value="${esc(value)}"${selected ? " selected" : ""}>${esc(label)}</option>`;
   const btn = (cmd, label, value = "", pressed) =>
-    `<button type="button" class="secondary" data-builder="${cmd}" data-index="${esc(value)}"${pressed === undefined ? "" : ` aria-pressed="${pressed}"`}>${esc(t(label))}</button>`;
+    `<button type="button" class="${
+      cmd === "save-map" ||
+      (cmd === "open" && !session) ||
+      (cmd === "map" && !editing) ||
+      (cmd === "review" &&
+        pages?.every((page, index) => hasLiveCheck(page, index)))
+        ? "primary"
+        : "secondary"
+    }" data-builder="${cmd}" data-index="${esc(value)}"${pressed === undefined ? "" : ` aria-pressed="${pressed}"`}>${esc(t(label))}</button>`;
   const input = (key, value, attrs = "") =>
-    `<label>${t(key)}<input id="builder-${key}" value="${esc(value ?? "")}" ${attrs}></label>`;
+    `<label>${t(key === "url" ? "pageUrl" : key)}<input id="builder-${key}" value="${esc(value ?? "")}" ${attrs}></label>`;
   const check = (key, value) =>
     `<label class="confirmation"><input id="builder-${key}" type="checkbox" ${value ? "checked" : ""}> ${t(key)}</label>`;
   const native = (id) => fields.find((field) => field.id === id);
@@ -285,14 +485,17 @@ export function destinationBuilder({
           ? t(message)
           : "";
     get("builder-issues").innerHTML = issues
-      .map(({ code, field, otherField, optionId, property }) => {
+      .map(({ code, field, otherField, optionId, property, page }) => {
+        const step = page
+          ? pages?.findIndex(({ id }) => id === page)
+          : undefined;
         const index = config.fields.findIndex(
           ({ fieldId }) => fieldId === field,
         );
         const condition = config.fields[index]?.when;
         const detail =
           optionId && native(field)?.options.find(({ id }) => id === optionId);
-        return `<li>${field ? esc(fieldLabel(field)) + " · " : ""}${detail ? esc(detail.label) + " · " : ""}${esc(t(property === "valueMap" && code === "inspectionSchemaProperty" ? "invalidValueMap" : code))}${property ? " (" + esc(property) + ")" : ""}${otherField ? " · " + esc(fieldLabel(otherField)) : ""}${code === "inspectionLocator" && condition ? " " + esc(conditionLabel(condition)) + ". " + t("revealControls") : ""} ${index < 0 ? "" : btn("edit", "edit", index)}</li>`;
+        return `<li>${page ? esc(pages?.[step]?.name || page) + " · " : ""}${field ? esc(fieldLabel(field)) + " · " : ""}${detail ? esc(detail.label) + " · " : ""}${esc(t(property === "valueMap" && code === "inspectionSchemaProperty" ? "invalidValueMap" : code))}${property ? " (" + esc(property) + ")" : ""}${otherField ? " · " + esc(fieldLabel(otherField)) : ""}${code === "inspectionLocator" && condition ? " " + esc(conditionLabel(condition)) + ". " + t("revealControls") : ""} ${step !== undefined && step >= 0 && step !== pageIndex ? btn("page", "openPage", step) : index < 0 ? "" : btn("edit", "edit", index)}</li>`;
       })
       .join("");
   };
@@ -300,7 +503,12 @@ export function destinationBuilder({
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ config, baseline, rawDraft }),
+        JSON.stringify({
+          config: draftConfig(),
+          baseline,
+          rawDraft,
+          pageIndex,
+        }),
       );
       saved = true;
     } catch {
@@ -314,7 +522,9 @@ export function destinationBuilder({
   };
   const edit = () => {
     invalidate();
+    reviewing = false;
     message = "";
+    transitionHint = "";
     persist();
   };
   const sourcePayload = () => {
@@ -420,19 +630,139 @@ export function destinationBuilder({
       <div class="actions">${btn("save-map", "saveMap")}${btn("cancel-map", "cancel")}</div>
     </fieldset>`;
   }
+  function pageNavigation() {
+    return `<nav class="builder-page-nav" aria-label="${t("sequence")}">
+      ${
+        pages
+          ? `<h3>${t("sequence")}</h3>
+        <ol class="builder-page-list">${pages
+          .map((step, index) => {
+            const status = hasLiveCheck(step, index)
+              ? "checkedPage"
+              : pageIssue(step, pages[index + 1])
+                ? "needsSetup"
+                : "needsCheck";
+            return `<li><button type="button" class="secondary" data-builder="page" data-index="${index}" aria-current="${index === pageIndex ? "step" : "false"}">
+            <strong>${index + 1}. <span data-page-title="${index}">${esc(namedPage(index))}</span></strong>
+            <small>${t("pageMappings")} ${step.fields.length} · <span data-page-status="${index}">${t(status)}</span>${index === pages.length - 1 ? " · " + t("finalPage") : ""}</small>
+          </button></li>`;
+          })
+          .join("")}</ol>
+        <details id="builder-manage"><summary>${t("pageManage")}</summary><div class="actions">
+        ${pageIndex > 0 ? btn("page-earlier", "pageEarlier") : ""}
+        ${pageIndex + 1 < pages.length ? btn("page-later", "pageLater") : ""}
+        ${btn("remove-page", "removePage")}</div></details>`
+          : ""
+      }
+      <div class="actions">${!pages || pages.length < 8 ? btn("add-page", "addPage") : ""}
+      ${pages ? btn("review", "reviewAction") : ""}</div>
+    </nav>`;
+  }
+
+  function updatePageFeedback() {
+    if (!pages) return;
+    savePage();
+    for (const [index, step] of pages.entries()) {
+      for (const caption of panel.querySelectorAll(
+        '[data-page-title="' + index + '"]',
+      ))
+        caption.textContent = namedPage(index);
+      const status = panel.querySelector('[data-page-status="' + index + '"]');
+      if (status)
+        status.textContent = t(
+          hasLiveCheck(step, index)
+            ? "checkedPage"
+            : pageIssue(step, pages[index + 1])
+              ? "needsSetup"
+              : "needsCheck",
+        );
+    }
+    const hint = get("builder-transition-hint");
+    if (hint) hint.textContent = t(transitionHint || transitionProblem()) || "";
+    const inspect = panel.querySelector('[data-builder="inspect-next"]');
+    if (inspect) inspect.disabled = Boolean(transitionProblem());
+    const next = panel.querySelector('[data-builder="inspect-direct"]');
+    if (next)
+      next.disabled =
+        !pageUrl(pages[pageIndex + 1]?.url) ||
+        pages[pageIndex + 1]?.url === config.url;
+  }
+
+  function transitionProblem() {
+    const current = pages?.[pageIndex];
+    const next = pages?.[pageIndex + 1];
+    if (!next) return "";
+    if (!current.transition?.locator?.value) return "chooseAndApprove";
+    if (
+      !pageUrl(next.url) ||
+      pageUrl(next.url).origin !== pageUrl(current.url)?.origin
+    )
+      return "inspectionNextUrl";
+    if (!next.identity?.title?.trim() || !next.identity?.selector?.trim())
+      return "inspectionNextIdentity";
+    if (!current.transition.approved) return "chooseAndApprove";
+    if (
+      !session ||
+      current.url !== inspectionUrl ||
+      !current.identity.title?.trim() ||
+      !current.identity.selector?.trim()
+    )
+      return "inspectionCurrentIdentity";
+    if (manual) return "returnToInspection";
+    return "";
+  }
+
+  function continuation(open, preparing, advanced) {
+    if (!pages) return "";
+    const step = pages[pageIndex];
+    const next = pages[pageIndex + 1];
+    if (!next) return `<p class="builder-final-step">${t("finalPage")}</p>`;
+    const transition = step.transition;
+    const choices = snapshot?.transitions ?? [];
+    const selectedChoice = choices.find(
+      ({ selector }) => selector === transition.locator.value,
+    );
+    const problem = transitionProblem();
+    return `<details id="builder-continuation" ${open || transitionHint ? "open" : ""}><summary>${t("toPage")} <span data-page-title="${pageIndex + 1}">${esc(namedPage(pageIndex + 1))}</span></summary>
+      <div class="builder-grid"><label>${t("transitionChoice")}<select id="builder-transitionChoice">${option("", t("chooseTransition"))}
+        ${choices.map(({ selector, label }) => option(selector, label, selector === transition.locator.value)).join("")}</select></label></div>
+      ${transition.locator.value && !selectedChoice ? `<p class="record-value">${esc(transition.locator.value)}</p>` : ""}
+      <details id="builder-transition-settings" ${advanced ? "open" : ""}><summary>${t("pageSettings")}</summary><div class="builder-grid">
+        ${input("transitionSelector", transition.locator.value)}
+        ${input("transitionMs", transition.timeoutMs, 'type="number" min="100" max="30000"')}</div></details>
+      ${check("transitionApproved", transition.approved)}
+      <details id="builder-prepare-next" ${preparing || problem === "inspectionNextUrl" || problem === "inspectionNextIdentity" ? "open" : ""}><summary>${t("prepareNext")}</summary><div class="builder-grid">
+        ${input("nextUrl", next.url, 'type="url"')}
+        ${input("nextTitle", next.identity.title)}
+        ${input("nextMarker", next.identity.selector)}</div></details>
+      <p id="builder-transition-hint" role="status" tabindex="-1">${t(transitionHint || problem) ?? ""}</p>
+      <div class="actions">${btn("inspect-next", "inspectNext")}${btn("inspect-direct", "inspectDirectly")}</div>
+    </details>`;
+  }
   let workflowDraft = { workflowId: "", workflowRev: "1", workflowTitle: "" };
   function render() {
     if (panel.hidden) return;
     const active =
       panel.contains(document.activeElement) && document.activeElement;
     const advanced = get("builder-advanced")?.open;
+    savePage();
+    const disclosures = [
+      "page-settings",
+      "manage",
+      "continuation",
+      "transition-settings",
+      "prepare-next",
+    ].filter((key) => get("builder-" + key)?.open);
+    const open = (key) => (disclosures.includes(key) ? "open" : "");
     const registration = get("builder-registration")?.open;
     const workflow = definitions.find(
       ({ id, revision }) =>
         id === source?.workflow && revision === source?.workflowRevision,
     );
     panel.innerHTML = `<div class="section-heading"><h2 id="builder-heading" tabindex="-1">${t("builder")}</h2>${btn("close", "close")}</div>
-      <p>${t("guide")}</p>
+      <div class="builder-destination">
+      <div class="builder-grid">${input("name", config.name)}
+      <div><strong>${t("revision")}</strong> <span id="builder-revision-label">${esc(config.revision)}</span><br><small>${t(saved ? "draft" : "unsaved")}</small></div></div>
       <div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vf,.veraflow"></label>
       ${
         definitions.length
@@ -454,8 +784,26 @@ export function destinationBuilder({
           : t("chooseSource")
       }</p>
       ${workflow?.destination ? btn("pinned", "openPinned") : ""}
-      <div class="builder-grid">${input("url", config.url, 'type="url" maxlength="2048"')}</div>
-      <p>${t(session && manual ? "manualHelp" : session ? "clickControl" : "consent")}</p>
+      <details id="builder-advanced" ${advanced ? "open" : ""}><summary>${t("advanced")}</summary>
+        <div class="builder-grid">${input("id", config.id)}${input("revision", config.revision)}${input("fieldMs", config.timeouts.fieldMs, 'type="number" min="100" max="10000"')}${input("runMs", config.timeouts.runMs, 'type="number" min="100" max="120000"')}</div>
+        <label>${t("import")}<input id="builder-import" type="file" accept=".json,.json5"></label>
+        <label>${t("raw")}<textarea id="builder-raw" rows="9" spellcheck="false">${esc(rawDraft ?? JSON.stringify(draftConfig(), null, 2))}</textarea></label>
+        <p id="builder-raw-pending" class="muted" ${rawDraft === undefined ? "hidden" : ""}>${t("rawPending")}</p>
+        <div class="actions">${btn("raw", "applyRaw")}${btn("revision", "newRevision")}${btn("reset", "reset")}</div>
+      </details></div>
+      <div class="builder-workspace${pages ? " builder-workspace-paged" : ""}">
+      ${pages ? pageNavigation() : ""}
+      <section class="builder-active-page" aria-labelledby="builder-page-heading">
+      <div class="section-heading"><h3 id="builder-page-heading" tabindex="-1">${pages ? `${pageIndex + 1} / ${pages.length} · <span data-page-title="${pageIndex}">${esc(namedPage(pageIndex))}</span>` : t("onePage")}</h3>
+      <div class="actions"><small>${t(session ? "inspectionOpen" : "inspectionClosedStatus")}</small>${pages ? btn("validate-page", "pageValidate") : ""}</div></div>
+      ${pages ? '<p id="builder-status" role="status" tabindex="-1"></p><ul id="builder-issues" aria-live="polite"></ul>' : ""}
+      <div class="builder-grid">${pages ? input("pageName", pages[pageIndex].name) : ""}${input("url", config.url, 'type="url" maxlength="2048"')}</div>
+      <details id="builder-page-settings" ${open("page-settings")}><summary>${t("pageSettings")}</summary>
+      <div class="builder-grid">${pages ? input("pageId", pages[pageIndex].id) + input("pageMs", pages[pageIndex].timeoutMs, 'type="number" min="100" max="120000"') : ""}
+      ${input("title", config.identity.title)}${input("marker", config.identity.selector)}${input("ready", config.ready)}
+      ${snapshot?.markers.length ? `<label>${t("suggested")}<select id="builder-suggested">${option("", t("chooseMarker"))}${snapshot.markers.map(({ selector, tag }) => option(selector, tag + " · " + selector, selector === config.identity.selector)).join("")}</select></label>` : ""}
+      </div><p class="muted">${t("markerHelp")}</p></details>
+      <p class="muted">${t(session && manual ? "manualHelp" : session ? "clickControl" : "consent")}</p>
       <div class="actions">${session ? btn("refresh", "refresh") + btn("mode", manual ? "pick" : "manual") + btn("end", "end") : btn("open", "open")}</div>
       ${
         snapshot
@@ -485,24 +833,35 @@ export function destinationBuilder({
           <div class="actions">${btn("edit", "edit", index)}${index > 0 ? btn("up", "up", index) : ""}${index + 1 < config.fields.length ? btn("down", "down", index) : ""}${btn("remove", "remove", index)}</div></li>`,
         )
         .join("")}</ol>
-      <h3>${t("details")}</h3>
-      <div class="builder-grid">
-      ${input("name", config.name)}${input("id", config.id)}${input("revision", config.revision)}
-      ${input("title", config.identity.title)}${input("marker", config.identity.selector)}
-      ${snapshot?.markers.length ? `<label>${t("suggested")}<select id="builder-suggested">${option("", t("chooseMarker"))}${snapshot.markers.map(({ selector, tag }) => option(selector, tag + " · " + selector, selector === config.identity.selector)).join("")}</select></label>` : ""}
-      </div><p class="muted">${t("markerHelp")}</p>
-      <details id="builder-advanced" ${advanced ? "open" : ""}><summary>${t("advanced")}</summary>
-        <div class="builder-grid">${input("ready", config.ready)}${input("fieldMs", config.timeouts.fieldMs, 'type="number" min="100" max="10000"')}${input("runMs", config.timeouts.runMs, 'type="number" min="100" max="120000"')}</div>
-        <label>${t("import")}<input id="builder-import" type="file" accept=".json,.json5"></label>
-        <label>${t("raw")}<textarea id="builder-raw" rows="9" spellcheck="false">${esc(rawDraft ?? JSON.stringify(config, null, 2))}</textarea></label>
-        <p id="builder-raw-pending" class="muted" ${rawDraft === undefined ? "hidden" : ""}>${t("rawPending")}</p>
-        <div class="actions">${btn("raw", "applyRaw")}${btn("revision", "newRevision")}</div>
-      </details>
-      <p class="muted">${t(saved ? "draft" : "unsaved")}</p>
-      <p id="builder-status" role="status"></p><ul id="builder-issues" aria-live="polite"></ul>
+      ${continuation(open("continuation"), open("prepare-next"), open("transition-settings"))}
+      ${!pages ? pageNavigation() : ""}
+      ${pages ? "" : '<p id="builder-status" role="status" tabindex="-1"></p><ul id="builder-issues" aria-live="polite"></ul>'}
       ${warnings?.required.length ? `<p>${t("requiredUnmapped")} · ${esc(warnings.required.join(", "))}</p>` : ""}
       ${warnings?.native.length ? `<p>${t("nativeUnmapped")} · ${esc(warnings.native.join(", "))}</p>` : ""}
-      <div class="actions">${btn("validate", "validate")}${!session && ["inspectionClosed", "inspectionTimedOut", "destinationNavigation"].includes(message) ? btn("open", "reopen") : ""}${validated ? btn("export", "export") : ""}${btn("reset", "reset")}</div>
+      <div class="actions">${pages ? "" : btn("validate", "validate")}${!session && ["inspectionClosed", "inspectionTimedOut", "destinationNavigation"].includes(message) ? btn("open", "reopen") : ""}${validated ? btn("export", "export") : ""}</div>
+      ${
+        pages && reviewing
+          ? `<section id="builder-review-summary" tabindex="-1" aria-label="${t("reviewTitle")}"><h3>${t("reviewTitle")}</h3><ol>
+         ${pages
+           .map(
+             (
+               step,
+               index,
+             ) => `<li><strong>${esc(namedPage(index))}</strong> · ${t(hasLiveCheck(step, index) ? "checkedPage" : "needsCheck")} · ${t("pageMappings")} ${step.fields.length}
+          <p class="record-value">${esc(step.url)} · ${esc(step.identity.title)} · ${esc(step.identity.selector)}</p>
+          <p>${index + 1 < pages.length ? esc(step.transition.locator.value || t("chooseAndApprove")) : t("finalPage")}</p>
+          <p>${step.fields.map((row) => esc(fieldLabel(row.fieldId))).join(", ")}</p>
+          ${
+            hasLiveCheck(step, index) &&
+            pageWarnings.get(step.id)?.required?.length
+              ? `<p>${t("requiredUnmapped")} · ${esc(pageWarnings.get(step.id).required.join(", "))}</p>`
+              : ""
+          }</li>`,
+           )
+           .join("")}
+        </ol></section>`
+          : ""
+      }
       ${
         validated
           ? `<p class="record-value">${t("fingerprint")} · <code>${esc(validated.fingerprint)}</code></p>
@@ -510,8 +869,13 @@ export function destinationBuilder({
         <div class="builder-grid">${source?.workflow ? "" : input("workflowId", workflowDraft.workflowId || config.id) + input("workflowTitle", workflowDraft.workflowTitle || config.name)}
         ${input("workflowRev", workflowDraft.workflowRev)}</div><div class="actions">${btn("register", "register")}</div></details>`
           : ""
-      }`;
+      }</section></div>`;
+    for (const key of disclosures) {
+      const detail = get("builder-" + key);
+      if (detail) detail.open = true;
+    }
     status();
+    updatePageFeedback();
     if (active?.id) get(active.id)?.focus({ preventScroll: true });
     const focusAction = active?.dataset;
     if (focusAction?.builder)
@@ -526,10 +890,14 @@ export function destinationBuilder({
   function opened(result) {
     snapshot = result;
     session = result.session;
+    inspectionUrl = result.url;
     selected = result.selected || undefined;
     selectionVersion++;
     if (!config.identity.title) config.identity.title = result.title;
     if (!config.name) config.name = result.title;
+    if (!config.id)
+      config.id = "destination-" + crypto.randomUUID().slice(0, 8);
+    if (pages && !pages[pageIndex].name) pages[pageIndex].name = result.title;
     if (!config.identity.selector)
       config.identity.selector = result.markers[0]?.selector ?? "";
     edit();
@@ -537,13 +905,16 @@ export function destinationBuilder({
   async function closeInspection() {
     const id = session;
     session = snapshot = selected = undefined;
+    inspectionUrl = "";
     manual = false;
     if (id) await api("builder-close", { session: id });
   }
   async function replaceConfig(next) {
     await closeInspection();
-    config = next;
-    baseline = structuredClone(config);
+    loadConfig(next);
+    localChecks.clear();
+    pageWarnings.clear();
+    baseline = structuredClone(next);
     editing = rawDraft = undefined;
     edit();
   }
@@ -551,24 +922,59 @@ export function destinationBuilder({
     !(config.fields.length || rawDraft !== undefined) ||
     window.confirm(t("replaceConfirm"));
   async function validate(command) {
-    const order = config.fields
-      .filter(
-        ({ when }, index) =>
-          when &&
-          !config.fields
-            .slice(0, index)
-            .some(
-              ({ fieldId, optional, when: condition }) =>
-                fieldId === when.fieldId && !optional && !condition,
-            ),
-      )
-      .map(({ fieldId }) => ({ field: fieldId, code: "conditionOrder" }));
+    if (editing) throw Error("unsavedMapping");
+    const order =
+      command === "review" || command === "register"
+        ? []
+        : config.fields
+            .filter(
+              ({ when }, index) =>
+                when &&
+                !config.fields
+                  .slice(0, index)
+                  .some(
+                    ({ fieldId, optional, when: condition }) =>
+                      fieldId === when.fieldId && !optional && !condition,
+                  ),
+            )
+            .map(({ fieldId }) => ({ field: fieldId, code: "conditionOrder" }));
     if (order.length) {
       invalidate();
       issues = order;
       return;
     }
-    const payload = { ...sourcePayload(), session, config, baseline };
+    const draft = draftConfig();
+    const page = pages?.[pageIndex];
+    const next = pages?.[pageIndex + 1];
+    if (command === "review") {
+      reviewing = true;
+      issues = pages.flatMap((step, index) => {
+        const issue = pageIssue(step, pages[index + 1]);
+        return issue ? [{ code: issue, page: step.id }] : [];
+      });
+      if (issues.length) {
+        message = "";
+        return;
+      }
+    }
+    if (command === "validate-page") {
+      const problem = pageIssue(page, next);
+      if (problem || !session || inspectionUrl !== page.url) {
+        message = "";
+        issues = [
+          { code: problem || "inspectionCurrentIdentity", page: page.id },
+        ];
+        return;
+      }
+    }
+    const payload = {
+      ...sourcePayload(),
+      session,
+      config: command === "validate-page" ? config : draft,
+      ...(command === "validate-page" ? { page, next } : {}),
+      baseline,
+      pageId: pages?.[pageIndex].id,
+    };
     if (command === "register")
       Object.assign(payload, {
         id: source?.workflow ?? get("builder-workflowId")?.value,
@@ -579,12 +985,79 @@ export function destinationBuilder({
     validated = result.pinned;
     issues = result.issues;
     warnings = result.warnings;
-    message = result.registered ? "registered" : validated ? "valid" : "";
+    if (result.pageChecks) {
+      localChecks.clear();
+      pageWarnings.clear();
+      for (const { page: id, warnings } of result.pageChecks) {
+        const index = pages.findIndex(({ id: candidate }) => candidate === id);
+        if (index < 0) continue;
+        localChecks.set(id, checkKey(pages[index], pages[index + 1]));
+        pageWarnings.set(id, warnings);
+      }
+    }
+    if (command === "validate-page") {
+      if (result.pageValidated) {
+        localChecks.set(page.id, checkKey(page, next));
+        pageWarnings.set(page.id, result.warnings);
+      } else {
+        localChecks.delete(page.id);
+        pageWarnings.delete(page.id);
+      }
+      message = result.pageValidated ? "checkedPage" : "";
+      return;
+    }
+    message = result.registered
+      ? "registered"
+      : validated
+        ? pages
+          ? "sequenceValid"
+          : "valid"
+        : "";
     if (result.registered) {
       message = "registered";
       registered = result.registered;
       definitions = (await updated()) ?? definitions;
     }
+  }
+  const blankTransition = (step) => ({
+    locator: { by: "css", value: "" },
+    timeoutMs: Math.min(5000, step.timeoutMs),
+  });
+  async function reorganize(operation) {
+    if (editing) throw Error("unsavedMapping");
+    if (!pages || pages.length < 2) return;
+    savePage();
+    const current = pages[pageIndex];
+    if (
+      operation === "remove-page" &&
+      !window.confirm(namedPage(pageIndex) + "\n\n" + t("removePageConfirm"))
+    )
+      return;
+    const successors = new Map(
+      pages.map((step, index) => [step, pages[index + 1]]),
+    );
+    await closeInspection();
+    if (operation === "remove-page") pages.splice(pageIndex, 1);
+    else {
+      const swap = pageIndex + (operation === "page-earlier" ? -1 : 1);
+      if (!pages[swap]) return;
+      [pages[pageIndex], pages[swap]] = [pages[swap], current];
+    }
+    for (const [index, step] of pages.entries()) {
+      const next = pages[index + 1];
+      if (!next) delete step.transition;
+      else {
+        step.transition ??= blankTransition(step);
+        if (successors.get(step) !== next) delete step.transition.approved;
+      }
+    }
+    const index = pages.includes(current)
+      ? pages.indexOf(current)
+      : Math.min(pageIndex, pages.length - 1);
+    loadPage(index);
+    if (pages.length === 1) loadConfig(config);
+    edit();
+    message = operation === "remove-page" ? "pageRemoved" : "changedOrder";
   }
   async function perform(cmd, value) {
     const index = Number(value);
@@ -594,6 +1067,90 @@ export function destinationBuilder({
         panel.hidden = true;
         document.querySelector('[data-action="destination-builder"]')?.focus();
         return;
+      case "add-page": {
+        if (editing) throw Error("unsavedMapping");
+        if (pages?.length >= 8) return;
+        if (!pages) {
+          pages = [
+            {
+              id: "page-1",
+              name: config.identity.title || "1",
+              timeoutMs: config.timeouts.runMs,
+              url: config.url,
+              identity: config.identity,
+              fields: config.fields,
+              ...(config.ready ? { ready: config.ready } : {}),
+            },
+          ];
+          pageIndex = 0;
+        }
+        savePage();
+        const last = pages.at(-1);
+        last.transition = blankTransition(last);
+        let number = pages.length + 1;
+        while (pages.some(({ id }) => id === "page-" + number)) number++;
+        pages.push({
+          id: "page-" + number,
+          name: "",
+          url: "",
+          identity: { title: "", selector: "" },
+          fields: [],
+          timeoutMs: config.timeouts.runMs,
+        });
+        edit();
+        transitionHint = pages[pageIndex + 1] ? "chooseAndApprove" : "";
+        return;
+      }
+      case "remove-page":
+      case "page-earlier":
+      case "page-later":
+        return reorganize(cmd);
+      case "inspect-direct": {
+        if (editing) throw Error("unsavedMapping");
+        const next = pages?.[pageIndex + 1];
+        if (!pageUrl(next?.url) || next.url === config.url)
+          throw Error("inspectionNextUrl");
+        if (!window.confirm(t("consent"))) return;
+        savePage();
+        await closeInspection();
+        loadPage(pageIndex + 1);
+        opened(await api("builder-open", { url: config.url, approved: true }));
+        return;
+      }
+      case "page":
+        if (!pages?.[index] || index === pageIndex) return;
+        if (editing) throw Error("unsavedMapping");
+        savePage();
+        await closeInspection();
+        editing = undefined;
+        loadPage(index);
+        edit();
+        return;
+      case "inspect-next": {
+        const current = pages?.[pageIndex];
+        const next = pages?.[pageIndex + 1];
+        if (editing) throw Error("unsavedMapping");
+        const problem = transitionProblem();
+        if (problem) {
+          transitionHint = problem;
+          return;
+        }
+        if (!current?.transition?.approved || !next)
+          throw Error("inspectionApprovalRequired");
+        if (!window.confirm(t("inspectConsent"))) return;
+        savePage();
+        const result = await api("builder-transition", {
+          session,
+          approved: true,
+          current,
+          next,
+          locator: current.transition.locator,
+        });
+        editing = undefined;
+        loadPage(pageIndex + 1);
+        opened(result);
+        return;
+      }
       case "open":
         if (!window.confirm(t("consent"))) return;
         opened(await api("builder-open", { url: config.url, approved: true }));
@@ -619,6 +1176,8 @@ export function destinationBuilder({
         return;
       case "map": {
         sourcePayload();
+        if (config.url !== inspectionUrl)
+          throw Error("inspectionCurrentIdentity");
         const shown = selected;
         selected = (await api("builder-selection", { session })).selected;
         if (shown !== selected) throw Error("selectionChanged");
@@ -644,6 +1203,8 @@ export function destinationBuilder({
         return;
       case "save-map": {
         if (!editing) return;
+        if (editing.control && config.url !== inspectionUrl)
+          throw Error("inspectionCurrentIdentity");
         editing.feedback = "";
         editing.missing = [];
         if (
@@ -661,6 +1222,25 @@ export function destinationBuilder({
           )
         )
           throw Error("duplicateField");
+        if (row.when) {
+          const prior = config.fields.slice(0, index ?? config.fields.length);
+          if (
+            !prior.some(
+              ({ fieldId, when, optional }) =>
+                fieldId === row.when.fieldId && !when && !optional,
+            )
+          )
+            throw Error("conditionOrder");
+          const options = native(row.when.fieldId)?.options ?? [];
+          if (
+            !row.when.equals.trim() ||
+            (options.length &&
+              !options.some(({ id }) => id === row.when.equals))
+          )
+            throw Error("conditionMissing");
+        }
+        if (row.dynamic && (index ?? config.fields.length) === 0)
+          throw Error("dynamicNeedsEarlier");
         const missing = [...panel.querySelectorAll("[data-choice]")]
           .filter(({ value }) => !value.trim())
           .map(({ dataset }) => dataset.choice);
@@ -721,7 +1301,7 @@ export function destinationBuilder({
           message = "";
           return;
         }
-        config = result.config;
+        loadConfig(result.config);
         editing = rawDraft = undefined;
         edit();
         return;
@@ -742,13 +1322,15 @@ export function destinationBuilder({
       case "reset":
         if (window.confirm(t("resetConfirm"))) {
           await closeInspection();
-          config = fresh();
+          loadConfig(fresh());
           baseline = editing = rawDraft = undefined;
           edit();
         }
         return;
       case "validate":
-        return validate("validate");
+      case "validate-page":
+      case "review":
+        return validate(cmd);
       case "register":
         return validate("register");
       case "export":
@@ -808,18 +1390,23 @@ export function destinationBuilder({
       };
     }
   }
-  async function act(callback, mappingAction = false) {
+  async function act(callback, command = "") {
+    const mappingAction = command === "save-map";
     if (busy) return;
     busy = true;
     panel.setAttribute("aria-busy", "true");
-    for (const button of panel.querySelectorAll("button[data-builder]"))
-      button.disabled = true;
+    for (const control of panel.querySelectorAll(
+      "button[data-builder], input, select, textarea",
+    ))
+      control.disabled = true;
     try {
       await callback();
     } catch (error) {
       const code = error.message;
       if (mappingAction && editing) editing.feedback = t(code);
       else message = code;
+      if (command === "inspect-next" || command === "inspect-direct")
+        transitionHint = code;
       if (code === "selectionChanged") {
         selected = (
           await api("builder-selection", { session }).catch(() => ({}))
@@ -830,6 +1417,9 @@ export function destinationBuilder({
           "inspectionClosed",
           "inspectionTimedOut",
           "destinationNavigation",
+          "destinationTransitionUnavailable",
+          "destinationTransitionTimedOut",
+          "destinationPageChanged",
         ].includes(code)
       ) {
         await closeInspection().catch(() => {});
@@ -847,14 +1437,36 @@ export function destinationBuilder({
     const item = event.target.closest("button[data-builder]");
     if (!item) return;
     const { builder, index } = item.dataset;
-    void act(() => perform(builder, index), builder === "save-map").then(() => {
+    void act(() => perform(builder, index), builder).then(() => {
+      if (
+        [
+          "page",
+          "page-earlier",
+          "page-later",
+          "remove-page",
+          "inspect-direct",
+          "inspect-next",
+        ].includes(builder) &&
+        !editing
+      )
+        (transitionHint && ["inspect-direct", "inspect-next"].includes(builder)
+          ? get("builder-transition-hint")
+          : get("builder-page-heading")
+        )?.focus();
       if (["map", "edit"].includes(builder) && editing)
         get("builder-field")?.focus();
+      if (builder === "review")
+        (get("builder-review-summary") || get("builder-status"))?.focus();
       if (builder === "save-map" && editing?.feedback)
         get("builder-mapping-feedback")?.focus();
     });
   });
   panel.addEventListener("input", (event) => {
+    if (event.target.id === "builder-pageName" && pages) {
+      pages[pageIndex].name = event.target.value.trim();
+      updatePageFeedback();
+      return;
+    }
     if (event.target.id !== "builder-raw") return;
     rawDraft = event.target.value;
     persist();
@@ -874,6 +1486,8 @@ export function destinationBuilder({
           if (id === "workflow" && source?.workflow) {
             source = formName = undefined;
             fields = [];
+            localChecks.clear();
+            pageWarnings.clear();
             edit();
           }
           return;
@@ -882,6 +1496,10 @@ export function destinationBuilder({
           ? { workflow: chosen.id, workflowRevision: chosen.revision }
           : { form: await fileText(file, 4 * 1048576) };
         const result = await api("builder-fields", payload);
+        if (JSON.stringify(source) !== JSON.stringify(payload)) {
+          localChecks.clear();
+          pageWarnings.clear();
+        }
         source = payload;
         formName = file?.name;
         fields = result.fields;
@@ -924,7 +1542,48 @@ export function destinationBuilder({
       workflowDraft[id] = target.value;
       return;
     }
-    if (["name", "id", "revision", "url"].includes(id))
+    const step = pages?.[pageIndex];
+    if (
+      step &&
+      [
+        "pageId",
+        "pageName",
+        "pageMs",
+        "transitionSelector",
+        "transitionChoice",
+        "transitionMs",
+        "transitionApproved",
+        "nextUrl",
+        "nextTitle",
+        "nextMarker",
+      ].includes(id)
+    ) {
+      if (id.startsWith("next")) {
+        const next = pages[pageIndex + 1];
+        if (id === "nextUrl") {
+          if (next.url !== target.value.trim()) delete step.transition.approved;
+          next.url = target.value.trim();
+          get("builder-transitionApproved").checked = Boolean(
+            step.transition.approved,
+          );
+        } else if (id === "nextTitle")
+          next.identity.title = target.value.trim();
+        else next.identity.selector = target.value.trim();
+      } else if (id === "pageId") step.id = target.value.trim();
+      else if (id === "pageName") step.name = target.value.trim();
+      else if (id === "pageMs") step.timeoutMs = Number(target.value);
+      else if (id === "transitionMs")
+        step.transition.timeoutMs = Number(target.value);
+      else if (id === "transitionApproved") {
+        if (target.checked) step.transition.approved = true;
+        else delete step.transition.approved;
+      } else {
+        step.transition.locator.value = target.value.trim();
+        delete step.transition.approved;
+        get("builder-transitionApproved").checked = false;
+        get("builder-transitionSelector").value = step.transition.locator.value;
+      }
+    } else if (["name", "id", "revision", "url"].includes(id))
       config[id] = target.value.trim();
     else if (id === "title") config.identity.title = target.value;
     else if (id === "marker" || id === "suggested")
@@ -935,12 +1594,22 @@ export function destinationBuilder({
     } else if (["fieldMs", "runMs"].includes(id))
       config.timeouts[id] = Number(target.value);
     else return;
+    if (
+      step &&
+      ["url", "title", "marker", "suggested"].includes(id) &&
+      pages[pageIndex - 1]?.transition
+    )
+      delete pages[pageIndex - 1].transition.approved;
     edit();
+    updatePageFeedback();
+    if (id === "revision")
+      get("builder-revision-label").textContent = config.revision;
     // Redraw only controls whose values depend on this choice. Preserve click
     // targets when a text input commits its value on blur.
     if (rawDraft === undefined)
-      get("builder-raw").value = JSON.stringify(config, null, 2);
+      get("builder-raw").value = JSON.stringify(draftConfig(), null, 2);
     get("builder-registration")?.remove();
+    get("builder-review-summary")?.remove();
     panel.querySelector('[data-builder="export"]')?.remove();
     status();
     if (id === "suggested")

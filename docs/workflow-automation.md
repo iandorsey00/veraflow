@@ -2,6 +2,8 @@
 
 [简体中文](workflow-automation.zh-CN.md)
 
+[Multipage destinations](multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
+
 VeraFlow prepares and validates the record. VeraFlow Integrations handles the collection provider. A local worker reconciles a response directory, applies eligible answers, and fills a fictional employment website in a separate Chromium window. The user reviews the result and marks the instance complete. The worker never submits the destination form.
 
 For direct questionnaire management from Workflows, use the [Phase 2 connector setup](questionnaire-connection.md). The walkthrough below describes the Phase 1 manual handoff.

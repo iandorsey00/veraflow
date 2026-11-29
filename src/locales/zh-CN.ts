@@ -2,6 +2,9 @@ import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
   selectionChanged: "浏览器中的选择已更改。",
   locatorChangedTarget: "定位方式已无法识别选中的控件。",
+  inspectionCurrentIdentity: "请设置当前页标题和标记后再继续。",
+  inspectionNextIdentity: "请设置下一页标题和标记，或直接打开下一页。",
+  inspectionNextUrl: "请输入同一网站内下一页的精确网址。",
   inspectionClosed: "检查浏览器已关闭。",
   inspectionApprovalRequired: "请确认检查或手动操作。",
   inspectionInvalidUrl: "请选择有效的检查网址。",
@@ -23,6 +26,8 @@ export const zh: Record<keyof typeof en, string> = {
     "请确认目标控件可见、可编辑且支持配置的操作和值。",
   destinationStaleValue: "不适用的控件仍有残留值。请先复核。",
   destinationMappingMissing: "记录值缺少兼容的目标映射。",
+  destinationTransitionUnavailable: "无法安全触发中间操作控件。",
+  destinationTransitionTimedOut: "预期的下一页未出现。",
   destinationTimedOut: "目标未在限定时间内完成。",
   providerQuota: "Google Forms 限制了请求速率。后台进程将在稍后重试轮询。",
   providerConnectorUnavailable:

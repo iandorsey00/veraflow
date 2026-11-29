@@ -28,10 +28,10 @@ export function destinationUrl(value: unknown) {
     : null;
 }
 
-type Locator = { by: "css" | "label"; value: string };
+export type DestinationLocator = { by: "css" | "label"; value: string };
 export type DestinationField = {
   fieldId: string;
-  locator: Locator;
+  locator: DestinationLocator;
   action: "fill" | "select" | "radio" | "checkbox";
   valueMap?: Record<string, string>;
   when?: { fieldId: string; equals: string };
@@ -39,7 +39,7 @@ export type DestinationField = {
   dynamic?: true;
   onInapplicable?: "empty" | "clear";
 };
-export type DestinationConfig = {
+export type SinglePageDestination = {
   format: "veraflow-destination";
   version: 1;
   id: string;
@@ -57,6 +57,45 @@ export type DestinationConfig = {
     sideEffects: "authorization-required";
   };
 };
+export type DestinationTransition = {
+  locator: DestinationLocator;
+  timeoutMs: number;
+  approved: true;
+};
+export type DestinationPage = Pick<
+  SinglePageDestination,
+  "url" | "identity" | "ready" | "fields"
+> & {
+  id: string;
+  name: string;
+  timeoutMs: number;
+  transition?: DestinationTransition;
+};
+export type MultipageDestination = Omit<
+  SinglePageDestination,
+  "version" | "identity" | "ready" | "fields"
+> & {
+  version: 2;
+  pages: DestinationPage[];
+};
+export type DestinationConfig = SinglePageDestination | MultipageDestination;
+
+export function destinationPages(config: DestinationConfig): DestinationPage[] {
+  if (config.version === 2) return config.pages;
+  const { url, identity, ready, fields } = config;
+  return [
+    {
+      id: config.id,
+      name: config.name,
+      url,
+      identity,
+      ready,
+      fields,
+      timeoutMs: config.timeouts.runMs,
+    },
+  ];
+}
+
 export type LegacyDestination = {
   adapter: string;
   id: string;
@@ -81,7 +120,7 @@ export class DestinationSchemaError extends Error {
   }
 }
 
-export function validateDestinationConfig(value: unknown): DestinationConfig {
+function validateSinglePage(value: unknown): SinglePageDestination {
   const raw = object(value, [
     "format",
     "version",
@@ -233,7 +272,103 @@ export function validateDestinationConfig(value: unknown): DestinationConfig {
     prior.add(field);
     if (!row.when && !row.optional) controllers.add(field);
   }
-  return raw as DestinationConfig;
+  return raw as SinglePageDestination;
+}
+
+export function validateDestinationConfig(value: unknown): DestinationConfig {
+  if (object(value).version !== 2) return validateSinglePage(value);
+  const raw = object(value, [
+    "format",
+    "version",
+    "id",
+    "revision",
+    "name",
+    "url",
+    "pages",
+    "timeouts",
+    "policy",
+  ]);
+  const bound = (valid: unknown, path: string) => {
+    if (!valid) throw new DestinationSchemaError(path);
+  };
+  if (!Array.isArray(raw.pages) || raw.pages.length < 2 || raw.pages.length > 8)
+    throw new DestinationSchemaError("pages");
+  const { pages, ...common } = raw;
+  const ids = new Set<string>();
+  const identities = new Set<string>();
+  let fieldCount = 0;
+  for (const [index, item] of pages.entries()) {
+    const key = "pages[" + (index + 1) + "].";
+    const page = object(item, [
+      "id",
+      "name",
+      "url",
+      "identity",
+      "fields",
+      "ready",
+      "timeoutMs",
+      "transition",
+    ]);
+    if (!id(page.id) || ids.has(page.id))
+      throw new DestinationSchemaError(key + "id");
+    ids.add(page.id);
+    bound(string(page.name, 250), key + "name");
+    const { id: _id, name: _name, timeoutMs, transition, ...mapping } = page;
+    let checked: SinglePageDestination;
+    try {
+      checked = validateSinglePage({ ...common, ...mapping, version: 1 });
+    } catch (error) {
+      if (error instanceof DestinationSchemaError)
+        throw new DestinationSchemaError(key + error.property, error.field);
+      throw error;
+    }
+    fieldCount += checked.fields.length;
+    bound(fieldCount <= 100, key + "fields");
+    const targets = new Set<string>();
+    for (const field of checked.fields) {
+      const target = JSON.stringify([field.locator.by, field.locator.value]);
+      if (targets.has(target))
+        throw new DestinationSchemaError(key + "locator", field.fieldId);
+      targets.add(target);
+    }
+    bound(destinationUrl(common.url), "url");
+    bound(
+      new URL(checked.url).origin === new URL(String(common.url)).origin &&
+        (index !== 0 || checked.url === common.url),
+      key + "url",
+    );
+    const identity = JSON.stringify([
+      checked.url,
+      checked.identity.title,
+      checked.identity.selector,
+    ]);
+    bound(!identities.has(identity), key + "identity");
+    identities.add(identity);
+    bound(
+      Number.isInteger(timeoutMs) &&
+        Number(timeoutMs) >= checked.timeouts.fieldMs &&
+        Number(timeoutMs) <= checked.timeouts.runMs,
+      key + "timeoutMs",
+    );
+    if (index === pages.length - 1) {
+      bound(transition === undefined, key + "transition");
+    } else {
+      const rule = object(transition, ["locator", "timeoutMs", "approved"]);
+      const locator = object(rule.locator, ["by", "value"]);
+      bound(
+        locator.by === "css" && css(locator.value),
+        key + "transition.locator",
+      );
+      bound(rule.approved === true, key + "transition.approved");
+      bound(
+        Number.isInteger(rule.timeoutMs) &&
+          Number(rule.timeoutMs) >= 100 &&
+          Number(rule.timeoutMs) <= Math.min(30000, Number(timeoutMs)),
+        key + "transition.timeoutMs",
+      );
+    }
+  }
+  return raw as MultipageDestination;
 }
 
 function canonical(value: unknown): unknown {
@@ -268,16 +403,28 @@ export function destinationInfo(destination: ConfiguredDestination) {
     name: destination.config.name,
     url: destination.config.url,
     fingerprint: destination.fingerprint,
+    ...(destination.config.version === 2
+      ? {
+          pages: destination.config.pages.map(({ id, name, transition }) => ({
+            id,
+            name,
+            ...(transition ? { transition: transition.locator.value } : {}),
+          })),
+        }
+      : {}),
   };
 }
 
 export function destinationSources(destination: WorkflowDestinationSpec) {
   return destination.config
-    ? destination.config.fields.map(({ fieldId }) => fieldId)
+    ? destinationPages(destination.config).flatMap(({ fields }) =>
+        fields.map(({ fieldId }) => fieldId),
+      )
     : Object.values(destination.fields);
 }
 
 export type DestinationOperation = {
+  page?: string;
   field: string;
   plan: "fill" | "clear" | "skip";
   attempted?: true;
@@ -285,10 +432,17 @@ export type DestinationOperation = {
   checked?: true;
   result?: "matched" | "mismatched" | "failed" | "uncertain";
 };
-export type DestinationProgress = DestinationOperation[] | DestinationOperation;
+export type DestinationPageProgress = {
+  page: string;
+  stage: "started" | "checked" | "verified";
+  transition?: "attempted" | "verified" | "uncertain";
+  issue?: string;
+};
+export type DestinationProgress =
+  DestinationOperation[] | DestinationOperation | DestinationPageProgress;
 
 export function planDestination(
-  config: DestinationConfig,
+  config: { fields: DestinationField[] },
   fields: Record<string, string | null>,
 ) {
   return config.fields.map((field) => {

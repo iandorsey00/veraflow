@@ -1,12 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { BrowserContext, Locator, Page } from "playwright";
+import type { BrowserContext, ElementHandle, Locator, Page } from "playwright";
 import {
+  destinationPages,
   planDestination,
   verifyDestinationPin,
   type ConfiguredDestination,
   type DestinationConfig,
   type DestinationField,
   type DestinationOperation,
+  type DestinationPage,
+  type DestinationTransition,
   type DestinationProgress,
 } from "./destination-spec";
 import type { Claim, Outcome } from "./engine";
@@ -28,6 +31,8 @@ const failureCodes = new Set([
   "invalidDestination",
   "executionInterrupted",
   "destinationTimedOut",
+  "destinationTransitionUnavailable",
+  "destinationTransitionTimedOut",
 ]);
 
 export function destinationFailure(error: unknown) {
@@ -39,7 +44,7 @@ function css(page: Page, value: string) {
   return page.locator("css=" + value);
 }
 
-export function locate(page: Page, field: DestinationField) {
+export function locate(page: Page, field: Pick<DestinationField, "locator">) {
   return field.locator.by === "label"
     ? page.getByLabel(field.locator.value, { exact: true })
     : css(page, field.locator.value);
@@ -196,35 +201,48 @@ export async function openConfigured(
   guard: () => void,
   allowWrites: boolean,
   signal?: AbortSignal,
+  multipage = false,
 ) {
   const page = await context.newPage();
   const origin = new URL(config.url).origin;
   let initial = true;
   let navigating = false;
   let reviewing = false;
+  let currentUrl = config.url;
+  let nextUrl: string | undefined;
+  let requested = false;
   const check = () => {
     guard();
-    if (navigating || page.url() !== config.url)
+    if (navigating || (page.url() !== currentUrl && page.url() !== nextUrl))
       throw Error("destinationNavigation");
   };
   context.on("page", (popup) => {
-    if (popup !== page) void popup.close().catch(() => {});
+    if (popup !== page) {
+      if (multipage && !reviewing) navigating = true;
+      void popup.close().catch(() => {});
+    }
   });
   page.on("framenavigated", (frame) => {
-    if (!reviewing && frame === page.mainFrame() && frame.url() !== config.url)
+    if (
+      !reviewing &&
+      frame === page.mainFrame() &&
+      frame.url() !== currentUrl &&
+      frame.url() !== nextUrl
+    )
       navigating = true;
   });
   page.on("request", (request) => {
     if (
-      !reviewing &&
-      request.isNavigationRequest() &&
-      request.url() !== config.url
-    ) {
-      // An initial frame may not exist yet. The context route also rejects the transition.
-      try {
-        if (request.frame() === page.mainFrame()) navigating = true;
-      } catch {}
-    }
+      reviewing ||
+      !request.isNavigationRequest() ||
+      request.url() === currentUrl ||
+      request.url() === nextUrl
+    )
+      return;
+    // A frame might not be registered yet for the first request.
+    try {
+      if (request.frame() === page.mainFrame()) navigating = true;
+    } catch {}
   });
   await context.routeWebSocket("**/*", (route) => route.close());
   await context.route("**/*", async (route) => {
@@ -237,7 +255,13 @@ export async function openConfigured(
         navigation &&
         top &&
         !reviewing &&
-        (!initial || request.url() !== config.url || request.method() !== "GET")
+        (request.method() !== "GET" ||
+          (initial
+            ? request.url() !== currentUrl
+            : !nextUrl ||
+              nextUrl === currentUrl ||
+              request.url() !== nextUrl ||
+              requested))
       ) {
         navigating = true;
         await route.abort();
@@ -251,7 +275,10 @@ export async function openConfigured(
         await route.abort();
         return;
       }
-      if (navigation && top) initial = false;
+      if (navigation && top) {
+        if (!initial && !reviewing) requested = true;
+        initial = false;
+      }
       // Fetch without following redirects, including redirects from background requests.
       if (!reviewing) guard();
       const response = await route.fetch({
@@ -293,6 +320,20 @@ export async function openConfigured(
     context,
     page,
     check,
+    armTransition(url: string) {
+      check();
+      if (!multipage || nextUrl || new URL(url).origin !== origin)
+        throw Error("destinationNavigation");
+      nextUrl = url;
+      requested = false;
+    },
+    finishTransition() {
+      check();
+      if (!nextUrl || page.url() !== nextUrl)
+        throw Error("destinationNavigation");
+      currentUrl = nextUrl;
+      nextUrl = undefined;
+    },
     review: () => {
       reviewing = true;
     },
@@ -301,18 +342,21 @@ export async function openConfigured(
 
 async function checkIdentity(
   page: Page,
-  config: DestinationConfig,
+  config: DestinationPage,
   check: () => void,
+  visible = false,
 ) {
   check();
   const title = await page.title();
-  const markers = await css(page, config.identity.selector).count();
+  const marker = css(page, config.identity.selector);
+  const markers = await marker.count();
+  const shown = !visible || (markers === 1 && (await marker.isVisible()));
   check();
-  if (title !== config.identity.title || markers !== 1)
+  if (title !== config.identity.title || markers !== 1 || !shown)
     throw Error("destinationPageChanged");
 }
 
-async function checkSelectors(page: Page, config: DestinationConfig) {
+async function checkSelectors(page: Page, config: DestinationPage) {
   // Parse even staged locators before any controls are populated.
   try {
     for (const field of config.fields) await locate(page, field).count();
@@ -334,8 +378,9 @@ export async function testConfigured(
     () => {},
     false,
   );
-  await checkIdentity(page, config, check);
-  await checkSelectors(page, config);
+  const [first] = destinationPages(config);
+  await checkIdentity(page, first, check, config.version === 2);
+  await checkSelectors(page, first);
 }
 
 const readbackFailures = new Set([
@@ -369,6 +414,133 @@ async function matchesReadback(
   }
 }
 
+// Only explicit non-submit buttons and ordinary same-tab links qualify.
+// Author approval addresses side effects that DOM inspection cannot establish.
+export async function transitionControl(
+  page: Page,
+  transition: DestinationTransition,
+  nextUrl: string,
+  timeout: number,
+  check: () => void,
+) {
+  const locator = (await unique(locate(page, transition), timeout, check))!;
+  if (!(await locator.isVisible()) || !(await locator.isEnabled({ timeout })))
+    throw Error("destinationTransitionUnavailable");
+  const handle = await locator.elementHandle({ timeout });
+  const safe = await handle.evaluate((element, next) => {
+    if (element.closest("[inert], [aria-disabled=true]")) return false;
+    // A concrete final-action hint is a veto. Its absence is not approval.
+    const hints = [
+      element.id,
+      element.getAttribute("name"),
+      element.getAttribute("aria-label"),
+      element.textContent,
+    ].join(" ");
+    if (
+      /\b(submit|payment|purchase|pay now|place order|sign here|finalize)\b|提交|支付|付款|签名|下单/iu.test(
+        hints,
+      )
+    )
+      return false;
+    if (element instanceof HTMLButtonElement)
+      return element.type === "button" && !element.disabled;
+    return (
+      element instanceof HTMLAnchorElement &&
+      element.hasAttribute("href") &&
+      element.href === next &&
+      !element.hasAttribute("download") &&
+      (!element.target || element.target === "_self") &&
+      !document.querySelector("base[target]:not([target='_self'])")
+    );
+  }, nextUrl);
+  if (!safe) {
+    await handle.dispose();
+    throw Error("destinationTransitionUnavailable");
+  }
+  check();
+  return handle;
+}
+
+async function pageIsReady(
+  page: Page,
+  step: Pick<DestinationPage, "url" | "identity" | "ready">,
+) {
+  if (page.url() !== step.url || (await page.title()) !== step.identity.title)
+    return false;
+  const marker = css(page, step.identity.selector);
+  if ((await marker.count()) !== 1 || !(await marker.isVisible())) return false;
+  if (!step.ready) return true;
+  const ready = css(page, step.ready);
+  return (await ready.count()) === 1 && (await ready.isVisible());
+}
+
+export async function advanceConfigured(
+  opened: Awaited<ReturnType<typeof openConfigured>>,
+  current: Pick<DestinationPage, "url" | "identity">,
+  next: Pick<DestinationPage, "url" | "identity" | "ready">,
+  transition: DestinationTransition,
+  timeout: number,
+  beforeClick: (handle: ElementHandle<Element>) => Promise<void>,
+) {
+  const { page, check } = opened;
+  const deadline = performance.now() + timeout;
+  const remaining = () => Math.max(1, deadline - performance.now());
+  const handle = await transitionControl(
+    page,
+    transition,
+    next.url,
+    remaining(),
+    check,
+  );
+  try {
+    if (
+      !(await pageIsReady(page, current)) ||
+      (current.url === next.url &&
+        (await pageIsReady(page, { ...next, ready: undefined })))
+    )
+      throw Error("destinationPageChanged");
+    await beforeClick(handle);
+    check();
+    if (!(await pageIsReady(page, current)))
+      throw Error("destinationPageChanged");
+    if (performance.now() >= deadline)
+      throw Error("destinationTransitionTimedOut");
+    opened.armTransition(next.url);
+    try {
+      await handle.click({ timeout: remaining(), noWaitAfter: true });
+    } catch (error) {
+      check();
+      if (error instanceof Error && error.name === "TimeoutError")
+        throw Error("destinationTransitionTimedOut");
+      throw error;
+    }
+    do {
+      check();
+      // A successful document navigation can invalidate an in-flight observation.
+      const arrived = await pageIsReady(page, next).catch(() => false);
+      const previousStillVisible =
+        arrived &&
+        current.url === next.url &&
+        (await pageIsReady(page, current).catch(() => true));
+      if (arrived && !previousStillVisible && performance.now() < deadline) {
+        opened.finishTransition();
+        return;
+      }
+      if (performance.now() >= deadline) break;
+      await delay(Math.min(40, remaining()));
+    } while (true);
+    if (
+      current.url !== next.url &&
+      page.url() === next.url &&
+      (await page.title().catch(() => "")) !== next.identity.title
+    )
+      throw Error("destinationPageChanged");
+    throw Error("destinationTransitionTimedOut");
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
 export async function executeConfigured(
   claim: Claim,
   destination: ConfiguredDestination,
@@ -380,22 +552,26 @@ export async function executeConfigured(
 ): Promise<Outcome> {
   const { config } = destination;
   const deadline = performance.now() + config.timeouts.runMs;
+  let pageDeadline = deadline;
   const timeout = () =>
     Math.max(
       1,
-      Math.min(config.timeouts.fieldMs, deadline - performance.now()),
+      Math.min(config.timeouts.fieldMs, pageDeadline - performance.now()),
     );
   let context: BrowserContext | undefined;
   let retain = false;
   let writing = false;
   let operation: DestinationOperation | undefined;
+  let activePage: string | undefined;
+  let transitionAttempted = false;
+  let pageTimer: ReturnType<typeof setTimeout> | undefined;
   const report = { checked: [] as string[], mismatches: [] as string[] };
   const cancel = () => {
     void context?.close().catch(() => {});
   };
   const guard = () => {
     if (signal.aborted || !mayContinue()) throw Error("executionInterrupted");
-    if (performance.now() >= deadline) throw Error("destinationTimedOut");
+    if (performance.now() >= pageDeadline) throw Error("destinationTimedOut");
   };
   const timer = setTimeout(cancel, config.timeouts.runMs);
   try {
@@ -407,65 +583,153 @@ export async function executeConfigured(
       claim.record.validation !== "complete"
     )
       throw Error("destinationMissingInput");
-    const plan = planDestination(config, claim.record.fields);
+    const multipage = config.version === 2;
+    const pages = destinationPages(config);
+    const plans = pages.map((step) =>
+      planDestination(step, claim.record.fields),
+    );
     await checkpoint(
-      plan.map(({ field, plan }) => ({ field: field.fieldId, plan })),
+      plans.flatMap((plan, index) =>
+        plan.map(({ field, plan }) => ({
+          field: field.fieldId,
+          plan,
+          ...(multipage ? { page: pages[index].id } : {}),
+        })),
+      ),
     );
     guard();
     context = await newContext();
     signal.addEventListener("abort", cancel, { once: true });
-    const opened = await openConfigured(context, config, guard, true, signal);
+    const opened = await openConfigured(
+      context,
+      config,
+      guard,
+      true,
+      signal,
+      multipage,
+    );
     const { page, check } = opened;
-    const identity = () => checkIdentity(page, config, check);
-    await identity();
-    await checkSelectors(page, config);
-
-    for (const target of plan) {
-      if (target.field.dynamic) continue;
-      operation = { field: target.field.fieldId, plan: target.plan };
-      await resolveOperation(page, target, timeout(), check);
-    }
-    for (const target of plan) {
-      operation = { field: target.field.fieldId, plan: target.plan };
-      await identity();
-      const locator = await resolveOperation(page, target, timeout(), check);
-      if (!locator) continue;
-      await identity();
-      await checkpoint({ ...operation, attempted: true });
-      operation.attempted = true;
-      writing = true;
-      check();
-      const value = target.value ?? "";
-      const options = { timeout: timeout() };
-      if (target.field.action === "fill") await locator.fill(value, options);
-      else if (target.field.action === "select")
-        await locator.selectOption({ value }, options);
-      else
-        await locator.setChecked(
-          target.field.action === "radio" || value === "true",
-          options,
+    for (const [index, step] of pages.entries()) {
+      activePage = multipage ? step.id : undefined;
+      transitionAttempted = false;
+      operation = undefined;
+      pageDeadline = Math.min(deadline, performance.now() + step.timeoutMs);
+      clearTimeout(pageTimer);
+      if (multipage)
+        pageTimer = setTimeout(
+          cancel,
+          Math.max(1, pageDeadline - performance.now()),
         );
-      await checkpoint({ ...operation, applied: true });
+      const plan = plans[index];
+      const identity = () => checkIdentity(page, step, check, multipage);
+      if (activePage) await checkpoint({ page: activePage, stage: "started" });
       await identity();
-    }
-    if (config.ready) {
-      const ready = (await unique(css(page, config.ready), timeout(), check))!;
-      await ready.waitFor({ state: "visible", timeout: timeout() });
-    }
-    for (const target of plan) {
-      operation = { field: target.field.fieldId, plan: target.plan };
+      await checkSelectors(page, step);
+      if (multipage && step.ready)
+        await css(page, step.ready).waitFor({
+          state: "visible",
+          timeout: timeout(),
+        });
+      for (const target of plan) {
+        if (target.field.dynamic) continue;
+        operation = {
+          field: target.field.fieldId,
+          plan: target.plan,
+          ...(activePage ? { page: activePage } : {}),
+        };
+        await resolveOperation(page, target, timeout(), check);
+      }
+      for (const target of plan) {
+        operation = {
+          field: target.field.fieldId,
+          plan: target.plan,
+          ...(activePage ? { page: activePage } : {}),
+        };
+        await identity();
+        const locator = await resolveOperation(page, target, timeout(), check);
+        if (!locator) continue;
+        await identity();
+        await checkpoint({ ...operation, attempted: true });
+        operation.attempted = true;
+        writing = true;
+        check();
+        const value = target.value ?? "";
+        const options = { timeout: timeout() };
+        if (target.field.action === "fill") await locator.fill(value, options);
+        else if (target.field.action === "select")
+          await locator.selectOption({ value }, options);
+        else
+          await locator.setChecked(
+            target.field.action === "radio" || value === "true",
+            options,
+          );
+        await checkpoint({ ...operation, applied: true });
+        await identity();
+      }
+      if (!multipage && step.ready) {
+        const ready = (await unique(css(page, step.ready), timeout(), check))!;
+        await ready.waitFor({ state: "visible", timeout: timeout() });
+      }
+      for (const target of plan) {
+        operation = {
+          field: target.field.fieldId,
+          plan: target.plan,
+          ...(activePage ? { page: activePage } : {}),
+        };
+        await identity();
+        const matched = await matchesReadback(page, target, timeout(), check);
+        report.checked.push(operation.field);
+        if (!matched) report.mismatches.push(operation.field);
+        await checkpoint({
+          ...operation,
+          checked: true,
+          result: matched ? "matched" : "mismatched",
+        });
+      }
       await identity();
-      const matched = await matchesReadback(page, target, timeout(), check);
-      report.checked.push(operation.field);
-      if (!matched) report.mismatches.push(operation.field);
-      await checkpoint({
-        ...operation,
-        checked: true,
-        result: matched ? "matched" : "mismatched",
-      });
+      check();
+      if (activePage) await checkpoint({ page: activePage, stage: "checked" });
+      if (report.mismatches.length && multipage)
+        return {
+          kind: "uncertain",
+          report,
+          issue: {
+            code: "destinationReadbackMismatch",
+            fields: report.mismatches,
+            page: activePage,
+          },
+        };
+      if (step.transition && activePage) {
+        operation = undefined;
+        await advanceConfigured(
+          opened,
+          step,
+          pages[index + 1],
+          step.transition,
+          Math.max(
+            1,
+            Math.min(
+              step.transition.timeoutMs,
+              pageDeadline - performance.now(),
+            ),
+          ),
+          async () => {
+            await checkpoint({
+              page: step.id,
+              stage: "checked",
+              transition: "attempted",
+            });
+            transitionAttempted = writing = true;
+          },
+        );
+        await checkpoint({
+          page: step.id,
+          stage: "verified",
+          transition: "verified",
+        });
+        transitionAttempted = false;
+      }
     }
-    await identity();
-    check();
     keepReview(opened);
     retain = true;
     if (report.mismatches.length)
@@ -481,7 +745,7 @@ export async function executeConfigured(
   } catch (error) {
     const code = signal.aborted
       ? "executionInterrupted"
-      : performance.now() >= deadline
+      : performance.now() >= pageDeadline
         ? "destinationTimedOut"
         : destinationFailure(error);
     if (operation && checkpoint) {
@@ -491,13 +755,25 @@ export async function executeConfigured(
         result: writing ? "uncertain" : "failed",
       }).catch(() => {});
     }
+    if (activePage && checkpoint)
+      await checkpoint({
+        page: activePage,
+        stage: transitionAttempted ? "checked" : "started",
+        ...(transitionAttempted ? { transition: "uncertain" } : {}),
+        issue: code,
+      }).catch(() => {});
     return {
       kind: writing ? "uncertain" : "failed",
       report,
-      issue: { code, ...(operation ? { fields: [operation.field] } : {}) },
+      issue: {
+        code,
+        ...(activePage ? { page: activePage } : {}),
+        ...(operation ? { fields: [operation.field] } : {}),
+      },
     };
   } finally {
     clearTimeout(timer);
+    clearTimeout(pageTimer);
     signal.removeEventListener("abort", cancel);
     if (!retain) await context?.close().catch(() => {});
   }

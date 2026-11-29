@@ -97,8 +97,14 @@ test("interactive builder exports and registers two destinations for the existin
     const button = (name: string) =>
       builder.getByRole("button", { name, exact: true });
     const fill = async (id: string, value: string) => {
+      const advanced = builder.locator("#builder-advanced");
+      const closed = !(await advanced.evaluate(
+        (detail: HTMLDetailsElement) => detail.open,
+      ));
+      if (id === "id" && closed) await advanced.locator("summary").click();
       await builder.locator("#builder-" + id).fill(value);
       await builder.locator("#builder-" + id).blur();
+      if (id === "id" && closed) await advanced.locator("summary").click();
     };
     for (const kind of ["housing", "employment"] as const) {
       const form = await readFile(new URL(kind + ".vf", demo));
@@ -270,6 +276,8 @@ test("interactive builder exports and registers two destinations for the existin
       await button("Export destination").click();
       const path = await (await downloading).path();
       const pin = readDestination(await readFile(path!, "utf8"));
+      if (pin.config.version !== 1)
+        throw Error("Expected a single-page destination");
       expect(pin.config.fields).toHaveLength(fields.length);
       if (kind === "housing") {
         expect(
@@ -438,6 +446,13 @@ test("interactive builder exports and registers two destinations for the existin
         );
         await expect(builder.locator("#builder-revision")).toHaveValue("1");
       }
+      const advanced = builder.locator("#builder-advanced");
+      if (
+        !(await advanced.evaluate(
+          (details: HTMLDetailsElement) => details.open,
+        ))
+      )
+        await advanced.locator("summary").click();
       await button("Clear draft").click();
       await expect(builder.locator("#builder-id")).toHaveValue("");
     }
@@ -534,9 +549,9 @@ test("inspection filters sensitive data and blocks navigation; durable drafts re
       /navigation|closed/i,
     );
     expect(requests).toBe(0);
+    await builder.locator("#builder-advanced > summary").click();
     await builder.locator("#builder-id").fill("recover-local");
     await builder.locator("#builder-id").blur();
-    await builder.locator("#builder-advanced > summary").click();
     await builder.locator("#builder-raw").fill("// Unfinished JSON5 edit");
     await page.reload();
     await page.getByRole("button", { name: "Destination builder" }).click();

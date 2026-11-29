@@ -88,7 +88,9 @@ test("source-checkout worker initializes and keeps a live destination inspection
         fileURLToPath(new URL("examples/source/destinations/housing.vf", root)),
       );
     await expect(source).toContainText("housing.vf");
+    await builder.locator("#builder-advanced > summary").click();
     await builder.locator("#builder-id").fill("runtime-housing");
+    await builder.locator("#builder-advanced > summary").click();
     await builder.locator("#builder-url").fill(site.origin + "/housing.html");
     await builder
       .getByRole("button", { name: "Open inspection browser" })

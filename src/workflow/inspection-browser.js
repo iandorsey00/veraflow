@@ -6,6 +6,7 @@ function installInspection(token) {
   let selected = "";
   let counter = 0;
   let manual = false;
+  let permitted = null;
   let outline;
   const clean = (text, max = 256) =>
     (text ?? "")
@@ -253,7 +254,29 @@ function installInspection(token) {
         return selector ? [{ selector, tag }] : [];
       });
     if (previous) highlight(groups.has(previous) ? previous : "");
-    return { title: clean(document.title), controls, markers, unsupported };
+    const transitions = Array.from(
+      document.querySelectorAll("button[id], a[href][id]"),
+    )
+      .slice(0, 100)
+      .flatMap((element) => {
+        if (
+          !show(element) ||
+          element.matches(":disabled, [aria-disabled=true]") ||
+          (element instanceof HTMLButtonElement && element.type !== "button")
+        )
+          return [];
+        const selector = identitySelector(element);
+        return selector && unique(selector, [element])
+          ? [{ selector, label: clean(element.textContent) || selector }]
+          : [];
+      });
+    return {
+      title: clean(document.title),
+      controls,
+      markers,
+      unsupported,
+      transitions,
+    };
   }
   for (const event of [
     "pointerdown",
@@ -271,6 +294,22 @@ function installInspection(token) {
       event,
       (event) => {
         if (manual && event.type !== "submit") return;
+        if (
+          permitted &&
+          event.isTrusted &&
+          event.target instanceof Element &&
+          permitted.contains(event.target) &&
+          [
+            "pointerdown",
+            "pointerup",
+            "mousedown",
+            "mouseup",
+            "click",
+          ].includes(event.type)
+        ) {
+          if (event.type === "click") permitted = null;
+          return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
         if (event.type !== "pointerdown" && event.type !== "click") return;
@@ -300,6 +339,9 @@ function installInspection(token) {
     value: Object.freeze({
       scan,
       selected: () => selected,
+      permit: (element) => {
+        permitted = element;
+      },
       mode: (value) => {
         manual = value;
         if (manual) outline?.remove();

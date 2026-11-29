@@ -294,6 +294,7 @@ test("configured preflight, readback, navigation and interruption report the mut
           if (
             scenario.mode === "cancel" &&
             !Array.isArray(progress) &&
+            "field" in progress &&
             progress.field === "has_pets" &&
             progress.applied
           )
