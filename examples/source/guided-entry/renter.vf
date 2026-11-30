@@ -1,0 +1,86 @@
+--- veraflow 2
+{
+  "title": "租客资料 · Renter profile",
+  "instructions": "请填写虚构租客资料。 / Use fictional renter information.",
+  "fields": {
+    "name": {"label":"姓名","type":"text","verify":true},
+    "email": {"label":"电子邮件","type":"email"},
+    "phone": {"label":"电话号码","type":"text"},
+    "move_in": {"label":"预计入住日期","type":"date"},
+    "lease": {"label":"期望租期","type":"dropdown","options":[
+      {"id":"year","label":"一年","output":"12 months"},
+      {"id":"half","label":"半年","output":"6 months"}
+    ]},
+    "income": {"label":"家庭预计年收入（美元）","type":"number"},
+    "voucher": {"label":"是否使用住房补贴券","type":"boolean"},
+    "credit": {"label":"信用分数区间","type":"radio","options":[
+      {"id":"good","label":"680 至 739","output":"680–739"},
+      {"id":"excellent","label":"740 及以上","output":"740 or above"}
+    ]},
+    "occupants": {"label":"入住人数","type":"number"},
+    "bedrooms": {"label":"卧室数量","type":"dropdown","options":[
+      {"id":"two","label":"两间","output":"2 bedrooms"},
+      {"id":"one","label":"一间","output":"1 bedroom"}
+    ]},
+    "pets": {"label":"是否饲养宠物","type":"boolean"},
+    "pet_details": {"label":"宠物说明","type":"text"},
+    "parking": {"label":"停车需求","type":"text"},
+    "notes": {"label":"其他说明","type":"textarea","optional":true}
+  },
+  "outputs": {
+    "rental": {
+      "instructions": "Use the fictional form or a permitted manual workflow. Complete any verification steps yourself and resume here.",
+      "manualSections": ["verify_contact", "lease", "voucher", "credit", "bedrooms", "pets"]
+    }
+  }
+}
+---
+{{#output rental "English renter answer sheet"}}
+{{#section name "Full name"}}
+{{name}}
+{{/section}}
+{{#section phone "Phone"}}
+{{phone}}
+{{/section}}
+{{#section email "Email"}}
+{{email}}
+{{/section}}
+{{#section verify_contact "Continue to renter details"}}
+Complete any contact verification in the destination, then return here.
+{{/section}}
+{{#section move_in "Move-in date"}}
+{{move_in}}
+{{/section}}
+{{#section lease "Lease duration"}}
+{{lease}}
+{{/section}}
+{{#section income "Annual household income"}}
+{{income}}
+{{/section}}
+{{#section voucher "Housing voucher"}}
+{{when voucher : 'Yes' else: 'No'}}
+{{/section}}
+{{#section credit "Credit score range"}}
+{{credit}}
+{{/section}}
+{{#section occupants "Occupancy"}}
+{{occupants}}
+{{/section}}
+{{#section bedrooms "Bedroom preference"}}
+{{bedrooms}}
+{{/section}}
+{{#section pets "Pets"}}
+{{when pets : 'Yes' else: 'No'}}
+{{/section}}
+{{#section pet_details "Pet details"}}
+{{#when pets}}
+{{pet_details}}
+{{/when}}
+{{/section}}
+{{#section parking "Parking preference"}}
+{{parking}}
+{{/section}}
+{{#section notes "Additional notes"}}
+{{notes}}
+{{/section}}
+{{/output}}

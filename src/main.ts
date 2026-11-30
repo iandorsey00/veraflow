@@ -122,6 +122,7 @@ import {
   noteStepPrepared,
   noteStepTransfer,
   prepareSections,
+  guidedItems,
   sectionText,
   fieldRequiresVerification,
   formAttention,
@@ -368,6 +369,7 @@ setInterval(async () => {
     view === "session" &&
     !paused &&
     !!session &&
+    !guidedOpen(session) &&
     (session.unifiedForm || !templateFormActive()) &&
     (["capture", "verify"].includes(session.mode) ||
       (session.unifiedForm && session.mode === "ready") ||
@@ -1814,6 +1816,7 @@ async function navigate(next: typeof view) {
     try {
       await bindShortcuts(
         library.preferences.globalShortcuts &&
+          !guidedOpen(session) &&
           !isSnippetCollection(session!) &&
           !appending.has(session!) &&
           !templateFormActive() &&
@@ -1842,13 +1845,15 @@ async function navigate(next: typeof view) {
   render();
   if (next === "session")
     focus(
-      templateFormActive()
-        ? controlFocus(
-            typingCheck ? "typing-check" : `form-field-${session!.active}`,
-          )
-        : document.getElementById("manual-value")
-          ? "manual-value"
-          : `field-${session?.active ?? 0}`,
+      guidedOpen()
+        ? "guided-item-title"
+        : templateFormActive()
+          ? controlFocus(
+              typingCheck ? "typing-check" : `form-field-${session!.active}`,
+            )
+          : document.getElementById("manual-value")
+            ? "manual-value"
+            : `field-${session?.active ?? 0}`,
     );
   if (shortcutError) report(shortcutError);
 }
@@ -2758,6 +2763,153 @@ function moveFormStep(offset: number) {
     return openFormStep(s, next);
 }
 
+// Keep orientation with the active form. Guided Entry adds no saved state.
+const guidedSessions = new WeakMap<
+  Session,
+  {
+    open: boolean;
+    scope: string;
+    selected?: string;
+    copied?: string;
+  }
+>();
+function canGuide(s: Session) {
+  return (
+    s.template.placeholderStyle === "source" &&
+    !s.scanner &&
+    !csvSessions.has(s) &&
+    !appending.has(s) &&
+    currentFormStep(s)?.outputs.length !== 0
+  );
+}
+function guidedOpen(s = session) {
+  return s !== null && s !== undefined && guidedSessions.get(s)?.open === true;
+}
+function guidedPosition(s: Session) {
+  const state = guidedSessions.get(s)!;
+  const items = guidedItems(s);
+  const index = Math.max(
+    0,
+    items.findIndex(({ id }) => id === state.selected),
+  );
+  return { state, items, index, item: items[index] };
+}
+const guidedStatus = {
+  prepared: "guidedPrepared",
+  verified: "guidedVerified",
+  missing: "guidedMissing",
+  optional: "guidedOptional",
+  unverified: "guidedUnverified",
+  invalid: "guidedInvalid",
+  stepBlocked: "guidedStepBlocked",
+} as const;
+
+function guidedView(s: Session) {
+  const { state, items, index, item } = guidedPosition(s);
+  const next = index < items.length - 1;
+  const copyable = item?.text !== undefined && !item.manual;
+  return `<main class="capture-panel guided-entry" aria-labelledby="guided-title">
+    <header><h1 id="guided-title" tabindex="-1">${esc(t("guidedEntry"))}</h1>
+      <p class="muted">${esc(s.template.name)} · ${esc(selectedSourceOutput(s).label)}</p>
+    </header>
+    ${outputInstructions(s.template, s.outputId)}
+    ${
+      item
+        ? `<label for="guided-items">${esc(t("guidedItems"))}</label>
+      <select id="guided-items">${items
+        .map(
+          ({ label }, row) =>
+            `<option value="${row}"${row === index ? " selected" : ""}>${row + 1}. ${esc(label)}</option>`,
+        )
+        .join("")}</select>
+      <section class="guided-current" aria-labelledby="guided-item-title">
+        <p class="task-progress">${index + 1} / ${items.length}</p>
+        <h2 id="guided-item-title" tabindex="-1">${esc(item.label)}</h2>
+        <p class="guided-status" role="status">${esc(t(guidedStatus[item.status]))}</p>
+        ${
+          item.text !== undefined
+            ? `${item.manual ? `<p class="muted">${esc(t("guidedManual"))}</p>` : ""}
+          <pre class="output" tabindex="0">${esc(item.boolean === undefined ? item.text : t(item.boolean ? "booleanYes" : "booleanNo"))}</pre>`
+            : ""
+        }
+      </section>
+      <div class="toolbar guided-actions">
+        ${copyable ? button("guided-copy", "guidedCopy", next ? "" : "primary") : ""}
+        ${copyable && next ? button("guided-copy-next", "guidedCopyNext", "primary") : ""}
+        ${button("guided-prev", "guidedPrevious", "", index === 0)}
+        ${button("guided-next", "guidedNext", !copyable && next ? "primary" : "", !next)}
+        ${button("guided-skip", "guidedSkip", "quiet", !next)}
+        ${button("guided-restart", "guidedRestart", "quiet", index === 0)}
+      </div>`
+        : `<p>${esc(t("guidedEmpty"))}</p>`
+    }
+    <p class="guided-feedback" role="status">${state.copied ? esc(t("guidedCopied") + " · " + state.copied) : ""}</p>
+    <p class="hint">${esc(t("guidedHelp"))}</p>
+    <div class="toolbar guided-exit">
+      ${button("guided-return", "guidedReturn", "quiet")}
+      ${button("pause-task", "pauseTask", "quiet")}
+      ${button("cancel-session", "closeSession", "quiet")}
+    </div>
+  </main>`;
+}
+
+function bindGuided(s: Session) {
+  function moveTo(index: number, id: string) {
+    const { items, state } = guidedPosition(s);
+    const target = items[Math.max(0, Math.min(index, items.length - 1))];
+    state.selected = target?.id;
+    message = "";
+    render();
+    focus(
+      document.querySelector(`#${id}:not(:disabled)`)
+        ? id
+        : "guided-item-title",
+    );
+  }
+  function copy(advance: boolean) {
+    return async () => {
+      const { index, item, state } = guidedPosition(s);
+      if (item?.text === undefined || item.manual) return;
+      state.copied = undefined;
+      await platform.copy(item.text);
+      state.copied = item.label;
+      moveTo(
+        index + Number(advance),
+        advance ? "guided-copy-next" : "guided-copy",
+      );
+    };
+  }
+  click("guided-copy", copy(false));
+  click("guided-copy-next", copy(true));
+  click("guided-prev", () =>
+    moveTo(guidedPosition(s).index - 1, "guided-prev"),
+  );
+  click("guided-next", () =>
+    moveTo(guidedPosition(s).index + 1, "guided-next"),
+  );
+  click("guided-skip", () =>
+    moveTo(guidedPosition(s).index + 1, "guided-skip"),
+  );
+  click("guided-restart", () => moveTo(0, "guided-items"));
+  on("guided-items", "change", (event) => {
+    moveTo(
+      Number((event.currentTarget as HTMLSelectElement).value),
+      "guided-items",
+    );
+  });
+  click("guided-return", async () => {
+    guidedSessions.get(s)!.open = false;
+    const shortcutError =
+      await configureSessionShortcuts(!templateFormActive());
+    message = "";
+    render();
+    focus("open-guided");
+    if (shortcutError) report(shortcutError);
+  });
+  click("pause-task", () => navigate("recent"));
+  click("cancel-session", () => requestSessionClose(s, true));
+}
+
 function templateFormView(s: Session): string {
   const active = activeSourceFields(s);
   const steps = sessionSteps(s);
@@ -2804,7 +2956,7 @@ function templateFormView(s: Session): string {
     <div class="template-form-grid ${library.preferences.hideLivePreview ? "without-preview" : ""}"><div>
       ${step && own ? reusedStepFields(s, own, step.references) : ""}
       ${unifiedFormFields(s, fields, active)}
-      <div class="actions form-actions">${steps && stepIndex > 0 ? button("step-previous", "formStepPrevious", "quiet") : ""}${s.scanner ? "" : button("finish", step && !step.outputs.length ? (steps![stepIndex + 1] ? "formStepNext" : "closeSession") : s.template.placeholderStyle === "source" ? "prepareSections" : s.template.email?.enabled ? "emailPrepare" : "finish", "primary")}${step && step.outputs.length > 1 ? button("prepare-step-outputs", "prepareStepOutputs") : ""}</div>
+      <div class="actions form-actions">${steps && stepIndex > 0 ? button("step-previous", "formStepPrevious", "quiet") : ""}${s.scanner ? "" : button("finish", step && !step.outputs.length ? (steps![stepIndex + 1] ? "formStepNext" : "closeSession") : s.template.placeholderStyle === "source" ? "prepareSections" : s.template.email?.enabled ? "emailPrepare" : "finish", "primary")}${step && step.outputs.length > 1 ? button("prepare-step-outputs", "prepareStepOutputs") : ""}${canGuide(s) ? button("open-guided", "guidedEntry") : ""}</div>
       ${s.scanner ? `<details class="form-tools"><summary>${esc(t("formTools"))}</summary>${scannerControls(true)}</details>` : ""}
     </div><div id="form-output" ${library.preferences.hideLivePreview || step?.outputs.length === 0 ? "hidden" : ""}>${library.preferences.hideLivePreview || step?.outputs.length === 0 ? "" : s.scanner ? freeScannerPreview(s) : outputPreview(s.template, s)}</div></div>
     <div class="actions">${button("cancel-session", "closeSession", "quiet")}</div>
@@ -3220,7 +3372,7 @@ function sectionDeliveryView(s: Session) {
     <header class="scanner-header"><h1>${esc(t("outputHeading"))}</h1>${steps ? stepHeading(s, steps) : ""}${pickers}<p class="task-progress" role="status">${esc(parts[index].label)} · ${index + 1}/${parts.length}</p></header>
     ${outputInstructions(s.template, s.outputId)}
     <pre class="output delivery-text" tabindex="0">${esc(parts[index].text)}</pre>
-    <div class="toolbar delivery-primary">${button("copy-section", "copySection", "primary")}${s.prepared!.length > 1 && !groupSections ? button("copy-output", "copyEntireOutput") : ""}${button("save-sections", "saveSections", "quiet")}${platform.pdfAvailable ? button("save-pdf", "savePdf") : ""}</div>
+    <div class="toolbar delivery-primary">${button("copy-section", "copySection", "primary")}${s.prepared!.length > 1 && !groupSections ? button("copy-output", "copyEntireOutput") : ""}${button("save-sections", "saveSections", "quiet")}${platform.pdfAvailable ? button("save-pdf", "savePdf") : ""}${canGuide(s) ? button("open-guided", "guidedEntry") : ""}</div>
     <p class="hint">${esc(t("sectionDeliveryHelp"))} <kbd>${esc(keyLabel(library.preferences.shortcuts.finish))}</kbd></p>
     ${lastStep ? lastStepView() : ""}
     ${steps ? stepWarnings(s) : ""}
@@ -3495,6 +3647,7 @@ function sessionView(): string {
   const s = session,
     p = library.preferences,
     f = s.fields[s.active];
+  if (guidedOpen(s)) return guidedView(s);
   if (isSnippetCollection(s)) return snippetCollectionView(s);
   if (appending.has(s)) return appendView(s);
   if (s.mode === "delivery") {
@@ -4734,6 +4887,27 @@ async function useCustomFormWithFile(s: Session) {
 }
 
 function bindSession() {
+  if (session && guidedOpen(session)) {
+    bindGuided(session);
+    return;
+  }
+  click("open-guided", async () => {
+    const s = session!;
+    if (!canGuide(s)) return;
+    const scope = `${s.stepIndex ?? 0}:${selectedSourceOutput(s).id}`;
+    const saved = guidedSessions.get(s);
+    await bindShortcuts(null, dispatch);
+    await platform.mouseSource(false);
+    guidedSessions.set(
+      s,
+      saved?.scope === scope
+        ? { ...saved, open: true, copied: undefined }
+        : { open: true, scope },
+    );
+    message = "";
+    render();
+    focus("guided-item-title");
+  });
   if (session?.unifiedForm) bindUnifiedForm(session);
   if (session && isSnippetCollection(session)) {
     root
@@ -5424,7 +5598,7 @@ function dispatch(action: Action) {
 }
 async function perform(action: Action, global = false, allOutputs = false) {
   const s = session;
-  if (!s || s.mode === "complete") return;
+  if (!s || s.mode === "complete" || guidedOpen(s)) return;
   // Global navigation is frozen while an editor/settings screen or confirmation is open.
   if (view !== "session" || paused || (global && templateFormActive())) return;
   if (isSnippetCollection(s)) {
@@ -5937,7 +6111,11 @@ async function saveBeforeClose(
      <div class="close-exit-actions">${s.prepared ? `<button value="edit" class="quiet">${esc(t(s.typing ? "returnToFilledForm" : "returnToFilledScanner"))}</button>` : ""}<button value="no" class="quiet" autofocus>${esc(t("keep"))}</button><button value="discard" class="quiet danger">${esc(t("closeWithoutSaving"))}</button></div>`,
   );
   if (choice === "discard") return true;
-  if (choice === "edit") await editSourceResponses(s);
+  if (choice === "edit") {
+    const guided = guidedSessions.get(s);
+    if (guided) guided.open = false;
+    await editSourceResponses(s);
+  }
   if (choice === "text" && parts) {
     const saved = await saveSectionText(s, parts);
     if (saved) await rememberOutput(s, sectionText(s.prepared ?? parts));
@@ -6227,6 +6405,21 @@ window.addEventListener("keydown", (event) => {
       void run(() => copySelectedField(session!, index));
       return;
     }
+  }
+  if (view === "session" && guidedOpen()) {
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key === "Enter"
+    ) {
+      event.preventDefault();
+      (
+        document.getElementById("guided-copy-next") ??
+        document.getElementById("guided-copy")
+      )?.click();
+    }
+    return;
   }
   if (view === "session" && templateFormActive()) return;
   if (

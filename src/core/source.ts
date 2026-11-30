@@ -127,6 +127,8 @@ type SourceOutput = {
   id: string;
   label: string;
   sections: Section[];
+  sectioned: boolean;
+  manualSections: ReadonlySet<string>;
   references: Set<string>;
   row?: Section[];
   instructions?: string;
@@ -1119,9 +1121,11 @@ export function parseSource(text: string): Source {
   const outputReferences = new Map<string, Set<string>>();
   const outputs = definitions.map((definition) => {
     const references = new Set<string>();
-    const entries = (advanced && !actions
-      ? namedBlocks(definition.text, "section", definition.line)
-      : undefined) ?? [
+    const namedSections =
+      advanced && !actions
+        ? namedBlocks(definition.text, "section", definition.line)
+        : undefined;
+    const entries = namedSections ?? [
       {
         id: "body",
         label: "Body",
@@ -1147,8 +1151,29 @@ export function parseSource(text: string): Source {
     let outputDelivery = delivery;
     let row: Section[] | undefined;
     let instructions: string | undefined;
+    const manualSections = new Set<string>();
     if (configured) {
-      const { instructions: guidance, ...settings } = configured;
+      const {
+        instructions: guidance,
+        manualSections: manual,
+        ...settings
+      } = configured;
+      if (manual !== undefined) {
+        if (
+          !namedSections ||
+          !Array.isArray(manual) ||
+          manual.some(
+            (name) =>
+              typeof name !== "string" ||
+              !sections.some(({ id }) => id === name),
+          ) ||
+          new Set(manual).size !== manual.length
+        )
+          fail(
+            `"manualSections" on output "${definition.id}" needs unique named section IDs.`,
+          );
+        for (const name of manual) manualSections.add(name);
+      }
       if (guidance !== undefined)
         instructions =
           string(
@@ -1196,7 +1221,10 @@ export function parseSource(text: string): Source {
             ),
           }));
         }
-      } else if (Object.keys(settings).length || guidance === undefined) {
+      } else if (
+        Object.keys(settings).length ||
+        (guidance === undefined && manual === undefined)
+      ) {
         // Existing source files used the delivery keys directly under the output ID.
         outputDelivery = deliverySettings(settings);
       }
@@ -1215,6 +1243,8 @@ export function parseSource(text: string): Source {
       id: definition.id,
       label: definition.label,
       sections,
+      sectioned: namedSections !== undefined,
+      manualSections,
       references,
       row,
       instructions,
@@ -1422,6 +1452,8 @@ function conditionMatches(test: Condition, actual: string | undefined) {
   }
 }
 
+export type SectionUsage = { fields: Set<string>; rendersField: boolean };
+
 export function sourceParts(
   source: Source,
   values: ReadonlyMap<string, string>,
@@ -1434,6 +1466,7 @@ export function sourceParts(
     unresolved: Set<string>;
     deferred: Set<string>;
   },
+  sectionUsage?: Map<string, SectionUsage>,
 ) {
   let length = 0;
   const local = new Map<string, string>();
@@ -1454,6 +1487,10 @@ export function sourceParts(
   const variables = { templateName: source.title, ...context, outputName };
   return sections.map((section) => {
     const parts: { text: string; missing: boolean }[] = [];
+    const usage = sectionUsage
+      ? { fields: new Set<string>(), rendersField: false }
+      : undefined;
+    if (usage) sectionUsage!.set(section.id, usage);
     const emit = (text: string, missing = false) => {
       length += text.length;
       if (length > 16 * 1024 * 1024) throw Error("invalidText");
@@ -1468,6 +1505,10 @@ export function sourceParts(
           if (deferred) {
             if (!local.has(node.field)) collection!.deferred.add(node.field);
             continue;
+          }
+          if (usage && !local.has(node.field)) {
+            usage.fields.add(node.field);
+            usage.rendersField = true;
           }
           if (used) {
             if (!local.has(node.field)) {
@@ -1511,7 +1552,10 @@ export function sourceParts(
             visit(node.no, true);
             continue;
           }
-          if (!local.has(condition.name)) used?.add(condition.name);
+          if (!local.has(condition.name)) {
+            used?.add(condition.name);
+            usage?.fields.add(condition.name);
+          }
           const actual = valueOf(condition.name);
           if (
             collection &&

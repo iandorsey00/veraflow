@@ -16,4 +16,12 @@ Desktop/CLI 0.33.0 and Web 0.6.2 are public. Integrations stays at 0.2.0.
 
 Downloaded assets passed SHA-256 checks. Both macOS architectures passed app-signature verification, all three updater signatures verified, the live update feed matched the published manifest, and the Web ZIP contained version 0.6.2. Windows and macOS CI passed. The initial macOS WebKit timeout did not recur on retry. Installer and in-app update smoke tests were outside this cycle.
 
-Resume with Phase 6 distribution planning. Live website execution and human-assisted verification remain separate follow-up work.
+## Phase 5.1 checkpoint
+
+Guided Entry is implemented in the source checkout. It uses existing records, questionnaires, transformations, verification and output sections to show an answer sheet. VeraData and the existing JSON interface remain the path for reusable personal information. Optional `manualSections` identifies manual choices and checkpoints. Desktop provides the sheet and Web retains offline collection. There are no new dependencies, external services or distribution changes.
+
+Human-assisted browser execution and Phase 6 distribution planning are deferred.
+
+Local verification passed 139 Desktop/CLI tests, 39 focused UI cases, 19 Web export and unit tests, and 9 Web browser tests. Desktop frontend and Web builds passed. Independent operator acceptance remains pending.
+
+See the [Guided Entry validation procedure](guided-entry.md#focused-acceptance). The local changes are unreleased.

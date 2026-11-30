@@ -1930,3 +1930,33 @@ input.toggle-switch:checked::before {
     position: static;
   }
 }
+
+.guided-entry {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.guided-entry header p {
+  margin: 0 0 1rem;
+}
+.guided-entry > select {
+  width: 100%;
+  min-width: 0;
+}
+.guided-current {
+  margin-block: 1rem;
+}
+.guided-current h2 {
+  margin: 0.25rem 0;
+}
+.guided-current .output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.guided-feedback:empty {
+  display: none;
+}
+.guided-entry .toolbar {
+  flex-wrap: wrap;
+}

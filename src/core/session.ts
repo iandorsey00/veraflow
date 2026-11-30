@@ -1,5 +1,11 @@
 import type { TemplateContext } from "./variables";
-import { forgetSource, parseSource, sourceOutput, sourceParts } from "./source";
+import {
+  forgetSource,
+  parseSource,
+  sourceOutput,
+  sourceParts,
+  type SectionUsage,
+} from "./source";
 import { compare } from "./compare";
 import {
   captureFieldNames,
@@ -775,6 +781,145 @@ export function spreadsheetRow(
       throw Error("unverified");
   }
   return cells;
+}
+
+export type GuidedStatus =
+  | "prepared"
+  | "verified"
+  | "missing"
+  | "optional"
+  | "unverified"
+  | "invalid"
+  | "stepBlocked";
+
+export type GuidedItem = {
+  id: string;
+  label: string;
+  status: GuidedStatus;
+  text?: string;
+  boolean?: boolean;
+  manual: boolean;
+};
+
+export function guidedItems(s: Session): GuidedItem[] {
+  const parsed = parseSource(s.template.content);
+  const output = sourceOutput(parsed, s.outputId);
+  const values = sessionValues(s);
+  const fields = new Map(s.fields.map((field) => [field.name, field]));
+  const stepBlocked = !!currentFormStep(s) && formAttention(s).length > 0;
+  function status(
+    names: ReadonlySet<string>,
+    text: string,
+    missing = false,
+  ): GuidedStatus {
+    let verified = names.size > 0;
+    let unchecked = false;
+    for (const name of names) {
+      const field = fields.get(name);
+      if (!field) return "missing";
+      const control = s.controls?.get(name);
+      const value = field.value;
+      if (!value?.trim()) {
+        if (!control?.optional) return "missing";
+        verified = false;
+        continue;
+      }
+      if (
+        textLayoutError(control, value) ||
+        (control && !validControlValue(control, value))
+      )
+        return "invalid";
+      if (field.status !== "verified") {
+        verified = false;
+        unchecked ||= fieldRequiresVerification(s, field);
+      }
+    }
+    if (missing) return "missing";
+    if (unchecked) return "unverified";
+    if (!text.trim()) return "optional";
+    if (stepBlocked) return "stepBlocked";
+    return verified ? "verified" : "prepared";
+  }
+  function item(
+    id: string,
+    label: string,
+    names: ReadonlySet<string>,
+    text: string,
+    manual: boolean,
+    missing?: boolean,
+    boolean?: boolean,
+  ): GuidedItem {
+    const state = status(names, text, missing);
+    const ready = state === "prepared" || state === "verified";
+    return {
+      id,
+      label,
+      status: state,
+      manual,
+      ...(ready ? { text, boolean } : {}),
+    };
+  }
+  if (!output.sectioned) {
+    const active = activeSourceFields(s);
+    return s.fields
+      .filter(({ name }) => active?.has(name))
+      .map(({ name, value }) => {
+        const control = s.controls?.get(name);
+        const boolean =
+          control?.kind === "boolean" && value !== null
+            ? value === "true"
+            : undefined;
+        return item(
+          name,
+          control?.label ?? name,
+          new Set([name]),
+          value === null ? "" : (control?.options?.get(value) ?? value),
+          boolean !== undefined || !!control?.options,
+          false,
+          boolean,
+        );
+      });
+  }
+  const usage = new Map<string, SectionUsage>();
+  return sourceParts(
+    parsed,
+    values,
+    undefined,
+    output.id,
+    s.sourceContext,
+    false,
+    undefined,
+    undefined,
+    usage,
+  ).flatMap(({ id, label, parts }, index) => {
+    const { fields, rendersField } = usage.get(id)!;
+    const text = parts.map((part) => part.text).join("");
+    const missing = parts.some((part) => part.missing);
+    const dependsOnMissing = [...fields].some(
+      (name) => !s.controls?.get(name)?.optional && !values.get(name)?.trim(),
+    );
+    // A conditional section with no active value and no text is inapplicable.
+    if (!text.trim() && !rendersField && !missing && !dependsOnMissing)
+      return [];
+    const [node] = output.sections[index].nodes;
+    const direct =
+      output.sections[index].nodes.length === 1 &&
+      node &&
+      typeof node !== "string" &&
+      "field" in node
+        ? node.field
+        : undefined;
+    const control = direct === undefined ? undefined : s.controls?.get(direct);
+    const manual =
+      output.manualSections.has(id) ||
+      !!control?.options ||
+      control?.kind === "boolean";
+    const boolean =
+      control?.kind === "boolean" && !output.manualSections.has(id)
+        ? text === "true"
+        : undefined;
+    return [item(id, label, fields, text, manual, missing, boolean)];
+  });
 }
 
 export function prepareSections(s: Session) {

@@ -1,11 +1,16 @@
 # Changelog
 
+## 0.34.0
+
+- Add Guided Entry in Desktop. Reuse an existing record as a destination-ordered answer sheet with manual selection instructions, explicit clipboard transfer, and source verification status.
+- Add an optional `manualSections` output setting and the bilingual fictional renter demo. Web 0.6.3 reads the same form metadata. Integrations remains at 0.2.0. [Release notes / 发行说明](docs/binary-release-notes.md)
+
 ## 0.33.0
 
 - Add responsive Workflow Studio for reusable forms and named outputs, with optional collection and destination automation.
 - Add structured CLI validation and inspection, interactive discovery export, and approved navigation-only steps.
 - Improve dashboard and PDF feedback. Preserve authored field order in the shared form engine, released separately as Web 0.6.2.
-- Integrations remains at 0.2.0. [Release notes / 发行说明](docs/binary-release-notes.md)
+- Integrations remains at 0.2.0. [Published notes / 发布说明](https://github.com/iandorsey00/veraflow/releases/tag/v0.33.0)
 
 ## 0.32.0
 

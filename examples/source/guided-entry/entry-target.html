@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Fictional rental intake</title>
+  <style>
+    body {
+      font:
+        1rem/1.45 system-ui,
+        sans-serif;
+      max-width: 36rem;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      color-scheme: light dark;
+    }
+    label {
+      display: grid;
+      gap: 0.25rem;
+      margin-block: 1rem;
+    }
+    input,
+    select,
+    textarea {
+      font: inherit;
+      padding: 0.35rem;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: bold;
+    }
+  </style>
+  <main>
+    <h1>Fictional rental intake</h1>
+    <p>
+      Practice with fictional data. This page keeps entries in this tab and has
+      no submission action.
+    </p>
+    <label>Full name <input autocomplete="off" /></label>
+    <label>Phone <input type="tel" autocomplete="off" /></label>
+    <label>Email <input type="email" autocomplete="off" /></label>
+    <details>
+      <summary>Continue to renter details</summary>
+      <label>Move-in date <input placeholder="YYYY-MM-DD" /></label>
+      <label
+        >Lease duration
+        <select>
+          <option value=""></option>
+          <option>6 months</option>
+          <option>12 months</option>
+        </select>
+      </label>
+      <label>Annual household income <input inputmode="numeric" /></label>
+      <label
+        >Housing voucher
+        <select>
+          <option value=""></option>
+          <option>Yes</option>
+          <option>No</option>
+        </select></label
+      >
+      <label
+        >Credit score range
+        <select>
+          <option value=""></option>
+          <option>680–739</option>
+          <option>740 or above</option>
+        </select>
+      </label>
+      <label>Occupancy <input inputmode="numeric" /></label>
+      <label
+        >Bedroom preference
+        <select>
+          <option value=""></option>
+          <option>1 bedroom</option>
+          <option>2 bedrooms</option>
+        </select>
+      </label>
+      <label
+        >Pets
+        <select>
+          <option value=""></option>
+          <option>Yes</option>
+          <option>No</option>
+        </select></label
+      >
+      <label>Pet details <input /></label>
+      <label>Parking preference <input /></label>
+      <label>Additional notes <textarea></textarea></label>
+    </details>
+  </main>
+</html>

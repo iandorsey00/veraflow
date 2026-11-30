@@ -6,12 +6,12 @@ Workflows can create an unpublished Google Forms draft, publish it after explici
 
 ## Setup and authorization
 
-The worker and CLI run from the VeraFlow **v0.33.0 source checkout**. Install **VeraFlow Integrations v0.2.0** alongside it. The packaged desktop app opens the dashboard and requires an independently running worker. It does not contain the worker, Node.js, Chromium, or the REST adapter.
+The worker and CLI run from the VeraFlow **v0.34.0 source checkout**. Install **VeraFlow Integrations v0.2.0** alongside it. The packaged desktop app opens the dashboard and requires an independently running worker. It does not contain the worker, Node.js, Chromium, or the REST adapter.
 
 If you need both checkouts, run these commands from a parent directory with those names available.
 
 ```sh
-git clone --branch v0.33.0 https://github.com/iandorsey00/veraflow.git veraflow
+git clone --branch v0.34.0 https://github.com/iandorsey00/veraflow.git veraflow
 git clone --branch v0.2.0 https://github.com/iandorsey00/veraflow-integrations.git veraflow-integrations
 cd veraflow
 ```

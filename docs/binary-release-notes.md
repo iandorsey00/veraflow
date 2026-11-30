@@ -1,23 +1,19 @@
-## Desktop and CLI 0.33.0
+## Desktop and CLI 0.34.0
 
-Workflow Studio creates reusable forms with multiple outputs and keeps the controls in reach while editing. The dashboard can register forms for local review, offline questionnaires, or separately authorized destinations.
+**Guided Entry** turns the current form record into a reusable answer sheet in the destination’s order. Collect answers in one language, reuse known values from a prefilled form or an existing JSON export, and transfer the prepared answers yourself. **Copy & advance** moves only after the clipboard write succeeds. Manual selections and checkpoints stay under operator control. Source verification and copied status remain distinct.
 
-The source-checkout CLI validates workflows before registration, inspects exact revisions and exports structured destination discovery. Interactive inspection can copy or download the same report, including states observed before and after a form opens. Configured navigation-only steps remain subject to authorization, verification, readback and human review.
+Use the fictional bilingual renter example to try known-value reuse, a questionnaire for missing information, a configured transformation, and independent verification. [Guided Entry walkthrough](https://github.com/iandorsey00/veraflow/blob/main/docs/guided-entry.md)
 
-Confirm the destination’s business requirements independently when mapping observed fields. Human-assisted checkpoints and Boolean display formatting remain deferred.
+Web 0.6.3 reads the optional `manualSections` settings from the same forms and keeps offline collection. The Guided Entry sheet runs in Desktop. VeraData can still supply records through the existing JSON interface. Integrations remains at 0.2.0. The CLI and workflow worker run from the source checkout with Node.js 24.
 
-The CLI and worker run from the source checkout with Node.js 24. Web 0.6.2 ships separately to carry the shared field-order change into standalone forms. Integrations remains at 0.2.0.
+macOS bundles use ad hoc signing and have no Developer ID signature or notarization. The Windows installer has no publisher signature. Compare downloads with `SHA256SUMS.txt`. Update artifacts use the established VeraFlow signing key.
 
-macOS bundles use ad hoc signing. Developer ID and notarization are unavailable for this preview. Windows has no publisher signature. Compare downloads against `SHA256SUMS.txt`. Updater artifacts use the established VeraFlow update signing key.
+## 桌面版和命令行 0.34.0
 
-## 桌面版和命令行 0.33.0
+**引导式填写**将当前表单记录转换为按目标顺序排列的可复用答复清单。可用一种语言收集答复，从预填表单或已有 JSON 导出复用已知值，再手动转移准备好的答复。**复制并前进**会在写入剪贴板成功后才前进。手动选择和检查点由操作员掌控。来源核验与复制状态分别显示。
 
-工作流工作室可创建带多个输出的可复用表单，并在编辑时保留常用操作。控制台可注册表单，用于本地复核、离线问卷或单独授权的目标。
+虚构双语租客示例演示了复用已知值、用问卷收集缺失信息、应用配置的转换和独立核验。[引导式填写指南](https://github.com/iandorsey00/veraflow/blob/main/docs/guided-entry.zh-CN.md)
 
-从源码运行的 CLI 可在注册前校验工作流、检查精确修订版并导出结构化目标检查结果。交互检查也可复制或下载同一格式的报告，包括表单展开前后观察到的状态。配置的仅导航步骤仍受授权、核验、读回和人工复核约束。
+Web 0.6.3 可读取同一表单中的可选 `manualSections` 设置，并继续支持离线收集。引导式填写清单位于桌面版。VeraData 仍可使用现有 JSON 接口提供记录。Integrations 保持 0.2.0。命令行和工作进程使用 Node.js 24 从源码运行。
 
-映射观察到的字段前，请另行确认目标端的业务规则。人工接续检查点与布尔值显示格式仍延后。
-
-命令行及工作进程须通过 Node.js 24 从源码目录运行。Web 0.6.2 单独发布，将共享字段顺序修正带入独立表单。Integrations 保持 0.2.0。
-
-macOS 应用包采用临时签名。本预览版尚无 Developer ID 签名或 Apple 公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包使用核流现有的更新签名密钥。
+macOS 应用包采用临时签名，尚无 Developer ID 签名或 Apple 公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 校验下载文件。更新包使用现有的 VeraFlow 更新签名密钥。

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+
+- Read form definitions containing the optional Guided Entry `manualSections` metadata. The answer sheet is available in Desktop. Web retains its standalone form and offline questionnaire workflows.
+- 支持读取含可选引导式填写元数据 `manualSections` 的表单。答复清单位于桌面版。网页版保留独立表单和离线问卷工作流。
+
 ## 0.6.2
 
 - Preserve explicitly declared field order in standalone HTML forms through the shared VeraFlow form engine.

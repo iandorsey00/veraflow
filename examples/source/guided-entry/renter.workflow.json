@@ -1,0 +1,23 @@
+{
+  "format": "veraflow-workflow",
+  "version": 1,
+  "id": "guided-renter",
+  "revision": "1",
+  "title": "Fictional renter profile",
+  "scope": { "outputId": "rental" },
+  "collection": { "provider": "native-file" },
+  "destination": null,
+  "transformations": {
+    "parking": {
+      "kind": "translate",
+      "from": "有遮盖的车位",
+      "to": "Covered parking preferred"
+    }
+  },
+  "policy": {
+    "autofill": "manual",
+    "defaults": "confirm",
+    "maxAttempts": 1,
+    "completion": "human-review"
+  }
+}
