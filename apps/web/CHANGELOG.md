@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- Preserve explicitly declared field order in standalone HTML forms through the shared VeraFlow form engine.
+- 独立 HTML 表单通过共享的核流表单引擎保留显式声明的字段顺序。
+
 ## 0.6.1
 
 - Credit the exporting Web version in standalone forms and questionnaires. Only VeraFlow links to the repository. Existing exports remain self-contained.
