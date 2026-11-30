@@ -31,6 +31,13 @@ export const en = {
   pdfOutputUnavailable:
     "The generated PDF is missing, changed, or unavailable for download.",
   pdfGenerationFailed: "VeraFlow could not generate and save the PDF.",
+  workflowStudio: "Workflow Studio",
+  studioInvalidForm: "Check the Studio form fields and outputs.",
+  studioPlainOutput: "Plain-text forms keep one output in Studio.",
+  studioDraftBaseChanged:
+    "The original workflow revision no longer matches this Studio draft.",
+  studioWorkflowIdentity: "Keep the same workflow ID when creating a revision.",
+  studioManualDestination: "This workflow uses manual outputs.",
   selectionChanged: "The browser selection changed.",
   locatorChangedTarget:
     "The locator no longer identifies the selected control.",
@@ -39,6 +46,8 @@ export const en = {
   inspectionNextIdentity:
     "Set the next page title and marker, or open it directly.",
   inspectionNextUrl: "Enter the exact URL of the next page on this site.",
+  inspectionAccessDenied:
+    "The destination refused or limited access. Discovery stopped.",
   inspectionClosed: "The inspection browser is closed.",
   inspectionApprovalRequired: "Confirm inspection or manual interaction.",
   inspectionInvalidUrl: "Choose a valid destination inspection URL.",
@@ -158,6 +167,8 @@ export const en = {
     "Choose the fictional employment destination and its intake page.",
   destinationPageChanged:
     "The destination page did not match the expected layout.",
+  destinationBrowserClosed:
+    "The browser closed before the interaction finished. Check the destination for saved changes before retrying.",
   destinationBrowserUnavailable:
     "Chromium is unavailable. Run npx playwright install chromium.",
   workflowStoreBusy: "The workflow store is busy. Retry the operation.",

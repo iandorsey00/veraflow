@@ -1,3 +1,4 @@
+import { studioAction } from "./studio";
 import { readPdfOutput, visualPdfTemplate } from "./pdf-destination";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -24,7 +25,8 @@ import { googleFormsProvider } from "./google-forms";
 import { Questionnaires } from "./questionnaires";
 import type { ConnectedCollectionProvider } from "./provider";
 
-export const dashboardPort = 49337;
+import { dashboardPort } from "./dashboard-port";
+export { dashboardPort } from "./dashboard-port";
 const assets = new Map([
   ["/", ["dashboard.html", "text/html; charset=utf-8"]],
   ["/dashboard.js", ["dashboard-client.js", "text/javascript; charset=utf-8"]],
@@ -33,6 +35,8 @@ const assets = new Map([
     ["destination-builder.js", "text/javascript; charset=utf-8"],
   ],
   ["/visual-pdf.js", ["visual-pdf.js", "text/javascript; charset=utf-8"]],
+  ["/studio.js", ["../studio.js", "text/javascript; charset=utf-8"]],
+  ["/studio.css", ["../studio.css", "text/css; charset=utf-8"]],
   ["/dashboard.css", ["dashboard.css", "text/css; charset=utf-8"]],
 ]);
 
@@ -116,7 +120,23 @@ export async function startDashboard(
             : error instanceof Error
               ? error.message.split(":")[0]
               : "";
+        const field =
+          (code === "recordUnknownField" || code === "workflowUnknownField") &&
+          error instanceof Error &&
+          error.message.startsWith(code + ":")
+            ? error.message.slice(code.length + 1)
+            : undefined;
+        const line =
+          code === "recordInputSyntax" && error instanceof Error
+            ? Number(error.message.slice(code.length + 1))
+            : undefined;
         json(response, 400, {
+          ...(line && Number.isSafeInteger(line) && line > 0 ? { line } : {}),
+          ...(field &&
+          field.length <= 1024 &&
+          !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(field)
+            ? { field }
+            : {}),
           code: Object.hasOwn(en, code) ? code : "unexpectedError",
         });
       });
@@ -187,6 +207,8 @@ export async function startDashboard(
       return json(response, 403, { code: "workflowOriginRejected" });
     const args = await body(request);
     let result;
+    if (typeof args.action === "string" && args.action.startsWith("studio-"))
+      return json(response, 200, await studioAction(db, args.action, args));
     if (typeof args.action === "string" && args.action.startsWith("builder-")) {
       return json(
         response,

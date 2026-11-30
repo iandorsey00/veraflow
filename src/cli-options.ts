@@ -61,6 +61,24 @@ const commands = {
     description:
       "Authorize (or revoke) autofill for one pinned workflow revision. Autofill may transmit or persist data.",
   },
+  "workflow-validate": {
+    args: ["workflow", "form"],
+    flags: ["destination", "state"],
+    description:
+      "Validate a workflow, blank form and pinned destination without registration.",
+  },
+  "workflow-inspect": {
+    args: ["workflow-id"],
+    flags: ["state", "revision"],
+    description:
+      "Export the portable definition and blank form for a registered revision.",
+  },
+  "workflow-discover": {
+    args: ["url"],
+    flags: ["acknowledge", "destination", "state"],
+    description:
+      "Inspect visible destination controls in an isolated Chromium session. An optional destination draft supplies approved navigation-only steps.",
+  },
   "workflow-add": {
     args: ["workflow", "form"],
     flags: ["state", "destination"],
@@ -473,6 +491,7 @@ export function diagnostic(reason: unknown) {
         message: `Invalid JSON or JSON5 near line ${detail}.`,
         line: Number(detail),
       };
+    case "workflowUnknownField":
     case "recordUnknownField":
     case "recordInvalidField":
     case "recordInputDuplicate":

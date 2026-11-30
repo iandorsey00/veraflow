@@ -26,13 +26,19 @@ import {
   destinationUrl,
   destinationPages,
   pinDestination,
+  validateBrowserInspection,
   DestinationSchemaError,
   type DestinationField,
   type DestinationPage,
   type DestinationTransition,
   type ConfiguredDestination,
 } from "./destination-spec";
-import type { InspectionPage, InspectionSnapshot } from "./inspection-page";
+import {
+  discoveryReport,
+  observedState,
+  type InspectionPage,
+  type InspectionSnapshot,
+} from "./inspection-page";
 import {
   readDestination,
   readWorkflow,
@@ -165,7 +171,7 @@ export class DestinationAuthoring {
       !session ||
       session.id !== id ||
       !session.opened ||
-      session.opened.page.isClosed()
+      !session.opened.available()
     )
       throw Error("inspectionClosed");
     return session as Session & { opened: Opened };
@@ -186,12 +192,19 @@ export class DestinationAuthoring {
           timer.unref();
         }),
       ]);
+    } catch (error) {
+      if (
+        session.opened?.available() === false &&
+        !(error instanceof Error && error.message === "inspectionTimedOut")
+      )
+        throw Error("inspectionClosed");
+      throw error;
     } finally {
       clearTimeout(timer);
     }
   }
 
-  private async open(raw: unknown, localOrigin: string, approved: unknown) {
+  async open(raw: unknown, localOrigin: string, approved: unknown) {
     if (approved !== true) throw Error("inspectionApprovalRequired");
     const url = destinationUrl(raw);
     if (!url || url.origin === localOrigin) throw Error("inspectionInvalidUrl");
@@ -240,9 +253,11 @@ export class DestinationAuthoring {
         true,
       );
       session.opened = opened;
-      opened.page.once("close", () => {
+      const ended = () => {
         if (this.session === session) void this.close();
-      });
+      };
+      opened.page.once("close", ended);
+      opened.page.once("crash", ended);
       stage = "initialization";
       const ready = await this.inspect(session, () =>
         opened.page.evaluate((key) => {
@@ -266,10 +281,17 @@ export class DestinationAuthoring {
     } catch (error) {
       const cause = error instanceof Error ? error.message : "";
       let code: string = inspectionFailures[stage];
-      if (cause === "inspectionTimedOut" || cause === "destinationNavigation")
+      if (
+        [
+          "inspectionTimedOut",
+          "destinationNavigation",
+          "inspectionAccessDenied",
+        ].includes(cause)
+      )
         code = cause;
       else if (
         cause === "inspectionClosed" ||
+        cause === "destinationBrowserClosed" ||
         session.abort.signal.aborted ||
         firstPage?.isClosed()
       )
@@ -290,13 +312,16 @@ export class DestinationAuthoring {
   }
 
   private async scan(session: ReturnType<DestinationAuthoring["get"]>) {
-    const { page, check } = session.opened;
+    const { page, check, documentStatus } = session.opened;
     check();
+    if ([401, 403, 429].includes(documentStatus() ?? 0))
+      throw Error("inspectionAccessDenied");
     this.touch(session);
     const snapshot = await page.evaluate((key) => {
       const inspection = (window as unknown as InspectionPage)[key];
       return { ...inspection.scan(), selected: inspection.selected() };
     }, session.token);
+    if (snapshot.accessDenied) throw Error("inspectionAccessDenied");
     for (const control of snapshot.controls) {
       // CSS candidates are checked in the document. Exact-label candidates
       // also use the same Playwright locator semantics as the executor.
@@ -310,7 +335,12 @@ export class DestinationAuthoring {
     }
     check();
     session.snapshot = snapshot;
-    return { session: session.id, url: session.url, ...snapshot };
+    return {
+      session: session.id,
+      url: session.url,
+      ...snapshot,
+      discovery: discoveryReport([observedState(snapshot, session.url)]),
+    };
   }
 
   private async refreshControls(
@@ -319,6 +349,8 @@ export class DestinationAuthoring {
     try {
       return await this.scan(session);
     } catch (error) {
+      if (error instanceof Error && error.message === "inspectionAccessDenied")
+        throw error;
       session.opened.check();
       if (session.opened.page.isClosed()) throw Error("inspectionClosed");
       this.report(
@@ -427,9 +459,16 @@ export class DestinationAuthoring {
   }> {
     const session = this.get(args.session);
     const form = this.form(args);
-    let pinned;
+    const partial = args.pageOnly === true;
+    let pinned: ConfiguredDestination | undefined;
+    let definition;
     try {
-      pinned = pinDestination(args.config);
+      if (partial && args.next)
+        definition = validateBrowserInspection(args.config);
+      else {
+        pinned = pinDestination(args.config);
+        definition = pinned.config;
+      }
     } catch (error) {
       return {
         issues: [
@@ -444,20 +483,19 @@ export class DestinationAuthoring {
       };
     }
     const snapshot = await this.refreshControls(session);
-    const pages = destinationPages(pinned.config);
+    const pages = destinationPages(definition);
     const config =
       args.pageOnly === true
         ? { ...pages[0], ...(args.page as DestinationPage) }
-        : pinned.config.version === 2
+        : definition.version === 2
           ? pages.find(({ id }) => id === args.pageId)
           : pages[0];
     if (!config) return { issues: [{ code: "destinationPageChanged" }] };
     // In a partial draft, check only the active page. Registration still
     // parses the whole pinned destination and requires evidence for every page.
-    const partial = args.pageOnly === true;
     if (
       partial &&
-      (pinned.config.version !== 1 ||
+      (definition.version !== 1 ||
         JSON.stringify([
           config.url,
           config.identity,
@@ -476,7 +514,7 @@ export class DestinationAuthoring {
       ? (args.next as DestinationPage | undefined)
       : pages[pages.indexOf(config) + 1];
     const pagePath =
-      partial || pinned.config.version === 2 ? config.id : undefined;
+      partial || definition.version === 2 ? config.id : undefined;
     const issues: Issue[] = [];
     const marker = await session.opened.page
       .locator("css=" + config.identity.selector)
@@ -484,7 +522,7 @@ export class DestinationAuthoring {
         (elements) =>
           elements.length === 1 &&
           (elements[0].matches(
-            "form, main, section, article, h1, h2, [role=main], [role=region]",
+            "form, main, section, article, h1, h2, dialog, [role=dialog], [role=main], [role=region]",
           ) ||
             (elements[0].matches("div") &&
               !!elements[0].querySelector("input, select, textarea"))),
@@ -505,7 +543,7 @@ export class DestinationAuthoring {
         .catch(() => -1)) < 0
     )
       issues.push({ code: "inspectionInvalidReady" });
-    if (!partial) {
+    if (!partial && pinned) {
       const revision = this.revisionIssue(pinned, args.baseline);
       if (revision) issues.push(revision);
     }
@@ -644,7 +682,7 @@ export class DestinationAuthoring {
     };
     if (pagePath) {
       const key = (page: DestinationPage, following?: DestinationPage) =>
-        this.pageKey(form, page, pinned.config.timeouts.fieldMs, following);
+        this.pageKey(form, page, definition.timeouts.fieldMs, following);
       // A different layout or mapping must pass live checks again. Evidence
       // is session-local and contains no site metadata or source values.
       if (!issues.length) {
@@ -673,7 +711,7 @@ export class DestinationAuthoring {
   private inspectionIdentity(
     raw: unknown,
     next = false,
-  ): Pick<DestinationPage, "url" | "identity"> {
+  ): Pick<DestinationPage, "url" | "identity" | "ready"> {
     const item = raw as Partial<DestinationPage> | null;
     if (!item || !destinationUrl(item.url))
       throw Error(next ? "inspectionNextUrl" : "inspectionInvalidUrl");
@@ -690,7 +728,15 @@ export class DestinationAuthoring {
       throw Error(
         next ? "inspectionNextIdentity" : "inspectionCurrentIdentity",
       );
-    return { url: item.url!, identity: item.identity };
+    if (
+      item.ready !== undefined &&
+      !checkableMapping({
+        fieldId: "ready",
+        locator: { by: "css", value: item.ready },
+      })
+    )
+      throw Error("inspectionInvalidReady");
+    return { url: item.url!, identity: item.identity, ready: item.ready };
   }
 
   private async selection(session: ReturnType<DestinationAuthoring["get"]>) {
@@ -964,7 +1010,13 @@ export class DestinationAuthoring {
           await this.inspect(session, () =>
             advanceConfigured(
               session.opened,
-              current,
+              {
+                ...current,
+                ...(Array.isArray((args.current as DestinationPage).fields) &&
+                !(args.current as DestinationPage).fields.length
+                  ? { fields: [] }
+                  : {}),
+              },
               next,
               transition,
               5000,
@@ -985,6 +1037,10 @@ export class DestinationAuthoring {
             [
               "destinationTransitionUnavailable",
               "destinationTransitionTimedOut",
+              "destinationLocatorMissing",
+              "destinationLocatorAmbiguous",
+              "inspectionClosed",
+              "inspectionTimedOut",
               "destinationPageChanged",
             ].includes(code)
               ? code

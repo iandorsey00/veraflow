@@ -228,11 +228,20 @@ export function startSession(template: Template): Session {
       : undefined;
   const saved = source?.responses;
   const names = captureFieldNames(template);
-  // Choices are entered first. Within each group, resolve conditions before dependent fields.
+  // Authored field definitions already appear in their declared order. Only
+  // inferred fields benefit from bringing condition controllers forward.
   const drivers = new Set(source?.conditionDrivers);
   const rank = (name: string) =>
     (controls.get(name)?.options ? 0 : 2) + (drivers.has(name) ? 0 : 1);
-  const ordered = source ? names.sort((a, b) => rank(a) - rank(b)) : names;
+  // Source field names may come from the parser cache shared with authoring.
+  const ordered = source
+    ? [
+        ...names.filter((name) => source.controls.has(name)),
+        ...names
+          .filter((name) => !source.controls.has(name))
+          .sort((a, b) => rank(a) - rank(b)),
+      ]
+    : names;
   const fields: Session["fields"] = ordered.map((name) => {
     const value = saved?.has(name)
       ? saved.get(name)!

@@ -19,6 +19,7 @@ type Target = ReturnType<typeof planDestination>[number];
 const failureCodes = new Set([
   "destinationPageChanged",
   "destinationBrowserUnavailable",
+  "destinationBrowserClosed",
   "destinationNavigation",
   "destinationLocatorMissing",
   "destinationLocatorAmbiguous",
@@ -38,6 +39,10 @@ const failureCodes = new Set([
 export function destinationFailure(error: unknown) {
   const code = error instanceof Error ? error.message : "";
   return failureCodes.has(code) ? code : "destinationInteractionFailed";
+}
+
+export function browserPageAvailable(page: Page) {
+  return !page.isClosed() && page.context().browser()?.isConnected() !== false;
 }
 
 function css(page: Page, value: string) {
@@ -205,14 +210,19 @@ export async function openConfigured(
 ) {
   const page = await context.newPage();
   const origin = new URL(config.url).origin;
+  let crashed = false;
+  page.on("crash", () => (crashed = true));
+  const available = () => !crashed && browserPageAvailable(page);
   let initial = true;
   let navigating = false;
   let reviewing = false;
   let currentUrl = config.url;
   let nextUrl: string | undefined;
   let requested = false;
+  let documentStatus: number | undefined;
   const check = () => {
     guard();
+    if (!available()) throw Error("destinationBrowserClosed");
     if (navigating || (page.url() !== currentUrl && page.url() !== nextUrl))
       throw Error("destinationNavigation");
   };
@@ -292,7 +302,10 @@ export async function openConfigured(
       ) {
         if (navigation && top && !reviewing) navigating = true;
         await route.abort();
-      } else await route.fulfill({ response });
+      } else {
+        if (navigation && top) documentStatus = response.status();
+        await route.fulfill({ response });
+      }
     } catch {
       await route.abort().catch(() => {});
     }
@@ -311,6 +324,7 @@ export async function openConfigured(
   } catch (error) {
     if (navigating) throw Error("destinationNavigation");
     guard();
+    if (!available()) throw Error("destinationBrowserClosed");
     throw error;
   } finally {
     signal?.removeEventListener("abort", cancel);
@@ -320,6 +334,8 @@ export async function openConfigured(
     context,
     page,
     check,
+    available,
+    documentStatus: () => documentStatus,
     armTransition(url: string) {
       check();
       if (!multipage || nextUrl || new URL(url).origin !== origin)
@@ -476,13 +492,24 @@ async function pageIsReady(
 
 export async function advanceConfigured(
   opened: Awaited<ReturnType<typeof openConfigured>>,
-  current: Pick<DestinationPage, "url" | "identity">,
+  current: Pick<DestinationPage, "url" | "identity"> &
+    Partial<Pick<DestinationPage, "fields">>,
   next: Pick<DestinationPage, "url" | "identity" | "ready">,
   transition: DestinationTransition,
   timeout: number,
   beforeClick: (handle: ElementHandle<Element>) => Promise<void>,
 ) {
   const { page, check } = opened;
+  const overlapping = current.fields?.length === 0 && current.url === next.url;
+  const nextMarker = css(page, next.identity.selector);
+  const atStart = async () => {
+    if (!(await pageIsReady(page, current))) return false;
+    if (current.url !== next.url) return true;
+    if (!overlapping)
+      return !(await pageIsReady(page, { ...next, ready: undefined }));
+    const count = await nextMarker.count();
+    return count === 0 || (count === 1 && !(await nextMarker.isVisible()));
+  };
   const deadline = performance.now() + timeout;
   const remaining = () => Math.max(1, deadline - performance.now());
   const handle = await transitionControl(
@@ -493,16 +520,10 @@ export async function advanceConfigured(
     check,
   );
   try {
-    if (
-      !(await pageIsReady(page, current)) ||
-      (current.url === next.url &&
-        (await pageIsReady(page, { ...next, ready: undefined })))
-    )
-      throw Error("destinationPageChanged");
+    if (!(await atStart())) throw Error("destinationPageChanged");
     await beforeClick(handle);
     check();
-    if (!(await pageIsReady(page, current)))
-      throw Error("destinationPageChanged");
+    if (!(await atStart())) throw Error("destinationPageChanged");
     if (performance.now() >= deadline)
       throw Error("destinationTransitionTimedOut");
     opened.armTransition(next.url);
@@ -520,6 +541,7 @@ export async function advanceConfigured(
       const arrived = await pageIsReady(page, next).catch(() => false);
       const previousStillVisible =
         arrived &&
+        !overlapping &&
         current.url === next.url &&
         (await pageIsReady(page, current).catch(() => true));
       if (arrived && !previousStillVisible && performance.now() < deadline) {
@@ -562,6 +584,7 @@ export async function executeConfigured(
   let retain = false;
   let writing = false;
   let operation: DestinationOperation | undefined;
+  let available: (() => boolean) | undefined;
   let activePage: string | undefined;
   let transitionAttempted = false;
   let pageTimer: ReturnType<typeof setTimeout> | undefined;
@@ -609,6 +632,7 @@ export async function executeConfigured(
       multipage,
     );
     const { page, check } = opened;
+    available = opened.available;
     for (const [index, step] of pages.entries()) {
       activePage = multipage ? step.id : undefined;
       transitionAttempted = false;
@@ -730,6 +754,7 @@ export async function executeConfigured(
         transitionAttempted = false;
       }
     }
+    check();
     keepReview(opened);
     retain = true;
     if (report.mismatches.length)
@@ -743,11 +768,15 @@ export async function executeConfigured(
       };
     return { kind: "autofilled", report };
   } catch (error) {
-    const code = signal.aborted
-      ? "executionInterrupted"
-      : performance.now() >= pageDeadline
-        ? "destinationTimedOut"
-        : destinationFailure(error);
+    const failure = destinationFailure(error);
+    const code =
+      signal.aborted || failure === "executionInterrupted"
+        ? "executionInterrupted"
+        : performance.now() >= pageDeadline
+          ? "destinationTimedOut"
+          : available?.() === false
+            ? "destinationBrowserClosed"
+            : failure;
     if (operation && checkpoint) {
       // Keep the original failure if the store is unavailable during recovery.
       await checkpoint({

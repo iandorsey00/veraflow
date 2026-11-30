@@ -1,15 +1,24 @@
-import { readDestinationExchange } from "./spec";
+import {
+  readDestinationExchange,
+  readWorkflow,
+  readWorkflowJSON,
+  validateWorkflowForm,
+} from "./spec";
+import {
+  DestinationSchemaError,
+  isPdfDestination,
+  validateBrowserInspection,
+} from "./destination-spec";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { CliError } from "../cli-options";
+import { CliError, diagnostic } from "../cli-options";
 import { recordInputLimit } from "../core/source-record";
 import { workflowAction, workflowStatus } from "./actions";
-import { dashboardPort, startDashboard } from "./dashboard";
-import { BrowserDestination } from "./destination";
+import { dashboardPort } from "./dashboard-port";
+import { discoveryReport } from "./inspection-page";
 import { definition } from "./engine";
 import { importResponseFile, ResponseInbox } from "./inbox";
 import { WorkflowDatabase } from "./store";
-import { WorkflowWorker } from "./worker";
 
 function defaultStateFolder() {
   if (process.env.VERAFLOW_WORKFLOW_HOME)
@@ -55,6 +64,7 @@ export async function runWorkflowCommand(
     "dashboard-port"?: string;
     headless?: boolean;
     "request-id"?: string;
+    "json-errors"?: boolean;
   },
   read: (path: string, limit: number) => Promise<string>,
   print: (value: unknown) => void,
@@ -89,11 +99,67 @@ export async function runWorkflowCommand(
     return;
   }
   const command = name.slice("workflow-".length);
+  const folder = flags.state ?? defaultStateFolder();
+  const fromFile = async <T>(file: string, operation: () => T | Promise<T>) => {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error instanceof DestinationSchemaError)
+        throw new CliError(
+          "invalidDestination",
+          `Invalid destination property ${error.property}${error.field ? " for " + JSON.stringify(error.field) : ""} · ${file}`,
+          {
+            file,
+            property: error.property,
+            field: error.field,
+          },
+        );
+      const { code, message, ...details } = diagnostic(error);
+      throw new CliError(code, message + " · " + file, { ...details, file });
+    }
+  };
   if (command === "destination")
     return print(
-      readDestinationExchange(await read(first, recordInputLimit), true),
+      await fromFile(first, async () =>
+        readDestinationExchange(await read(first, recordInputLimit), true),
+      ),
     );
-  const db = new WorkflowDatabase(flags.state ?? defaultStateFolder());
+  if (command === "discover" && !flags.acknowledge)
+    throw Error("inspectionApprovalRequired");
+  if (command === "validate") {
+    const supplied = flags.destination;
+    const workflowText = await read(first, recordInputLimit);
+    const destinationText =
+      supplied === undefined
+        ? undefined
+        : await fromFile(supplied, async () => {
+            const source = await read(supplied, recordInputLimit);
+            readDestinationExchange(source, true);
+            return source;
+          });
+    const workflow = await fromFile(first, () =>
+      readWorkflow(workflowText, true, destinationText),
+    );
+    const { validateDestination } = await import("./destination");
+    await fromFile(first, () => validateDestination(workflow.destination));
+    await fromFile(second, async () => {
+      validateWorkflowForm(workflow, await read(second, 4 * recordInputLimit));
+    });
+    const destination = workflow.destination;
+    if (isPdfDestination(destination)) {
+      const { validatePdf } = await import("./pdf-destination");
+      await fromFile(supplied ?? first, () => validatePdf(folder, destination));
+    }
+    return print({
+      ok: true,
+      id: workflow.id,
+      revision: workflow.revision,
+      ...("fingerprint" in destination
+        ? { destinationFingerprint: destination.fingerprint }
+        : {}),
+    });
+  }
+  const db = new WorkflowDatabase(folder);
   try {
     const action = (operation: string, args: Record<string, unknown>) =>
       workflowAction(db, operation, args);
@@ -110,6 +176,99 @@ export async function runWorkflowCommand(
         );
       case "status":
         return print(workflowStatus(db));
+      case "inspect": {
+        const { destinationConfig } = await import("./studio");
+        const { workflow, form } = definition(db.read(), first, flags.revision);
+        return print({
+          workflow: {
+            ...workflow,
+            destination: destinationConfig(workflow.destination),
+          },
+          form,
+          destinationFingerprint:
+            "fingerprint" in workflow.destination
+              ? workflow.destination.fingerprint
+              : undefined,
+        });
+      }
+      case "discover": {
+        const file = flags.destination;
+        const config =
+          file === undefined
+            ? undefined
+            : await fromFile(file, async () =>
+                validateBrowserInspection(
+                  readWorkflowJSON(
+                    await read(file, recordInputLimit),
+                    true,
+                    "invalidDestination",
+                  ),
+                ),
+              );
+        if (config && config.url !== first)
+          throw new CliError(
+            "inspectionInvalidUrl",
+            "Use the exact starting URL from the destination draft.",
+            { file, property: "url" },
+          );
+        const { BrowserDestination } = await import("./destination");
+        const { DestinationAuthoring } =
+          await import("./destination-authoring");
+        const browser = new BrowserDestination({ headless: true });
+        const inspection = new DestinationAuthoring(
+          db,
+          () => browser.inspectionContext(),
+          flags["json-errors"] ? () => {} : undefined,
+        );
+        const origin = `http://127.0.0.1:${dashboardPort}`;
+        try {
+          const opened = await inspection.open(
+            first,
+            origin,
+            flags.acknowledge,
+          );
+          const { session, discovery } = opened;
+          const pages = [
+            {
+              ...discovery.pages[0],
+              page: config?.version === 2 ? config.pages[0].id : undefined,
+            },
+          ];
+          if (config?.version === 2) {
+            for (const [index, current] of config.pages.entries()) {
+              if (!current.transition || current.fields.length) break;
+              const next = config.pages[index + 1];
+              const result = await inspection
+                .handle(
+                  "builder-transition",
+                  {
+                    session,
+                    approved: true,
+                    current,
+                    next,
+                    locator: current.transition.locator,
+                  },
+                  origin,
+                )
+                .catch((error) => {
+                  const { code, message } = diagnostic(error);
+                  throw new CliError(code, message, {
+                    page: current.id,
+                    locator: current.transition!.locator,
+                    file,
+                  });
+                });
+              if (!("discovery" in result))
+                throw Error("inspectionDiscoveryFailed");
+              pages.push({ ...result.discovery.pages[0], page: next.id });
+            }
+          }
+          return print(discoveryReport(pages));
+        } finally {
+          await inspection.close();
+          await browser.close();
+        }
+      }
       case "add":
         return print(
           await action("add", {
@@ -229,6 +388,7 @@ export async function runWorkflowCommand(
         return;
       }
       case "test": {
+        const { BrowserDestination } = await import("./destination");
         const adapter = new BrowserDestination({
           headless: true,
           stateFolder: db.folder,
@@ -243,6 +403,12 @@ export async function runWorkflowCommand(
         }
       }
       case "worker": {
+        const [{ BrowserDestination }, { WorkflowWorker }, { startDashboard }] =
+          await Promise.all([
+            import("./destination"),
+            import("./worker"),
+            import("./dashboard"),
+          ]);
         const port = flags["dashboard-port"] ?? String(dashboardPort);
         if (!/^\d{1,5}$/.test(port) || Number(port) > 65535)
           throw new CliError("usage", "Use a dashboard port from 0 to 65535.");

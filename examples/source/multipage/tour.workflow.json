@@ -1,0 +1,79 @@
+{
+  "format": "veraflow-workflow",
+  "version": 1,
+  "id": "tour",
+  "revision": "1",
+  "title": "Fictional tour request",
+  "scope": {
+    "outputId": "main"
+  },
+  "collection": {
+    "provider": "native-file"
+  },
+  "destination": {
+    "format": "veraflow-destination",
+    "version": 2,
+    "id": "fictional-tour",
+    "revision": "1",
+    "name": "Fictional tour request",
+    "url": "http://127.0.0.1:8766/normal/tour",
+    "timeouts": {
+      "fieldMs": 1500,
+      "runMs": 18000
+    },
+    "policy": {
+      "readback": "required",
+      "submission": "manual",
+      "navigation": "exact",
+      "sideEffects": "authorization-required"
+    },
+    "pages": [
+      {
+        "id": "listing",
+        "name": "Listing",
+        "url": "http://127.0.0.1:8766/normal/tour",
+        "identity": {
+          "title": "Fictional tour request",
+          "selector": "#listing"
+        },
+        "fields": [],
+        "timeoutMs": 10000,
+        "transition": {
+          "locator": {
+            "by": "css",
+            "value": "#open-tour"
+          },
+          "timeoutMs": 5000,
+          "approved": true
+        }
+      },
+      {
+        "id": "tour",
+        "name": "Tour notes",
+        "url": "http://127.0.0.1:8766/normal/tour",
+        "identity": {
+          "title": "Fictional tour request",
+          "selector": "#tour"
+        },
+        "ready": "#notes",
+        "timeoutMs": 10000,
+        "fields": [
+          {
+            "fieldId": "notes",
+            "locator": {
+              "by": "label",
+              "value": "Notes"
+            },
+            "action": "fill"
+          }
+        ]
+      }
+    ]
+  },
+  "policy": {
+    "autofill": "manual",
+    "defaults": "confirm",
+    "maxAttempts": 1,
+    "completion": "human-review"
+  }
+}

@@ -593,6 +593,23 @@ function newReport(destination: PdfDestination, loaded: LoadedPdf): PdfReport {
       output: "",
       digest: "",
       attempted: [],
+      ...(loaded.version === 2
+        ? {
+            evaluated: [],
+            placements: destination.pdf.fields.flatMap((row) =>
+              "page" in row
+                ? [
+                    {
+                      target: row.target,
+                      field: row.fieldId,
+                      page: row.page,
+                      ...(row.kind === "mark" ? { equals: row.equals } : {}),
+                    },
+                  ]
+                : [],
+            ),
+          }
+        : {}),
       populated: [],
       skipped: loaded.controls
         .filter(({ name }) => !targets.has(name))
@@ -620,10 +637,15 @@ async function renderPdf(
   for (const mapping of destination.pdf.fields) {
     const { fieldId, target } = mapping;
     beforeField(target);
-    pdf.attempted.push(target);
+    pdf.evaluated?.push(target);
     const value = Object.hasOwn(values, fieldId) ? values[fieldId] : undefined;
     if (typeof value !== "string") throw Error("destinationMissingInput");
     if ("kind" in mapping) {
+      if (mapping.kind === "mark" && value !== mapping.equals) {
+        pdf.skipped.push(target);
+        continue;
+      }
+      pdf.attempted.push(target);
       const proof = drawPlacement(
         pages[mapping.page - 1],
         mapping,
@@ -631,10 +653,7 @@ async function renderPdf(
         font,
         (text) => fontText(covered, text),
       );
-      if (!proof) {
-        pdf.skipped.push(target);
-        continue;
-      }
+      if (!proof) throw Error("pdfGenerationFailed");
       proofs.set(target, proof);
     } else if (loaded.version === 1) {
       const mapped = mapping.choices
@@ -643,6 +662,7 @@ async function renderPdf(
           : undefined
         : value;
       if (mapped === undefined) throw Error("pdfChoiceMapping");
+      pdf.attempted.push(target);
       fill(loaded.fields.get(target)!, mapped, font);
       expected.set(target, mapped);
     }

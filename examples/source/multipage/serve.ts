@@ -81,6 +81,23 @@ export async function serveMultipage(port = 8766) {
       return response.end(
         application("Final review", "review", review, submit),
       );
+    if (step === "tour")
+      return response.end(
+        application(
+          "Fictional tour request",
+          "listing",
+          `<button id="open-tour" type="button">Open tour form</button>
+      <section id="tour" role="dialog" hidden><h2>Tour details</h2></section>`,
+          `document.querySelector('#open-tour').onclick = () => {
+        const modal = document.querySelector('#tour');
+        modal.hidden = false;
+        setTimeout(() => {
+          modal.insertAdjacentHTML('beforeend', ${JSON.stringify(review)});
+          ${submit}
+        }, 100);
+      };`,
+        ),
+      );
     if (step === "steps")
       return response.end(
         application(

@@ -71,3 +71,13 @@ Use `gaps FORM [--record RECORD] [--output-id ID | --step N]` to report incomple
 For portable definitions, background inbox processing, and destination review, see [local workflow automation](workflow-automation.md).
 
 For the provider and questionnaire commands, see [integrated Google Forms questionnaires](questionnaire-connection.md).
+
+## Text-first workflow authoring
+
+- `workflow-discover URL --acknowledge [--destination FILE]` emits observed controls, locator candidates, identity markers and transition candidates as versioned JSON. An optional draft can specify approved navigation-only steps.
+- `workflow-validate WORKFLOW FORM [--destination FILE] [--state DIR]` validates the definition and its blank form with the registration rules. It leaves the library untouched. `--json-errors` reports available file, line, field and property details.
+- `workflow-inspect ID [--revision REV] [--state DIR]` exports the portable definition, its blank form and any pinned destination fingerprint. It leaves instance values out.
+
+The [fictional tour walkthrough](workflow-text-first.md) includes a translated form and an inspection through a same-address modal.
+
+The CLI and [interactive inspector](workflow-text-first.md#inspect-interactively) use the same observation report. A clearly identifiable denial returns `inspectionAccessDenied`.

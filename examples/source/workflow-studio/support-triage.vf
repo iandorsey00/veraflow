@@ -1,0 +1,27 @@
+--- veraflow 2
+{
+  "title": "Support triage",
+  "instructions": "Use fictional values in this example. Check the ticket ID against the source before delivery.",
+  "fields": {
+    "Ticket": {"type":"text","label":"Ticket ID","verify":true},
+    "Summary": {"type":"textarea","label":"What happened?"},
+    "Urgent": {"type":"boolean","label":"Service is blocked"}
+  }
+}
+---
+{{#output ticket "Ticket documentation"}}
+Ticket {{Ticket}}
+Summary: {{Summary}}
+{{when Urgent: 'Service is blocked.'}}
+{{/output}}
+
+{{#output prompt "Troubleshooting prompt"}}
+Suggest diagnostic steps for {{Ticket}}. Use the following notes:
+{{Summary}}
+{{/output}}
+
+{{#output escalation "Engineering escalation"}}
+Engineering escalation · {{Ticket}}
+{{when Urgent: 'Priority: service blocked' else: 'Priority: routine review'}}
+{{Summary}}
+{{/output}}

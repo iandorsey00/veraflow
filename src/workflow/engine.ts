@@ -1,6 +1,7 @@
 import {
   destinationInfo,
   isPinnedDestination,
+  isManualDestination,
   isPdfDestination,
   verifyDestinationPin,
   type DestinationOperation,
@@ -56,6 +57,13 @@ type PageReport = {
     output: string;
     digest: string;
     attempted: string[];
+    evaluated?: string[];
+    placements?: {
+      target: string;
+      field: string;
+      page: number;
+      equals?: string;
+    }[];
     populated: string[];
     skipped: string[];
     unsupported: string[];
@@ -329,7 +337,9 @@ async function reevaluate(
   }
   instance.retryFrom = instance.attempts.length;
   instance.state =
-    workflow.policy.autofill === "automatic" && !instance.manualRequeue
+    workflow.policy.autofill === "automatic" &&
+    !instance.manualRequeue &&
+    !isManualDestination(workflow.destination)
       ? "queued"
       : "ready";
 }
@@ -747,9 +757,21 @@ export function changeExecution(
   acknowledge = false,
 ) {
   const instance = findInstance(store, id);
+  const manual = isManualDestination(
+    store.definitions.find(
+      ({ workflow }) =>
+        workflow.id === instance.workflowId &&
+        workflow.revision === instance.revision,
+    )?.workflow.destination,
+  );
+  if (manual && (action === "queue" || action === "retry"))
+    throw Error("studioManualDestination");
   if (action === "queue" && instance.state === "ready")
     instance.state = "queued";
-  else if (action === "complete" && instance.state === "autofilled")
+  else if (
+    action === "complete" &&
+    (instance.state === "autofilled" || (manual && instance.state === "ready"))
+  )
     instance.state = "completed";
   else if (
     action === "cancel" &&
@@ -875,7 +897,11 @@ export function claimExecution(
       event(instance, "failed");
       return false;
     }
-    return !entry.paused && hasDestinationAuthorization(entry);
+    return (
+      !isManualDestination(entry.workflow.destination) &&
+      !entry.paused &&
+      hasDestinationAuthorization(entry)
+    );
   };
   const instance = store.instances.find(
     (entry) =>

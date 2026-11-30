@@ -1,11 +1,18 @@
 # Changelog
 
+## 0.33.0
+
+- Add responsive Workflow Studio for reusable forms and named outputs, with optional collection and destination automation.
+- Add structured CLI validation and inspection, interactive discovery export, and approved navigation-only steps.
+- Improve dashboard and PDF feedback. Preserve authored field order in the shared form engine, released separately as Web 0.6.2.
+- Integrations remains at 0.2.0. [Release notes / 发行说明](docs/binary-release-notes.md)
+
 ## 0.32.0
 
 - Add Fillable PDF destinations for AcroForms and Visual PDF destinations for non-fillable and scanned forms.
 - Author mappings and multipage placements in the Destination builder, preview sample data locally, and generate separate PDFs from verified records.
 - Pin authorization to the template, optional font, and destination revision. Check the generated document before publishing the output atomically.
-- Web stays at 0.6.1 and Integrations at 0.2.0. [Release notes / 发行说明](docs/binary-release-notes.md)
+- Web stays at 0.6.1 and Integrations at 0.2.0. [Published notes / 发布说明](https://github.com/iandorsey00/veraflow/releases/tag/v0.32.0)
 
 ## 0.31.0
 

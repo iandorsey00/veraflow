@@ -1,0 +1,14 @@
+--- veraflow 2
+{
+  "title": "看房说明",
+  "instructions": "请填写虚构看房申请的备注。",
+  "fields": {
+    "notes": {
+      "label": "看房备注",
+      "type": "textarea",
+      "verify": true
+    }
+  }
+}
+---
+Tour notes: {{notes}}

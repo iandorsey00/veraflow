@@ -1,0 +1,106 @@
+.workflow-studio {
+  width: min(1100px, calc(100vw - 24px));
+  /* Desktop's general dialog rule caps smaller prompts at 440 px. */
+  max-width: calc(100vw - 24px);
+  height: min(920px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 0;
+}
+.studio-header,
+.studio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.studio-header {
+  justify-content: space-between;
+}
+.workflow-studio nav {
+  margin-block: 8px 0;
+  padding-block: 8px;
+  border-block: 1px solid var(--line, currentColor);
+}
+.workflow-studio [aria-current="step"],
+.workflow-studio [aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.studio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.workflow-studio label:not(.studio-check) {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.workflow-studio label input:not([type="checkbox"]),
+.workflow-studio label textarea,
+.workflow-studio label select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.workflow-studio textarea {
+  resize: vertical;
+}
+.studio-rows {
+  padding: 0;
+  list-style: none;
+}
+.studio-rows > li {
+  padding-block: 12px;
+  border-top: 1px solid var(--line, currentColor);
+}
+.workflow-studio fieldset,
+.workflow-studio details {
+  min-width: 0;
+  margin-block: 8px;
+}
+.workflow-studio footer {
+  position: static;
+  flex-wrap: wrap;
+  margin: 0;
+  border-top: 1px solid var(--line, currentColor);
+  padding-block: 8px;
+}
+.workflow-studio footer span {
+  flex: 1 1 auto;
+}
+
+.workflow-studio[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.studio-top,
+.studio-stage,
+.workflow-studio footer {
+  min-width: 0;
+  padding-inline: clamp(12px, 3vw, 28px);
+}
+.studio-top {
+  padding-top: 12px;
+}
+.studio-stage {
+  overflow: auto;
+  padding-block: 12px;
+}
+.studio-loaded {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+[data-studio-feedback] {
+  white-space: pre-line;
+}
+.studio-field-actions {
+  grid-column: 1 / -1;
+}
+.studio-stage [data-studio-key="outputText"] {
+  min-height: 10rem;
+  display: block;
+}

@@ -58,3 +58,13 @@
 关于可移植定义、后台收件箱处理及目标页面复核，请参阅[本地工作流自动化](workflow-automation.zh-CN.md)。
 
 提供方与问卷命令见[集成 Google Forms 问卷](questionnaire-connection.zh-CN.md)。
+
+## 以文本为主的工作流编写
+
+- `workflow-discover URL --acknowledge [--destination FILE]` 将观察到的控件、定位器候选、身份标记及转页候选输出为带版本的 JSON。可用草稿指定已批准的仅导航步骤。
+- `workflow-validate WORKFLOW FORM [--destination FILE] [--state DIR]` 用注册规则校验定义及其空白表单，不修改工作流库。`--json-errors` 输出可用的文件、行号、字段及属性信息。
+- `workflow-inspect ID [--revision REV] [--state DIR]` 导出可移植定义、空白表单及固定的目标指纹，不包含实例值。
+
+[虚构看房示例](workflow-text-first.zh-CN.md)提供中文表单，并演示对同一网址中弹窗的检查。
+
+CLI 和[交互检查浏览器](workflow-text-first.zh-CN.md#交互检查)使用相同的观察报告。发现明确拒绝访问的页面时会返回 `inspectionAccessDenied`。

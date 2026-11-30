@@ -253,6 +253,7 @@ test("configured preflight, readback, navigation and interruption report the mut
       { mode: "immediate", code: "destinationReadbackMismatch", risk: true },
       { mode: "late", code: "destinationReadbackMismatch", risk: true },
       { mode: "navigation", code: "destinationNavigation", risk: true },
+      { mode: "browser-closed", code: "destinationBrowserClosed", risk: true },
       { mode: "cancel", code: "executionInterrupted", risk: true },
     ]) {
       const { instance, workflow, destination } = await prepare(
@@ -268,6 +269,8 @@ test("configured preflight, readback, navigation and interruption report the mut
           }
           if (scenario.mode === "cancel")
             config.url = local.site.origin + "/housing-missing.html";
+          if (scenario.mode === "browser-closed")
+            config.url = local.site.origin + "/housing.html";
         },
       );
       const claim = await db.update(async (state) => {
@@ -299,6 +302,14 @@ test("configured preflight, readback, navigation and interruption report the mut
             progress.applied
           )
             timer = setTimeout(() => abort.abort(), 45);
+          if (
+            scenario.mode === "browser-closed" &&
+            !Array.isArray(progress) &&
+            "field" in progress &&
+            progress.field === "full_name" &&
+            progress.applied
+          )
+            await browser.close();
         },
       );
       clearTimeout(timer);
@@ -322,6 +333,12 @@ test("configured preflight, readback, navigation and interruption report the mut
           attempt.operations?.some((field) => field.applied),
           scenario.mode,
         ).toBe(true);
+      if (scenario.mode === "browser-closed") {
+        expect(attempt.report?.checked).toEqual([]);
+        await expect(browser.reveal(instance.id)).rejects.toThrow(
+          "workflowReviewUnavailable",
+        );
+      }
       if (scenario.mode === "prefilled") {
         const opened = browser.reviewPage(instance.id)!;
         await expect(opened.locator("#pets")).not.toBeChecked();
@@ -388,15 +405,24 @@ test("offline questionnaire downloads the request and imports responses on the i
     const panel = page.locator(".instance");
     const primary = panel.locator(".instance-actions .primary");
     const dialog = page.getByRole("dialog");
+    const initialDownload = page.waitForEvent("download");
     await primary.click();
+    const preparedFilename = (await initialDownload).suggestedFilename();
+    await expect(dialog.getByRole("status")).toContainText(
+      "Questionnaire downloaded · " + preparedFilename,
+    );
     await expect(dialog).toContainText("offline questionnaire");
     await dialog.getByRole("button", { name: "Back" }).click();
     await expect(primary).toHaveText("Import response");
-    await expect(
-      panel
-        .locator(".questionnaire")
-        .getByRole("button", { name: "Download request" }),
-    ).toBeVisible();
+    const downloadRequest = panel
+      .locator(".questionnaire")
+      .getByRole("button", { name: "Download request" });
+    const requestDownload = page.waitForEvent("download");
+    await downloadRequest.click();
+    const filename = (await requestDownload).suggestedFilename();
+    await expect(page.locator("#feedback")).toContainText(
+      "Questionnaire downloaded · " + filename,
+    );
     await expect(panel.locator(".questionnaire")).not.toContainText(
       /\b(?:false|true)\b/,
     );

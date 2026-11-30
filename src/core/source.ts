@@ -147,7 +147,7 @@ const inlineClause = new RegExp(
 );
 const inlineElse = new RegExp(String.raw`\s+else\s*:\s*(${quoted})`, "uy");
 type Block = { id: string; label: string; text: string; line: number };
-function namedBlocks(
+export function namedBlocks(
   text: string,
   kind: "output" | "section" | "action",
   startLine: number,
@@ -1335,7 +1335,10 @@ export function parseSource(text: string): Source {
   return parsed;
 }
 
-function sourceWithHeader(header: Record<string, unknown>, body: string) {
+export function sourceWithHeader(
+  header: Record<string, unknown>,
+  body: string,
+) {
   return `--- veraflow 2\n${JSON.stringify(header, null, 2)}\n---\n${body}`;
 }
 export function sourceDefinitionText(text: string, title?: string) {

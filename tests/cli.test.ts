@@ -416,3 +416,56 @@ test("CLI can summarize a collect-only step and honor a later output scope", () 
   assert.deepEqual(output.missingRequired, ["legal_name"]);
   assert.deepEqual(output.missingOptional, ["reason_en"]);
 });
+
+test("CLI validates standalone workflow sources and exports the exact registered revision", (t) => {
+  const state = mkdtempSync(join(tmpdir(), "vf-workflow-authoring-"));
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  const workflow = fixture("multipage/tour.workflow.json");
+  const form = fixture("multipage/tour.vf");
+  const check = (args: string[], input?: string) =>
+    run([...args, "--state", state, "--json-errors"], input);
+  const validated = check(["workflow-validate", workflow, form]);
+  assert.equal(validated.status, 0, validated.stderr);
+  const result = JSON.parse(validated.stdout);
+  assert.equal(result.ok, true);
+  assert.match(result.destinationFingerprint, /^[a-f0-9]{64}$/);
+  assert.deepEqual(
+    JSON.parse(check(["workflow-status"]).stdout).definitions,
+    [],
+  );
+
+  const wrong = JSON.parse(readFileSync(workflow, "utf8"));
+  wrong.destination.pages[1].fields[0].fieldId = "typo";
+  const invalid = check(
+    ["workflow-validate", "-", form],
+    JSON.stringify(wrong),
+  );
+  assert.equal(invalid.status, 1);
+  assert.deepEqual(
+    (({ code, file, field }) => ({ code, file, field }))(
+      JSON.parse(invalid.stderr).error,
+    ),
+    { code: "workflowUnknownField", file: form, field: "typo" },
+  );
+  wrong.destination.pages[1].fields = [];
+  const invalidPath = check(
+    ["workflow-validate", "-", form],
+    JSON.stringify(wrong),
+  );
+  assert.equal(
+    JSON.parse(invalidPath.stderr).error.property,
+    "pages[2].fields",
+  );
+
+  const registered = check(["workflow-add", workflow, form]);
+  assert.equal(registered.status, 0, registered.stderr);
+  const inspected = check(["workflow-inspect", "tour", "--revision", "1"]);
+  assert.equal(inspected.status, 0, inspected.stderr);
+  const exported = JSON.parse(inspected.stdout);
+  assert.deepEqual(
+    exported.workflow,
+    JSON.parse(readFileSync(workflow, "utf8")),
+  );
+  assert.equal(exported.form, readFileSync(form, "utf8"));
+  assert.equal(exported.destinationFingerprint, result.destinationFingerprint);
+});

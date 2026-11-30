@@ -1,5 +1,5 @@
-import { executePdf, validatePdf } from "./pdf-destination";
 import {
+  browserPageAvailable,
   destinationFailure,
   executeConfigured,
   testConfigured,
@@ -7,15 +7,11 @@ import {
 import {
   verifyDestinationPin,
   isPdfDestination,
+  isManualDestination,
   type DestinationProgress,
 } from "./destination-spec";
 import { readFile } from "node:fs/promises";
-import {
-  chromium,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import {
   employmentValues,
   fillEmployment,
@@ -55,6 +51,7 @@ const targets = new Set([
 ]);
 
 export function validateDestination(destination: Workflow["destination"]) {
+  if (isManualDestination(destination)) return;
   if (destination.config || isPdfDestination(destination))
     return verifyDestinationPin(destination);
   if (
@@ -80,7 +77,12 @@ export class BrowserDestination implements DestinationAdapter {
   private browsers = new Map<boolean, Promise<Browser>>();
   private reviews = new Map<
     string,
-    { context: BrowserContext; page: Page; review?: () => void }
+    {
+      context: BrowserContext;
+      page: Page;
+      available?: () => boolean;
+      review?: () => void;
+    }
   >();
 
   constructor(private options: BrowserOptions = {}) {}
@@ -93,11 +95,13 @@ export class BrowserDestination implements DestinationAdapter {
       if (this.browsers.get(configured) !== current)
         return this.browser(configured);
     }
-    const launch = chromium.launch({
-      headless: this.options.headless ?? false,
-      timeout: 15000,
-      chromiumSandbox: configured,
-    });
+    const launch = import("playwright").then(({ chromium }) =>
+      chromium.launch({
+        headless: this.options.headless ?? false,
+        timeout: 15000,
+        chromiumSandbox: configured,
+      }),
+    );
     this.browsers.set(configured, launch);
     try {
       return await launch;
@@ -178,7 +182,9 @@ export class BrowserDestination implements DestinationAdapter {
 
   async test(destination: Workflow["destination"]) {
     validateDestination(destination);
+    if (isManualDestination(destination)) return;
     if (isPdfDestination(destination)) {
+      const { validatePdf } = await import("./pdf-destination");
       await validatePdf(this.pdfFolder(), destination);
       return;
     }
@@ -217,7 +223,10 @@ export class BrowserDestination implements DestinationAdapter {
     checkpoint?: (progress: DestinationProgress) => Promise<void>,
   ): Promise<Outcome> {
     const { destination, instanceId, record } = claim;
-    if (isPdfDestination(destination))
+    if (isManualDestination(destination))
+      return { kind: "failed", issue: { code: "studioManualDestination" } };
+    if (isPdfDestination(destination)) {
+      const { executePdf } = await import("./pdf-destination");
       return executePdf(
         this.pdfFolder(),
         destination,
@@ -226,6 +235,7 @@ export class BrowserDestination implements DestinationAdapter {
         signal,
         checkpoint,
       );
+    }
     if (destination.config)
       return executeConfigured(
         claim,
@@ -321,7 +331,7 @@ export class BrowserDestination implements DestinationAdapter {
 
   async reveal(instanceId: string) {
     const review = this.reviews.get(instanceId);
-    if (!review || review.page.isClosed())
+    if (!review || !(review.available?.() ?? browserPageAvailable(review.page)))
       throw Error("workflowReviewUnavailable");
     await review.page.bringToFront().catch(() => {
       throw Error("workflowReviewUnavailable");

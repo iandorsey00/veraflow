@@ -2,6 +2,8 @@
 
 [English](workflow-automation.md)
 
+[工作流工作室](workflow-studio.zh-CN.md)介绍如何为普通表单逐步添加可选的收集和自动化。
+
 [可填写 PDF 目标](pdf-destinations.zh-CN.md)介绍如何从已核验的记录填写本地 PDF，并在阅读器中复核生成的文件。
 
 [多页目标](multipage-destinations.zh-CN.md)介绍按顺序配置页面、转页授权和中断恢复。
@@ -82,3 +84,6 @@ scripts/veraflow workflow-stop on
 
 浏览器测试可在不访问线上服务的情况下运行已发布的 Google 适配器。将 `VERAFLOW_INTEGRATIONS_TEST_CHECKOUT` 设为 [VeraFlow Integrations v0.1.0](https://github.com/iandorsey00/veraflow-integrations/tree/v0.1.0) 源码的绝对路径，再运行 `npm run test:ui -- workflow-automation`。测试替身会调用实际适配器创建问卷并导出模拟答复。今后如需在线冒烟测试，请使用私有 Google Forms 和 Drive 账户。
 
+## 从 CLI 编写和排查
+
+使用[以文本为主的工作流编写](workflow-text-first.zh-CN.md)了解定义、浏览器检查、校验和修订版检查。控制台分别显示工作流与目标的修订版，并确认下载的问卷文件名。人工工作流的自动填写显示为「不适用」。保留已填写的浏览器以便人工复核。如果浏览器在执行中关闭，请去目标网站查看是否保存了草稿。

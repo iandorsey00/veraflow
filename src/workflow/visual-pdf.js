@@ -225,8 +225,8 @@ export function visualPdfEditor({ t, esc, config, fields, bytes, edited }) {
         rows.length
           ? `<ul class="visual-pdf-placements">${rows
               .map(
-                ({ fieldId, target }, index) =>
-                  `<li><button type="button" class="secondary" data-visual-select="${esc(target)}" aria-pressed="${row?.target === target}">${index + 1} · ${esc(native(fieldId)?.label ?? fieldId)}</button></li>`,
+                ({ fieldId, target, kind, equals }, index) =>
+                  `<li><button type="button" class="secondary" data-visual-select="${esc(target)}" aria-pressed="${row?.target === target}">${index + 1} · ${esc(native(fieldId)?.label ?? fieldId)}${kind === "mark" ? " · " + esc(native(fieldId)?.options.find(({ id }) => id === equals)?.label ?? equals) : ""}</button></li>`,
               )
               .join("")}</ul>`
           : ""

@@ -3,6 +3,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { serveDestinations } from "../../examples/source/destinations/serve";
 import { BrowserDestination } from "../../src/workflow/destination";
 import { DestinationAuthoring } from "../../src/workflow/destination-authoring";
@@ -369,7 +372,12 @@ test("interactive builder exports and registers two destinations for the existin
         });
       }
       const current = () => findInstance(db.read(), instanceId);
-      await expect.poll(() => current().state).toBe("autofilled");
+      await expect
+        .poll(() => Boolean(current().attempts.at(-1)?.finished), {
+          timeout: pin.config.timeouts.runMs + 3000,
+        })
+        .toBe(true);
+      expect(current().state).toBe("autofilled");
       expect(current().attempts[0].report).toEqual({
         checked: fields.map(([, id]) => id),
         mismatches: [],
@@ -845,5 +853,162 @@ test("inspection startup, navigation, initialization and discovery report safe d
     db.close();
     await new Promise<void>((resolve) => site.close(() => resolve()));
     await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("interactive discovery captures a modal without mappings and shares only observed metadata", async ({
+  page,
+}) => {
+  const local = await setup();
+  const site = createServer((req, res) => {
+    res.setHeader("Content-Type", "text/html");
+    if (req.url === "/denied")
+      return res
+        .writeHead(403)
+        .end("<title>Unavailable</title><main>For this fixture</main>");
+    if (req.url?.startsWith("/denied-title"))
+      return res.end("<title>Access to this page has been denied</title>");
+    res.end(`<title>Fictional listing</title><main id="listing">
+      <button id="tour" type="button">Open tour form</button>
+      <script>
+        document.querySelector("#tour").onclick = () => {
+          document.querySelector("main").insertAdjacentHTML("beforeend", \`
+            <section id="tour-form" role="dialog">
+              <label>Notes <textarea required id="notes">fictional-private-value</textarea></label>
+              <label>Time <select id="time"><option value="am">Morning</option></select></label>
+              <input type="hidden" value="fictional-hidden-token">
+              <input aria-label="API key" value="fictional-api-key">
+            </section>\`);
+        };
+      </script>
+    </main>`);
+  });
+  await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+  const { port } = site.address() as import("node:net").AddressInfo;
+  const origin = "http://127.0.0.1:" + port;
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async writeText(text: string) {
+          if (document.body.dataset.clipboardBlocked) throw Error("Blocked");
+          document.body.dataset.copiedDiscovery = text;
+        },
+      },
+    });
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  try {
+    await page.goto(local.dashboard.accessUrl);
+    await page.getByRole("button", { name: "Destination builder" }).click();
+    const builder = page.locator("#destination-builder");
+    const button = (name: string) =>
+      builder.getByRole("button", { name, exact: true });
+    const url = builder.locator("#builder-url");
+    await url.fill(origin + "/listing");
+    await button("Open inspection browser").click();
+    await expect(builder.locator("#builder-source-status")).toContainText(
+      "Choose a blank form",
+    );
+    await button("Capture current state").click();
+    await expect(builder).toContainText("Captured states · 1");
+    await button("Interact manually").click();
+    await local.browser.pages[0]
+      .getByRole("button", { name: "Open tour form" })
+      .click();
+    await button("Capture current state").click();
+    await expect(builder).toContainText("Captured states · 2");
+    await button("Copy discovery JSON").click();
+    await expect(builder.locator("#builder-discovery-feedback")).toHaveText(
+      "Discovery JSON copied to the clipboard.",
+    );
+    const copied = (await page
+      .locator("body")
+      .getAttribute("data-copied-discovery"))!;
+    const report = JSON.parse(copied);
+    expect(report).toMatchObject({
+      format: "veraflow-destination-discovery",
+      version: 1,
+      kind: "observations",
+    });
+    expect(report.pages.map(({ url }: { url: string }) => url)).toEqual([
+      origin + "/listing",
+      origin + "/listing",
+    ]);
+    expect(report.pages[0].controls).toEqual([]);
+    expect(report.pages[0].transitions).toContainEqual({
+      selector: "#tour",
+      label: "Open tour form",
+    });
+    expect(report.pages[1].controls).toEqual([
+      expect.objectContaining({
+        label: "Notes",
+        type: "textarea",
+        required: true,
+        candidates: expect.arrayContaining([{ by: "css", value: "#notes" }]),
+      }),
+      expect.objectContaining({
+        label: "Time",
+        choices: [{ label: "Morning", value: "am", enabled: true }],
+      }),
+    ]);
+    expect(report.pages[1].markers).toContainEqual({
+      selector: "#tour-form",
+      tag: "section",
+    });
+    expect(copied).not.toMatch(
+      /fictional-(?:private-value|hidden-token|api-key|url-token)|"session"|"approved"|"selected"/,
+    );
+    await page.evaluate(() => {
+      document.body.dataset.clipboardBlocked = "1";
+    });
+    await button("Copy discovery JSON").click();
+    await expect(builder.locator("#builder-discovery-feedback")).toContainText(
+      "Clipboard unavailable",
+    );
+    const download = page.waitForEvent("download");
+    await button("Download discovery JSON").click();
+    expect(
+      JSON.parse(await readFile((await (await download).path())!, "utf8")),
+    ).toEqual(report);
+    await button("Close inspection browser").click();
+    await expect(button("Copy discovery JSON")).toBeVisible();
+    await button("Clear captured states").click();
+
+    await url.fill(origin + "/denied-title");
+    await button("Open inspection browser").click();
+    await expect(builder.locator("#builder-status")).toContainText(
+      "The destination refused or limited access",
+    );
+    await expect(button("Copy discovery JSON")).toHaveCount(0);
+    const cli = fileURLToPath(
+      new URL("../../scripts/veraflow", import.meta.url),
+    );
+    // Playwright sets FORCE_COLOR while the calling environment can set
+    // NO_COLOR. Keep Node's conflicting color warning out of this CLI check.
+    const env = { ...process.env };
+    delete env.FORCE_COLOR;
+    delete env.NO_COLOR;
+    const denied = await promisify(execFile)(
+      process.execPath,
+      [
+        cli,
+        "workflow-discover",
+        origin + "/denied",
+        "--acknowledge",
+        "--state",
+        local.folder,
+        "--json-errors",
+      ],
+      { env },
+    ).catch((error: { stdout: string; stderr: string; code: number }) => error);
+    expect(denied.stdout).toBe("");
+    expect(denied).toMatchObject({ code: 1 });
+    expect(JSON.parse(denied.stderr)).toMatchObject({
+      format: "veraflow-error",
+      error: { code: "inspectionAccessDenied" },
+    });
+  } finally {
+    await local.close();
+    await new Promise<void>((resolve) => site.close(() => resolve()));
   }
 });

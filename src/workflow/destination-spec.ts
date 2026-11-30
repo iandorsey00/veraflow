@@ -112,6 +112,10 @@ export type ConfiguredDestination = {
 export type PinnedDestination = ConfiguredDestination | PdfDestination;
 export type WorkflowDestinationSpec = LegacyDestination | PinnedDestination;
 
+export function isManualDestination(destination?: WorkflowDestinationSpec) {
+  return destination?.adapter === "manual";
+}
+
 export function isPdfDestination(
   destination: WorkflowDestinationSpec,
 ): destination is PdfDestination {
@@ -134,7 +138,10 @@ export class DestinationSchemaError extends Error {
   }
 }
 
-function validateSinglePage(value: unknown): SinglePageDestination {
+function validateSinglePage(
+  value: unknown,
+  allowEmptyFields = false,
+): SinglePageDestination {
   const raw = object(value, [
     "format",
     "version",
@@ -195,7 +202,7 @@ function validateSinglePage(value: unknown): SinglePageDestination {
   );
   if (
     !Array.isArray(raw.fields) ||
-    !raw.fields.length ||
+    (!allowEmptyFields && !raw.fields.length) ||
     raw.fields.length > 100
   )
     throw new DestinationSchemaError("fields");
@@ -289,8 +296,11 @@ function validateSinglePage(value: unknown): SinglePageDestination {
   return raw as SinglePageDestination;
 }
 
-export function validateDestinationConfig(value: unknown): DestinationConfig {
-  if (object(value).version !== 2) return validateSinglePage(value);
+function validateBrowserDefinition(
+  value: unknown,
+  inspection = false,
+): DestinationConfig {
+  if (object(value).version !== 2) return validateSinglePage(value, inspection);
   const raw = object(value, [
     "format",
     "version",
@@ -330,7 +340,10 @@ export function validateDestinationConfig(value: unknown): DestinationConfig {
     const { id: _id, name: _name, timeoutMs, transition, ...mapping } = page;
     let checked: SinglePageDestination;
     try {
-      checked = validateSinglePage({ ...common, ...mapping, version: 1 });
+      checked = validateSinglePage(
+        { ...common, ...mapping, version: 1 },
+        inspection || index < pages.length - 1,
+      );
     } catch (error) {
       if (error instanceof DestinationSchemaError)
         throw new DestinationSchemaError(key + error.property, error.field);
@@ -383,6 +396,16 @@ export function validateDestinationConfig(value: unknown): DestinationConfig {
     }
   }
   return raw as MultipageDestination;
+}
+
+export function validateDestinationConfig(value: unknown): DestinationConfig {
+  return validateBrowserDefinition(value);
+}
+
+// Inspection can validate a partial draft before the final fields are known.
+// Only validateDestinationConfig may be used to pin an executable definition.
+export function validateBrowserInspection(value: unknown): DestinationConfig {
+  return validateBrowserDefinition(value, true);
 }
 
 function canonical(value: unknown): unknown {

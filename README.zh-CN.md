@@ -2,6 +2,8 @@
 
 [English](README.md) · 简体中文
 
+[工作流工作室](docs/workflow-studio.zh-CN.md)介绍如何为普通表单逐步添加可选的收集和自动化。
+
 [可视化 PDF 目标](docs/visual-pdf-destinations.zh-CN.md)说明如何在不可填写的 PDF 或扫描件上放置字段。
 
 [可填写 PDF 目标](docs/pdf-destinations.zh-CN.md)介绍如何从已核验的记录填写本地 PDF，并在阅读器中复核生成的文件。
@@ -35,7 +37,7 @@ JSON 是记录交换格式。直接填写表单时，工作记录保存在内存
 
 ## 安装
 
-从 [v0.32.0 预览版发布页](https://github.com/iandorsey00/veraflow/releases/tag/v0.32.0) 下载适合你的安装包。使用发布页上的 `SHA256SUMS.txt` 核对下载文件。桌面版可独立运行。可选的工作流后台进程和命令行需在源码目录中使用 Node.js 24。
+从 [v0.33.0 预览版发布页](https://github.com/iandorsey00/veraflow/releases/tag/v0.33.0) 下载适合你的安装包。使用发布页上的 `SHA256SUMS.txt` 核对下载文件。桌面版可独立运行。可选的工作流后台进程和命令行需在源码目录中使用 Node.js 24。
 
 - **macOS 12 或更新版本**：Apple 芯片选 `macos-arm64.zip`，Intel 芯片选 `macos-x64.zip`。解压后将 VeraFlow.app 移到「应用程序」。预览版使用临时签名（ad hoc）封存应用包，尚无 Developer ID 签名和 Apple 公证。确认下载来源及校验值后，如 macOS 要求授权，请先尝试打开应用，再前往「系统设置 → 隐私与安全性 → 仍要打开」。跨应用采集和粘贴需要「辅助功能」权限。[Apple 的打开应用指南](https://support.apple.com/zh-cn/102445)
 - **Windows**：运行 `windows-x64-setup.exe`。Windows 可能提示发布者未知。如果系统缺少 WebView2，安装程序可能会安装它。
@@ -70,6 +72,8 @@ Windows 默认输出快捷键为 **Ctrl+Alt+X**，macOS 为 **Cmd+Opt+X**。其�
 可在设置中启用 **会话窗口置顶**，在其他应用中工作时仍能看到表单。暂停回到首页时会解除置顶。[五分钟住房申请演示](examples/source/housing-demo.zh-CN.md)。发布页提供 `VeraFlow_Demo.zip`。[显示器换货演示](examples/source/service-demo.zh-CN.md)介绍批量提取、候选值审阅和字段核对。
 
 在 macOS 上，**另存为 PDF…** 可先审阅 Markdown，再使用已安装的 Pandoc 与 XeLaTeX 在本地转换。也可保存可编辑的 Markdown。[设置步骤与虚构简历演示](examples/source/pdf-demo.zh-CN.md) · [命令行用法](examples/source/pdf-demo.zh-CN.md#在命令行中运行)
+
+[以文本为主的工作流编写](docs/workflow-text-first.zh-CN.md)包含仅导航目标和中文问卷的完整 CLI 示例。[开发状态](docs/development-state.zh-CN.md)记录本地第 4、5 阶段及下一项验收。
 
 可用 [VeraFlow 命令行](docs/cli.zh-CN.md) 检查表单、校验和合并记录、审阅提取证据，并通过脚本或 AI 工具生成输出。
 

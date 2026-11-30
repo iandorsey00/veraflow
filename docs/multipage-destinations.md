@@ -39,3 +39,9 @@ npm run test:ui -- --workers=2 multipage-destination
 ```
 
 Keep the original experiment state if you want to retain its results. The automated tests create their own isolated state.
+
+## Navigation-only steps
+
+An intermediate page can have `"fields": []` when it has an explicitly approved transition. The final page still needs mappings. On a same-address navigation-only reveal, the current marker can stay visible. The next marker must be uniquely visible after the click and must have been absent or hidden beforehand. The expected URL, title, marker and readiness selector still apply. The worker records the transition intent before clicking, even when the page has no field writes.
+
+A browser closure during a recorded write or transition leaves an uncertain attempt. Check the external destination for drafts or saved information before acknowledging any retry. The [fictional tour](workflow-text-first.md) exercises an approved same-address reveal with delayed controls.

@@ -1,6 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { BrowserDestination } from "../../src/workflow/destination";
+import { DestinationAuthoring } from "../../src/workflow/destination-authoring";
+import { WorkflowDatabase } from "../../src/workflow/store";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serveMultipage } from "../../examples/source/multipage/serve";
@@ -268,8 +273,12 @@ test("visual multipage authoring exports and executes through the source-checkou
     expect((await worker.find(id))?.attempts).toEqual([]);
     await authorize(worker, "visual-housing", pin.fingerprint);
     await expect
-      .poll(async () => (await worker.find(id))?.state, { timeout: 10000 })
-      .toBe("autofilled");
+      .poll(
+        async () => Boolean((await worker.find(id))?.attempts.at(-1)?.finished),
+        { timeout: pin.config.timeouts.runMs + 3000 },
+      )
+      .toBe(true);
+    expect((await worker.find(id))?.state).toBe("autofilled");
     const attempt = (await worker.find(id))!.attempts[0];
     expect(attempt.destination?.fingerprint).toBe(pin.fingerprint);
     expect(attempt.report).toEqual({
@@ -544,6 +553,134 @@ test("visual multipage draft recovery keeps earlier mappings and repairs incompl
     await expect(nav).toHaveCount(3);
   } finally {
     await worker.stop();
+    await site.close();
+    await rm(state, { recursive: true, force: true });
+  }
+});
+
+test("CLI observes delayed modal controls after approved navigation-only steps; worker fills and retains the page", async ({
+  request,
+}) => {
+  test.setTimeout(45000);
+  const state = await mkdtemp(join(tmpdir(), "veraflow-tour-"));
+  const site = await serveMultipage(0);
+  const worker = await startWorker(state, request);
+  try {
+    const config = await fixtureConfig(site.origin);
+    config.id = "fictional-tour";
+    config.url = site.origin + "/normal/tour";
+    config.pages = [
+      {
+        ...config.pages[0],
+        url: config.url,
+        identity: { title: "Fictional tour request", selector: "#listing" },
+        fields: [],
+        transition: {
+          approved: true,
+          locator: { by: "css", value: "#open-tour" },
+          timeoutMs: 5000,
+        },
+      },
+      {
+        ...config.pages[2],
+        url: config.url,
+        identity: { title: "Fictional tour request", selector: "#tour" },
+        ready: "#notes",
+      },
+    ];
+    const draft = structuredClone(config);
+    draft.pages[1].fields = [];
+    expect(() => readDestination(JSON.stringify(draft))).toThrow(
+      "invalidDestination",
+    );
+    const definitionPath = join(state, "tour-draft.json");
+    await writeFile(definitionPath, JSON.stringify(draft));
+    const args = [
+      file("scripts/veraflow"),
+      "workflow-discover",
+      config.url,
+      "--destination",
+      definitionPath,
+      "--acknowledge",
+      "--state",
+      state,
+    ];
+    const { stdout } = await promisify(execFile)(process.execPath, args);
+    const result = JSON.parse(stdout);
+    expect(result.format).toBe("veraflow-destination-discovery");
+    expect(
+      result.pages.map(({ controls }: { controls: { label: string }[] }) =>
+        controls.map(({ label }) => label),
+      ),
+    ).toEqual([[], ["Notes"]]);
+    expect(result.pages[0].transitions).toContainEqual({
+      selector: "#open-tour",
+      label: "Open tour form",
+    });
+    expect(stdout).not.toContain("Previous notes");
+    const wrongDraft = structuredClone(draft);
+    wrongDraft.pages[0].transition!.locator.value = "#missing";
+    await writeFile(definitionPath, JSON.stringify(wrongDraft));
+    await expect(
+      promisify(execFile)(process.execPath, [...args, "--json-errors"]),
+    ).rejects.toMatchObject({
+      stderr: expect.stringContaining("destinationLocatorMissing"),
+    });
+
+    const id = await register(worker, config);
+    await worker.act("execution", { id, transition: "queue" });
+    await expect
+      .poll(async () => (await worker.find(id))?.state, {
+        timeout: config.timeouts.runMs + 3000,
+      })
+      .toBe("autofilled");
+    const attempt = (await worker.find(id))!.attempts[0];
+    expect(attempt.report).toEqual({ checked: ["notes"], mismatches: [] });
+    expect(attempt.pages?.[0]).toMatchObject({ transition: "verified" });
+    await worker.act("reveal", { id });
+    expect(site.counts()).toMatchObject({
+      saves: 0,
+      submissions: 0,
+      unsafeRequests: [],
+    });
+  } finally {
+    await worker.stop();
+    await site.close();
+    await rm(state, { recursive: true, force: true });
+  }
+});
+
+test("closing the Chromium inspection page reports closure and allows a fresh inspection", async () => {
+  const site = await serveMultipage(0);
+  const state = await mkdtemp(join(tmpdir(), "veraflow-inspection-closed-"));
+  const db = new WorkflowDatabase(state);
+  const adapter = new BrowserDestination({ headless: true });
+  let closePage: (() => Promise<void>) | undefined;
+  const inspection = new DestinationAuthoring(db, async () => {
+    const context = await adapter.inspectionContext();
+    context.once("page", (page) => {
+      closePage = () => page.close();
+    });
+    return context;
+  });
+  try {
+    const url = site.origin + "/normal/tour";
+    const origin = "http://127.0.0.1:49337";
+    const first = await inspection.open(url, origin, true);
+    await closePage!();
+    await expect(
+      inspection.handle("builder-refresh", { session: first.session }, origin),
+    ).rejects.toThrow("inspectionClosed");
+    const second = await inspection.open(url, origin, true);
+    expect(second.session).not.toBe(first.session);
+    expect(second.transitions).toContainEqual({
+      selector: "#open-tour",
+      label: "Open tour form",
+    });
+  } finally {
+    await inspection.close();
+    await adapter.close();
+    db.close();
     await site.close();
     await rm(state, { recursive: true, force: true });
   }

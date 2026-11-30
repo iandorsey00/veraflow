@@ -1,15 +1,23 @@
-## Desktop and CLI 0.32.0
+## Desktop and CLI 0.33.0
 
-The **Destination builder** can now populate local PDFs from verified records. **Fillable PDF** discovers and maps AcroForm controls. **Visual PDF** places text and conditional checkmarks on non-fillable and scanned pages, with local sample previews and support for cropped and rotated pages. [Fillable PDF](https://github.com/iandorsey00/veraflow/blob/main/docs/pdf-destinations.md) · [Visual PDF](https://github.com/iandorsey00/veraflow/blob/main/docs/visual-pdf-destinations.md)
+Workflow Studio creates reusable forms with multiple outputs and keeps the controls in reach while editing. The dashboard can register forms for local review, offline questionnaires, or separately authorized destinations.
 
-The worker requires a separately running source checkout with Node.js 24. Local PDF previews use PDF.js from that checkout, and PDF generation needs no Chromium. Structural readback checks saved field values or the added page streams. Always review appearance in a PDF reader. Signed, encrypted, XFA and active-content PDFs are unsupported. Web stays at 0.6.1 and Integrations at 0.2.0.
+The source-checkout CLI validates workflows before registration, inspects exact revisions and exports structured destination discovery. Interactive inspection can copy or download the same report, including states observed before and after a form opens. Configured navigation-only steps remain subject to authorization, verification, readback and human review.
 
-macOS packages use ad hoc signatures without Developer ID or notarization. The Windows installer has no publisher signature. Compare downloads with `SHA256SUMS.txt`. Updater artifacts carry the established VeraFlow update signatures.
+Confirm the destination’s business requirements independently when mapping observed fields. Human-assisted checkpoints and Boolean display formatting remain deferred.
 
-## 桌面版和命令行 0.32.0
+The CLI and worker run from the source checkout with Node.js 24. Web 0.6.2 ships separately to carry the shared field-order change into standalone forms. Integrations remains at 0.2.0.
 
-**目标配置向导**现在可使用已核验记录填写本地 PDF。**可填写 PDF**会识别并映射 AcroForm 控件。**可视化 PDF**可以在不可填写的 PDF 或扫描件上放置文字与条件对勾，支持本地样例预览以及裁剪或旋转的页面。[可填写 PDF](https://github.com/iandorsey00/veraflow/blob/main/docs/pdf-destinations.zh-CN.md) · [可视化 PDF](https://github.com/iandorsey00/veraflow/blob/main/docs/visual-pdf-destinations.zh-CN.md)
+macOS bundles use ad hoc signing. Developer ID and notarization are unavailable for this preview. Windows has no publisher signature. Compare downloads against `SHA256SUMS.txt`. Updater artifacts use the established VeraFlow update signing key.
 
-后台进程需使用 Node.js 24 从源码目录单独运行。本地预览使用该目录中的 PDF.js，生成 PDF 无需 Chromium。结构读回核对已保存的字段值或新加入的页面内容流，请在 PDF 阅读器中复核实际效果。不支持已签名、加密、XFA 或含活动内容的 PDF。网页版保持 0.6.1，Integrations 保持 0.2.0。
+## 桌面版和命令行 0.33.0
 
-macOS 安装包采用临时签名，尚无 Developer ID 签名或公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包继续使用核流现有的更新签名。
+工作流工作室可创建带多个输出的可复用表单，并在编辑时保留常用操作。控制台可注册表单，用于本地复核、离线问卷或单独授权的目标。
+
+从源码运行的 CLI 可在注册前校验工作流、检查精确修订版并导出结构化目标检查结果。交互检查也可复制或下载同一格式的报告，包括表单展开前后观察到的状态。配置的仅导航步骤仍受授权、核验、读回和人工复核约束。
+
+映射观察到的字段前，请另行确认目标端的业务规则。人工接续检查点与布尔值显示格式仍延后。
+
+命令行及工作进程须通过 Node.js 24 从源码目录运行。Web 0.6.2 单独发布，将共享字段顺序修正带入独立表单。Integrations 保持 0.2.0。
+
+macOS 应用包采用临时签名。本预览版尚无 Developer ID 签名或 Apple 公证。Windows 安装包无发布者签名。请使用 `SHA256SUMS.txt` 核对下载文件。更新包使用核流现有的更新签名密钥。

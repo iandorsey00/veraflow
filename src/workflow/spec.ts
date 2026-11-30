@@ -189,6 +189,8 @@ function readWorkflowDestination(
   file: string | undefined,
   authoring: boolean,
 ): WorkflowDestinationSpec {
+  if ((value === null || value === undefined) && file === undefined)
+    return { adapter: "manual", id: "manual", fields: {}, pages: [] };
   const raw = object(value);
   if (raw.format === pdfFormat && file === undefined) return pinPdf(raw);
   if (raw.format === "veraflow-destination" && file === undefined)
@@ -270,8 +272,11 @@ export function validateWorkflowForm(workflow: Workflow, content: string) {
     ...Object.keys(workflow.transformations ?? {}),
     ...Object.keys((workflow.sourceMapping?.fields ?? {}) as object),
   ];
-  if (ownerFields.some((name) => !source.fields.includes(name)))
-    throw Error("workflowUnknownField");
+  const unknownField = ownerFields.find(
+    (name) => !source.fields.includes(name),
+  );
+  if (unknownField !== undefined)
+    throw Error("workflowUnknownField:" + unknownField);
   if (
     isPdfDestination(workflow.destination) &&
     workflow.destination.adapter === "pdf-overlay"

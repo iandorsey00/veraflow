@@ -791,8 +791,8 @@ test("dispatch exchange shares candidate fields, response values, and ordered ou
   core.prepareWorkflow(session, true);
   assert.equal(source.defaultOutput, "log");
   const fields = core.extractionFields(session);
-  assert.deepEqual(fields.fields.map(({ id }) => id), ["route", "reference", "tracking", "delivery_code"]);
-  assert.deepEqual(fields.fields[0].options.map(({ id }) => id), ["ground", "air"]);
+  assert.deepEqual(fields.fields.map(({ id }) => id), ["reference", "route", "tracking", "delivery_code"]);
+  assert.deepEqual(fields.fields.find(({ id }) => id === "route").options.map(({ id }) => id), ["ground", "air"]);
 
   function desktopCli(...args) {
     return execFileSync(process.execPath, [

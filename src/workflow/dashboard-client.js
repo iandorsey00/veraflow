@@ -1,7 +1,16 @@
+import { workflowStudio } from "/studio.js";
+
 import { destinationBuilder } from "/destination-builder.js";
 
 const labels = {
+  studio: ["Workflow Studio", "工作流工作室"],
+  studioEdit: ["Open in Studio", "在工作室打开"],
+  studioWorking: ["Download form for review", "下载表单以复核"],
   destinationBuilder: ["Destination builder", "目标配置向导"],
+  inspectionAccessDenied: [
+    "The destination refused or limited access. Discovery stopped.",
+    "目标网站拒绝或限制了访问，检查已停止。",
+  ],
   inspectionClosed: [
     "The inspection browser is closed. Reopen it to continue.",
     "检查浏览器已关闭。请重新打开以继续。",
@@ -467,6 +476,11 @@ const labels = {
   executionFinishedAt: ["Finished", "结束时间"],
   executionDuration: ["Duration", "耗时"],
   seconds: ["s", "秒"],
+  milliseconds: ["ms", "毫秒"],
+  pdfEvaluated: ["Placements evaluated", "已评估的放置项"],
+  pdfPlacementPage: ["Page", "页码"],
+  pdfConditionUnmet: ["Marks omitted by condition", "因条件未满足而省略的标记"],
+  pdfWriteAttempts: ["Placement writes attempted", "尝试写入的放置项"],
   diagnosticJson: ["Diagnostic JSON", "诊断 JSON"],
   copyJson: ["Copy JSON", "复制 JSON"],
   jsonCopied: ["Diagnostic JSON copied.", "已复制诊断 JSON。"],
@@ -475,6 +489,22 @@ const labels = {
     "无法访问剪贴板。请手动复制选中的 JSON。",
   ],
   revisionLabel: ["Revision", "修订版"],
+  workflowRevision: ["Workflow revision", "工作流修订版"],
+  requestDownloaded: ["Questionnaire downloaded", "已下载问卷"],
+  recordInputSyntax: [
+    "Choose a JSON or JSON5 record containing field values. Check the file for syntax errors. To open a VeraFlow form, use Workflow Studio.",
+    "请选择包含字段值的 JSON 或 JSON5 记录，并检查文件语法。若要打开核流表单，请使用工作流工作室。",
+  ],
+  sourceLine: ["Line", "行"],
+  stageNotApplicable: ["Does not apply", "不适用"],
+  recordUnknownField: [
+    "This field is absent from the form. Check the imported record’s field names.",
+    "表单中没有此字段。请检查导入记录的字段名称。",
+  ],
+  workflowUnknownField: [
+    "Add this field to the form or correct its workflow mapping.",
+    "请在表单中添加此字段，或更正其工作流映射。",
+  ],
   previousExecution: [
     "Previous attempt · another run is queued",
     "上次运行 · 新一轮已排队",
@@ -800,6 +830,10 @@ const labels = {
     "Check that the destination mappings provide the selected branch’s required fields.",
     "请检查目标映射是否包含当前分支所需字段。",
   ],
+  destinationBrowserClosed: [
+    "The browser closed before the interaction finished. Check the destination for saved changes before retrying.",
+    "交互完成前浏览器已关闭。重试前请检查目标是否已保存更改。",
+  ],
   destinationBrowserUnavailable: [
     "Chromium is unavailable. Check the worker’s browser setup.",
     "Chromium 不可用。请检查后台进程的浏览器配置。",
@@ -940,8 +974,20 @@ async function api(action, args = {}, keepalive = false) {
     ...(action ? { body: JSON.stringify({ action, ...args }) } : {}),
   });
   const result = await response.json();
-  if (!response.ok) throw Error(result.code);
+  if (!response.ok)
+    throw Object.assign(Error(result.code), {
+      field: result.field,
+      line: result.line,
+    });
   return result;
+}
+
+function errorText(error) {
+  return (
+    t(error.message) +
+    (error.field === undefined ? "" : " · " + error.field) +
+    (error.line === undefined ? "" : " · " + t("sourceLine") + " " + error.line)
+  );
 }
 
 async function pdfBytes(action, args) {
@@ -1212,6 +1258,30 @@ function attemptPages(attempt, labels) {
 
 function attemptView(attempt, labels) {
   if (!attempt) return "";
+  const pdfMetadata = attempt.report?.pdf?.placements;
+  if (pdfMetadata) {
+    labels = {
+      ...labels,
+      ...Object.fromEntries(
+        pdfMetadata.map(({ target, field, page, equals }) => [
+          target,
+          [
+            labels[field] ?? field,
+            t("pdfPlacementPage") + " " + page,
+            ...(equals === undefined ? [] : ["= " + equals]),
+          ].join(" · "),
+        ]),
+      ),
+    };
+  }
+  const elapsedMs = Math.max(
+    0,
+    Date.parse(attempt.finished) - Date.parse(attempt.started),
+  );
+  const duration =
+    elapsedMs < 100
+      ? elapsedMs + " " + t("milliseconds")
+      : (elapsedMs / 1000).toFixed(1) + " " + t("seconds");
   const result = {
     autofilled: "executionAutofilled",
     failed: "executionFailed",
@@ -1234,7 +1304,7 @@ function attemptView(attempt, labels) {
       ${
         attempt.finished
           ? `<div><dt>${t("executionFinishedAt")}</dt><dd>${dateTime(attempt.finished)}</dd></div>
-      <div><dt>${t("executionDuration")}</dt><dd>${Math.max(0, (Date.parse(attempt.finished) - Date.parse(attempt.started)) / 1000).toFixed(1)} ${t("seconds")}</dd></div>`
+      <div><dt>${t("executionDuration")}</dt><dd>${esc(duration)}</dd></div>`
           : ""
       }
       ${
@@ -1246,7 +1316,7 @@ function attemptView(attempt, labels) {
             : ""
       }
     </dl>
-    ${attempt.destination ? `<p>${esc(attempt.destination.name)} · ${t("revisionLabel")} ${esc(attempt.destination.revision)}</p><p class="muted">${t(attempt.destination.kind === "pdf" ? (attempt.destination.visual ? "pdfVisualReviewLimit" : "pdfReviewLimit") : "destinationSideEffects")}</p>` : ""}
+    ${attempt.destination ? `<p>${esc(attempt.destination.name)} · ${t("destinationRevision")} ${esc(attempt.destination.revision)}</p><p class="muted">${t(attempt.destination.kind === "pdf" ? (attempt.destination.visual ? "pdfVisualReviewLimit" : "pdfReviewLimit") : "destinationSideEffects")}</p>` : ""}
     ${
       attempt.destination?.pages
         ? attemptPages(attempt, labels)
@@ -1266,9 +1336,10 @@ function attemptView(attempt, labels) {
     ${
       pdf
         ? `<dl class="metrics">
-      <div><dt>${t("pdfAttempted")}</dt><dd>${pdf.attempted.length}</dd></div>
+      ${pdf.evaluated ? `<div><dt>${t("pdfEvaluated")}</dt><dd>${pdf.evaluated.length}</dd></div>` : ""}
+      <div><dt>${t(pdf.evaluated ? "pdfWriteAttempts" : "pdfAttempted")}</dt><dd>${pdf.attempted.length}</dd></div>
       <div><dt>${t("pdfPopulated")}</dt><dd>${pdf.populated.length}</dd></div>
-      <div><dt>${t("pdfSkipped")}</dt><dd>${pdf.skipped.length + (pdf.skipped.length ? " · " + esc(pdf.skipped.join(", ")) : "")}</dd></div>
+      <div><dt>${t(pdf.evaluated ? "pdfConditionUnmet" : "pdfSkipped")}</dt><dd>${pdf.skipped.length + (pdf.skipped.length ? " · " + esc(names(labels, pdf.skipped)) : "")}</dd></div>
       ${pdf.unsupported.length ? `<div><dt>${t("pdfUnsupported")}</dt><dd>${esc(pdf.unsupported.join(", "))}</dd></div>` : ""}
     </dl>${pdf.output ? `<p class="record-value">${t("pdfOutputPath")} · ${esc(pdf.output)}</p>` : ""}`
         : ""
@@ -1339,6 +1410,7 @@ function progressView(
   blockedForValues,
   blockedForVerification,
   suspended,
+  manual,
 ) {
   const { state, activity } = instance;
   const has = (code) => activity.some((entry) => entry.code === code);
@@ -1396,15 +1468,17 @@ function progressView(
     ],
     [
       "stageAutofill",
-      filled
-        ? "stageDone"
-        : state === "running"
-          ? "stageActive"
-          : suspended || ["failed", "uncertain"].includes(state)
-            ? "stageBlocked"
-            : stopped
-              ? "stageSkipped"
-              : "stagePending",
+      manual
+        ? "stageNotApplicable"
+        : filled
+          ? "stageDone"
+          : state === "running"
+            ? "stageActive"
+            : suspended || ["failed", "uncertain"].includes(state)
+              ? "stageBlocked"
+              : stopped
+                ? "stageSkipped"
+                : "stagePending",
     ],
     [
       "stageReview",
@@ -1538,6 +1612,8 @@ function renderInstance(instance, state) {
         );
   } else if (unauthorized) {
     primary = authorizationButton();
+  } else if (status === "ready" && definition?.manual) {
+    primary = primaryButton("working", "studioWorking", id);
   } else if (status === "ready" && !suspended) {
     primary = primaryButton("execution", "queue", id, "queue");
   } else if (actionable) {
@@ -1577,9 +1653,9 @@ function renderInstance(instance, state) {
     .join("");
   return `<article class="instance" id="instance-${esc(id)}" tabindex="-1">
     <div class="instance-heading"><div><h3>${esc(definition?.title ?? workflowId)}</h3>
-    <p class="muted instance-id">${dateTime(created)} · <code>${esc(id.slice(0, 8))}</code></p></div>
+    <p class="muted instance-id">${dateTime(created)} · <code>${esc(id.slice(0, 8))}</code> · ${t("workflowRevision")} ${esc(revision)}${destination ? " · " + t("destinationRevision") + " " + esc(destination.revision) : ""}</p></div>
     ${badge(status === "autofilled" && definition?.destination?.kind === "pdf" ? "pdfReady" : status, status === "needs-attention" || review ? "warning" : status === "completed" ? "positive" : "")}</div>
-    ${progressView(instance, canCollect, blocked.length, suspended)}
+    ${progressView(instance, canCollect, blocked.length, suspended, definition?.manual)}
     ${blockers ? `<ul class="blockers">${blockers}</ul>` : ""}
     ${suspended ? `<p class="muted">${t(state.stopped ? "pausedGlobal" : unauthorized ? "destinationAuthorizationRequired" : "pausedWorkflow")}</p>` : ""}
     <div class="actions instance-actions">${primary}
@@ -1625,6 +1701,7 @@ function renderInstance(instance, state) {
     </div>`,
       )
       .join("")}
+    ${status === "ready" && definition?.manual ? button("studio-complete", "complete", id) : ""}
     ${status === "completed" && latest?.report?.pdf?.output ? button("reveal", "reviewPdf", id) : ""}
     ${latest ? `<section class="execution-summary"><h4>${t(status === "queued" ? "previousExecution" : "executionResult")}</h4>${attemptView(latest, labels)}</section>` : ""}
     ${activityView(instance, labels)}
@@ -1685,7 +1762,9 @@ function render(state) {
     .filter(Boolean)
     .join(" ");
   $("definition-actions").innerHTML =
-    button("destination-builder", "destinationBuilder") + button("add", "add");
+    button("studio", "studio") +
+    button("destination-builder", "destinationBuilder") +
+    button("add", "add");
   $("inbox-actions").innerHTML =
     button("import", "import") +
     (connection.responseDirectory ? button("rescan", "scan") : "");
@@ -1695,13 +1774,13 @@ function render(state) {
   $("definitions").innerHTML =
     state.definitions
       .map(
-        ({ id, revision, title, paused, destination }) => `
-    <article class="definition"><div><h3>${esc(title)}</h3><p class="muted">${t("revisionLabel")} ${esc(revision)}${paused ? ` · ${t("pausedWorkflow")}` : ""}</p></div>
-    <div class="actions">${button("create", "create", id, revision)}</div>
+        ({ id, revision, title, paused, destination, manual }) => `
+    <article class="definition" data-workflow-id="${esc(id)}" data-revision="${esc(revision)}" tabindex="-1"><div><h3>${esc(title)}</h3><p class="muted">${t("workflowRevision")} ${esc(revision)}${destination ? " · " + t("destinationRevision") + " " + esc(destination.revision) : ""}${paused ? ` · ${t("pausedWorkflow")}` : ""}</p></div>
+    <div class="actions">${button("create", "create", id, revision)} ${button("studio-edit", "studioEdit", id, revision)}</div>
     ${disclosure(
       id + revision + "-definition",
       "instanceActions",
-      `<div class="actions">${button("test", "test", id, revision)}
+      `<div class="actions">${manual ? "" : button("test", "test", id, revision)}
       ${button("pause", paused ? "resume" : "pause", id, !paused)}
       ${
         destination
@@ -1958,6 +2037,59 @@ function conflictView(fields, incoming) {
     .join("")}</dl>`;
 }
 
+async function openDefinition({ id, revision }) {
+  await refresh(true);
+  const list = $("definitions");
+  const container = list.closest("details");
+  if (container) container.open = true;
+  const definition = [...list.querySelectorAll("[data-workflow-id]")].find(
+    (row) => row.dataset.workflowId === id && row.dataset.revision === revision,
+  );
+  definition?.focus();
+}
+
+const studio = workflowStudio($("workflow-studio"), {
+  advanced: true,
+  escape: esc,
+  chinese: () => chinese,
+  translate: t,
+  inspect: (form) => api("studio-inspect", { form }),
+  open: (selection) => api("studio-open", selection),
+  validate: (model, automation, base, register) =>
+    api(register ? "studio-register" : "studio-validate", {
+      model,
+      automation,
+      base,
+    }),
+  save: async (form, title) => {
+    download(
+      (title
+        .trim()
+        .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+        .slice(0, 80) || "workflow") + ".veraflow",
+      form,
+      true,
+    );
+    return true;
+  },
+  exportWorkflow: (workflow) =>
+    download(
+      workflow.id + "-" + workflow.revision + ".workflow.json",
+      workflow,
+    ),
+  registered: () => refresh(true),
+  createInstance: ({ id, revision }) => perform("create", [id, revision]),
+  openDefinition,
+  attach: async ({ id, revision, key }) => {
+    const value = await api("studio-open", { id, revision });
+    if (value.revisionKey !== key) throw Error("studioDraftBaseChanged");
+    return builder.show(dashboardState.definitions, {
+      workflow: id,
+      workflowRevision: revision,
+    });
+  },
+});
+
 const builder = destinationBuilder({
   api,
   pdfBytes,
@@ -1966,6 +2098,8 @@ const builder = destinationBuilder({
   chinese: () => chinese,
   fileText,
   download,
+  studioReturn: (revision) => studio.show(revision, true),
+  openDefinition,
   updated: async () => {
     await refresh(true);
     return dashboardState?.definitions;
@@ -1976,8 +2110,19 @@ async function perform(action, args) {
   const [id, secondary, third] = args;
   const update = (name, payload) => () => api(name, payload);
   switch (action) {
+    case "studio":
+      return studio.show();
+    case "studio-edit":
+      return studio.show({ id, revision: secondary });
+    case "studio-complete":
+      return dialog(
+        "complete",
+        "",
+        update("execution", { id, transition: "complete" }),
+        "complete",
+      );
     case "destination-builder":
-      builder.show(dashboardState.definitions);
+      await builder.show(dashboardState.definitions);
       return;
     case "provider-configure":
       return dialog(
@@ -2151,8 +2296,15 @@ async function perform(action, args) {
         action === "request" ? "request" : "request-inspect",
         { id, requestId: secondary },
       );
-      download(`request-${request.requestId}.json`, request);
-      if (action === "request") dialog("request", `<p>${t(setup)}</p>`, null);
+      const filename = `request-${request.requestId}.json`;
+      download(filename, request);
+      $("feedback").textContent = t("requestDownloaded") + " · " + filename;
+      if (action === "request")
+        dialog(
+          "request",
+          `<p role="status">${t("requestDownloaded")} · <strong>${esc(filename)}</strong></p><p>${t(setup)}</p>`,
+          null,
+        );
       return;
     }
     case "link":
@@ -2325,8 +2477,8 @@ document.addEventListener("click", async (event) => {
     if (!$("editor").open) await refresh(true, control);
   } catch (error) {
     await refresh(true, control);
-    if ($("editor").open) $("editor-error").textContent = t(error.message);
-    else $("feedback").textContent = t(error.message);
+    if ($("editor").open) $("editor-error").textContent = errorText(error);
+    else $("feedback").textContent = errorText(error);
   } finally {
     control.disabled = false;
     pending = false;
@@ -2355,7 +2507,7 @@ $("edit-form").addEventListener("submit", async (event) => {
       $("feedback").textContent = t("instanceCreated");
     }
   } catch (error) {
-    $("editor-error").textContent = t(error.message);
+    $("editor-error").textContent = errorText(error);
   } finally {
     $("save").disabled = false;
     pending = false;

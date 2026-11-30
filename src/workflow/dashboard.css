@@ -783,3 +783,22 @@ pre.diagnostic-json {
     top: 1rem;
   }
 }
+
+.builder-pdf-mappings {
+  padding-inline-start: 0;
+}
+.builder-pdf-mappings > li {
+  border-top: 1px solid var(--rule);
+  margin-block: 0;
+  padding-block: 0.4rem;
+}
+.pdf-mapping-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.4rem 0.75rem;
+  align-items: center;
+}
+.pdf-mapping-row > label {
+  margin: 0;
+}

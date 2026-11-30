@@ -90,7 +90,9 @@ test("latest attempt follows claim order and full diagnostic JSON can be copied"
         .locator("#controls")
         .getByText("Saved connection · not checked yet", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Workflow revision 1", { exact: true }),
+    ).toBeVisible();
     const summary = page.locator(".execution-summary");
     await expect(summary).toContainText("another run is queued");
     // Simulate the system clock moving back. The new claim is still the latest.
@@ -138,7 +140,9 @@ test("latest attempt follows claim order and full diagnostic JSON can be copied"
       ),
     ).toEqual(["autofilled", "uncertain"]);
     await page.getByRole("button", { name: "简体中文" }).click();
-    await expect(page.getByText("修订版 1", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("工作流修订版 1", { exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "复制 JSON" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("诊断 JSON")).toHaveValue(copied!);

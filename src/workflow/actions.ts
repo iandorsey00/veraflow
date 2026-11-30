@@ -1,7 +1,7 @@
-import { validatePdf } from "./pdf-destination";
 import {
   destinationInfo,
   isPdfDestination,
+  isManualDestination,
   isPinnedDestination,
 } from "./destination-spec";
 import { sha256 } from "../core/collection";
@@ -45,6 +45,9 @@ export function workflowStatus(db: WorkflowDatabase) {
       revision: entry.workflow.revision,
       provider: entry.workflow.collection.provider,
       paused: entry.paused,
+      ...(isManualDestination(entry.workflow.destination)
+        ? { manual: true }
+        : {}),
       ...(isPinnedDestination(entry.workflow.destination)
         ? {
             destination: {
@@ -122,8 +125,10 @@ export async function workflowAction(
         args.destination === undefined ? undefined : text("destination"),
       );
       validateDestination(workflow.destination);
-      if (isPdfDestination(workflow.destination))
+      if (isPdfDestination(workflow.destination)) {
+        const { validatePdf } = await import("./pdf-destination");
         await validatePdf(db.folder, workflow.destination);
+      }
       await db.update((state) =>
         registerWorkflow(state, workflow, text("form")),
       );

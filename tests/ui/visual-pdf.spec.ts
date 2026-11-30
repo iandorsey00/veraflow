@@ -163,6 +163,24 @@ test("draw, edit, preview and register a visual PDF and generate it with the rea
     expect(config.fields.map(({ page }: { page: number }) => page)).toEqual([
       1, 1, 1, 1, 2, 2, 2,
     ]);
+    await builder
+      .getByText("Advanced settings and JSON", { exact: true })
+      .click();
+    page.once("dialog", (dialog) => void dialog.accept());
+    await builder.getByLabel("Import PDF destination settings").setInputFiles({
+      name: "shipping.destination.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({ ...config, name: "Fictional shipping overlay" }),
+      ),
+    });
+    await expect(
+      builder.getByText("Loaded template · shipping.pdf", { exact: true }),
+    ).toBeVisible();
+    await expect(builder.locator("#builder-pdf-name")).toHaveValue(
+      "Fictional shipping overlay",
+    );
+    await button("Review destination").click();
     await button("Register workflow").click();
     await expect(builder.locator("#builder-pdf-status")).toHaveText(
       "PDF destination registered",
@@ -204,7 +222,15 @@ test("draw, edit, preview and register a visual PDF and generate it with the rea
     expect(instance.state, JSON.stringify(attempt.issue)).toBe("autofilled");
     expect(attempt.report?.checked).toHaveLength(6);
     expect(attempt.report?.mismatches).toEqual([]);
+    expect(attempt.report?.pdf?.evaluated).toHaveLength(7);
+    expect(attempt.report?.pdf?.attempted).toHaveLength(6);
     expect(attempt.report?.pdf?.skipped).toEqual([config.fields[5].target]);
+    expect(attempt.report?.pdf?.placements).toContainEqual({
+      target: config.fields[5].target,
+      field: config.fields[5].fieldId,
+      page: config.fields[5].page,
+      equals: "standard",
+    });
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download PDF for review" }).click();
     const result = await PDFDocument.load(

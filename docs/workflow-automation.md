@@ -2,6 +2,8 @@
 
 [简体中文](workflow-automation.zh-CN.md)
 
+[Workflow Studio](workflow-studio.md) covers authoring a regular form and adding optional collection and automation.
+
 [Fillable PDF destinations](pdf-destinations.md) explains how to fill a local PDF from a verified record and review it in a PDF reader.
 
 [Multipage destinations](multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
@@ -82,3 +84,6 @@ An adapter implements the provider-neutral contract in [provider.ts](../src/work
 
 The browser tests can exercise the published Google adapter without live calls. Set `VERAFLOW_INTEGRATIONS_TEST_CHECKOUT` to an absolute checkout of [VeraFlow Integrations v0.1.0](https://github.com/iandorsey00/veraflow-integrations/tree/v0.1.0) before running `npm run test:ui -- workflow-automation`. Its test doubles create a questionnaire and export a simulated submission through the actual adapter code. Use a private Google Forms and Drive account for any future live smoke test.
 
+## Author and troubleshoot from the CLI
+
+Use [text-first authoring](workflow-text-first.md) for definitions, browser discovery, validation and revision inspection. The dashboard reports workflow and destination revisions separately and confirms the downloaded questionnaire filename. Manual workflows show that autofill does not apply. Keep a populated browser available for human review, and inspect the destination for saved drafts if the browser closes during execution.

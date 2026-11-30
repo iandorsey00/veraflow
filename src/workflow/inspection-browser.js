@@ -82,7 +82,7 @@ function installInspection(token) {
     /(?:^|\s)(?:cc-[\w-]+|current-password|new-password|one-time-code|webauthn)(?:\s|$)/i.test(
       input.autocomplete,
     ) ||
-    /password|passcode|card.?number|credit.?card|security.?code|密码|验证码|信用卡|银行卡|卡号|(?:^|[\W_])(?:cvv|cvc|otp|csrf|token)(?:$|[\W_])/i.test(
+    /password|passcode|api.?key|access.?key|session.?id|credential|secret|card.?number|credit.?card|security.?code|密码|验证码|信用卡|银行卡|卡号|(?:^|[\W_])(?:cvv|cvc|otp|csrf|token)(?:$|[\W_])/i.test(
       [input.id, input.name, fieldLabel(input).label].join(" "),
     );
   function highlight(id, scroll = false) {
@@ -238,7 +238,7 @@ function installInspection(token) {
       });
     const markers = Array.from(
       document.querySelectorAll(
-        "form, main, [role=main], [role=region][id], section[id], h1[id]",
+        "form, main, [role=main], [role=region][id], section[id], h1[id], dialog[id], [role=dialog][id]",
       ),
     )
       .slice(0, 50)
@@ -270,8 +270,21 @@ function installInspection(token) {
           ? [{ selector, label: clean(element.textContent) || selector }]
           : [];
       });
+    const title = clean(document.title);
+    const denied = (value) =>
+      /^(?:access denied|access to this page (?:has been|was|is) denied|request blocked|automated access blocked|forbidden|permission denied|too many requests|拒绝访问|禁止访问)[.!。]?$/iu.test(
+        clean(value),
+      );
+    const accessDenied =
+      denied(title) ||
+      Array.from(
+        document.querySelectorAll("h1, [role=heading][aria-level='1']"),
+      )
+        .slice(0, 10)
+        .some((element) => show(element) && denied(labelText(element)));
     return {
-      title: clean(document.title),
+      title,
+      accessDenied,
       controls,
       markers,
       unsupported,

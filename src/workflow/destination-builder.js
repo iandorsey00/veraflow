@@ -1,6 +1,7 @@
 import { visualPdfEditor } from "/visual-pdf.js";
 
 const words = {
+  studioReturn: ["Return to Studio", "返回工作室"],
   visualPdfMode: ["Visual PDF", "可视化 PDF"],
   visualPrevious: ["Previous page", "上一页"],
   visualNext: ["Next page", "下一页"],
@@ -63,6 +64,28 @@ const words = {
   pdfUnmapped: ["Leave unchanged", "保留原值"],
   pdfFont: ["Optional appearance font", "可选的外观字体"],
   pdfFontLoaded: ["Font stored locally", "字体已保存到本地"],
+  loadedTemplate: ["Loaded template", "已加载模板"],
+  replacePdf: ["Replace PDF template", "替换 PDF 模板"],
+  storedTemplate: ["Stored PDF", "本地保存的 PDF"],
+  captureDiscovery: ["Capture current state", "记录当前状态"],
+  copyDiscovery: ["Copy discovery JSON", "复制检查 JSON"],
+  downloadDiscovery: ["Download discovery JSON", "下载检查 JSON"],
+  clearDiscovery: ["Clear captured states", "清除已记录的状态"],
+  capturedDiscovery: ["Captured states", "已记录状态"],
+  discoveryHelp: [
+    "Capture each state you want to include. With no captures, the report uses the current observation.",
+    "请记录要纳入报告的每个状态。若尚未记录，报告会使用当前观察结果。",
+  ],
+  discoveryCopied: [
+    "Discovery JSON copied to the clipboard.",
+    "检查 JSON 已复制到剪贴板。",
+  ],
+  discoveryCopyFailed: [
+    "Clipboard unavailable. Choose Download discovery JSON.",
+    "剪贴板不可用。请选择下载检查 JSON。",
+  ],
+  discoveryDownloaded: ["Discovery JSON downloaded.", "检查 JSON 已下载。"],
+  viewDefinition: ["View workflow revision", "查看工作流修订版"],
   pdfReviewHelp: [
     "Review mappings and then register. Filling requires separate authorization.",
     "复核映射后注册。填写前需要单独授权。",
@@ -413,6 +436,8 @@ export function destinationBuilder({
   fileText,
   download,
   updated,
+  studioReturn,
+  openDefinition,
 }) {
   const panel = document.getElementById("destination-builder");
   const t = (key) => words[key]?.[Number(chinese())] ?? translate(key);
@@ -485,6 +510,8 @@ export function destinationBuilder({
   let pdfReview;
   let pdfMessage = "";
   let snapshot;
+  let capturedDiscovery;
+  let discoveryNotice = "";
   let definitions = [];
   let source;
   let formName;
@@ -497,6 +524,7 @@ export function destinationBuilder({
   let issues = [];
   let warnings;
   let registered;
+  let fromStudio;
   let message = "";
   let busy = false;
   let manual = false;
@@ -539,7 +567,7 @@ export function destinationBuilder({
     if (!pageUrl(step.url)) return "pageNeedsUrl";
     if (!step.identity?.title?.trim() || !step.identity?.selector?.trim())
       return "inspectionCurrentIdentity";
-    if (!step.fields?.length) return "pageNeedsFields";
+    if (!next && !step.fields?.length) return "pageNeedsFields";
     if (step.fields.some(({ when }) => when && !when.equals?.trim()))
       return "conditionMissing";
     if (next) {
@@ -875,10 +903,14 @@ export function destinationBuilder({
   function pdfWorkspace(workflow) {
     return `<section class="builder-active-page">
       <div class="builder-grid">
-        <label>${t("pdfTemplate")}<input id="builder-pdf-template" type="file" accept=".pdf,application/pdf"></label>
+        ${
+          pdf.template
+            ? `<details><summary>${t("replacePdf")}</summary><label>${t("pdfTemplate")}<input id="builder-pdf-template" type="file" accept=".pdf,application/pdf"></label></details>`
+            : `<label>${t("pdfTemplate")}<input id="builder-pdf-template" type="file" accept=".pdf,application/pdf"></label>`
+        }
         ${input("pdf-name", pdf.name)}
       </div>
-      ${pdfName ? `<p class="record-value">${esc(pdfName)}</p>` : ""}
+      ${pdf.template ? `<p role="status" class="record-value">${t("loadedTemplate")} · ${esc(pdfName || t("storedTemplate"))}</p>` : ""}
       ${workflow?.destination?.kind === "pdf" && !!workflow.destination.visual === (mode === "visual") ? btn("pdf-load", "openPinned") : ""}
       <p class="muted">${t(mode === "visual" ? "visualTemplateHelp" : "pdfTemplateHelp")}</p>
       <details id="builder-pdf-advanced" ${get("builder-pdf-advanced")?.open ? "open" : ""}><summary>${t("advanced")}</summary>
@@ -898,14 +930,14 @@ export function destinationBuilder({
       }
       ${
         pdfControls.length
-          ? `<h3>${t("mappings")}</h3><ul class="builder-mappings">
+          ? `<h3>${t("mappings")}</h3><ul class="builder-mappings builder-pdf-mappings">
         ${pdfControls
           .map((control, index) => {
             const { name, label, kind, choices } = control;
             const mapping = pdf.fields.find(({ target }) => target === name);
             const current = native(mapping?.fieldId);
-            return `<li><div><strong>${esc(label)}</strong> · ${t("pdfType-" + kind)}
-            ${label !== name ? `<small> · ${esc(name)}</small>` : ""}
+            return `<li><div class="pdf-mapping-row"><div><strong>${esc(label)}</strong> · ${t("pdfType-" + kind)}
+            ${label !== name ? `<small> · ${esc(name)}</small>` : ""}</div>
             ${
               kind !== "unsupported"
                 ? `<label>${t("pdfNativeField")}
@@ -938,6 +970,7 @@ export function destinationBuilder({
           : ""
       }
       <p id="builder-pdf-status" role="status" tabindex="-1">${esc(pdfMessage ? t(pdfMessage) : "")}</p>
+      ${registered && pdfMessage === "pdfRegistered" ? btn("definition", "viewDefinition") : ""}
       ${source && pdf.template ? btn("pdf-review", "reviewAction") : ""}
       ${
         pdfReview
@@ -958,9 +991,28 @@ export function destinationBuilder({
                             ? "visualMark"
                             : "pdfType-" + row.kind,
                         ) +
-                        (row.kind === "mark" ? " · " + row.equals : ""),
+                        (row.kind === "mark"
+                          ? " · " + conditionLabel(row)
+                          : ""),
                     )
-                  : esc(row.target)
+                  : esc(
+                      pdfControls.find(({ name }) => name === row.target)
+                        ?.label ?? row.target,
+                    )
+              }${
+                row.choices
+                  ? `<ul>${Object.entries(row.choices)
+                      .map(([from, to]) => {
+                        const nativeChoice = native(row.fieldId)?.options.find(
+                          ({ id }) => id === from,
+                        );
+                        const targetChoice = pdfControls
+                          .find(({ name }) => name === row.target)
+                          ?.choices?.find(({ id }) => id === to);
+                        return `<li>${esc(nativeChoice?.label ?? from)} → ${esc(targetChoice?.label ?? to)}</li>`;
+                      })
+                      .join("")}</ul>`
+                  : ""
               }</li>`,
           )
           .join("")}</ol>
@@ -1020,9 +1072,9 @@ export function destinationBuilder({
     if (command === "pdf-load") {
       const result = await api("builder-pdf-load", sourcePayload());
       visual.reset();
+      if (pdf.template !== result.config.template) pdfName = "";
       pdf = result.config;
       pdfControls = result.controls;
-      pdfName = pdf.name;
       invalidatePdf();
       return;
     }
@@ -1055,7 +1107,7 @@ export function destinationBuilder({
       return;
     }
     if (command === "pdf-register") {
-      await api("builder-pdf-register", {
+      const result = await api("builder-pdf-register", {
         ...payload,
         id: source.workflow ?? get("builder-pdf-workflow-id").value.trim(),
         revision: get("builder-pdf-workflow-revision").value.trim(),
@@ -1063,7 +1115,8 @@ export function destinationBuilder({
       });
       pdfReview = undefined;
       pdfMessage = "pdfRegistered";
-      await updated();
+      registered = result.registered;
+      definitions = (await updated()) ?? definitions;
     }
   }
 
@@ -1086,9 +1139,9 @@ export function destinationBuilder({
       ({ id, revision }) =>
         id === source?.workflow && revision === source?.workflowRevision,
     );
-    const heading = `<div class="section-heading"><h2 id="builder-heading" tabindex="-1">${t("builder")}</h2>${btn("close", "close")}</div>
+    const heading = `<div class="section-heading"><h2 id="builder-heading" tabindex="-1">${t("builder")}</h2><div class="actions">${fromStudio ? btn("studio-return", "studioReturn") : ""}${btn("close", "close")}</div></div>
       <div class="actions" aria-label="${t("destinationType")}">${btn("browser-mode", "browserMode", "", mode === "browser")}${btn("pdf-mode", "pdfMode", "", mode === "pdf")}${btn("visual-mode", "visualPdfMode", "", mode === "visual")}</div>`;
-    const sourceMarkup = `      <div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vf,.veraflow"></label>
+    const sourceChoice = `<div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vf,.veraflow"></label>
       ${
         definitions.length
           ? `<label>${t("registeredSource")}<select id="builder-workflow">${option("", t("chooseWorkflow"))}${definitions
@@ -1103,11 +1156,12 @@ export function destinationBuilder({
               .join("")}</select></label>`
           : ""
       }
-      </div><p id="builder-source-status" class="record-value">${
-        source
-          ? `<strong>${t(formName ? "loadedForm" : "loadedWorkflow")}</strong> · ${esc(formName ?? (workflow?.title ?? source.workflow) + " · " + source.workflowRevision)}<br>${t("formCount")} · ${fields.length}`
-          : t("chooseSource")
-      }</p>
+      </div>`;
+    const sourceMarkup = `${fromStudio ? "" : sourceChoice}<p id="builder-source-status" class="record-value">${
+      source
+        ? `<strong>${t(formName ? "loadedForm" : "loadedWorkflow")}</strong> · ${esc(formName ?? (workflow?.title ?? source.workflow) + " · " + source.workflowRevision)}<br>${t("formCount")} · ${fields.length}`
+        : t("chooseSource")
+    }</p>
       `;
     if (mode !== "browser") {
       panel.innerHTML =
@@ -1168,6 +1222,19 @@ export function destinationBuilder({
         <div id="builder-select-action" ${selected && !manual ? "" : "hidden"}><p id="builder-selected-label" role="status">${esc(selectedInfo())}</p><div class="actions">${btn("map", "map")}</div></div></div>`
           : ""
       }
+      ${
+        snapshot || capturedDiscovery
+          ? `<div class="builder-discovery-export">
+        <div class="actions">
+          ${snapshot && (capturedDiscovery?.pages.length ?? 0) < 8 ? btn("capture-discovery", "captureDiscovery") : ""}
+          ${btn("copy-discovery", "copyDiscovery")}${btn("download-discovery", "downloadDiscovery")}
+          ${capturedDiscovery ? btn("clear-discovery", "clearDiscovery") : ""}
+        </div>
+        <p class="muted">${t(capturedDiscovery ? "capturedDiscovery" : "discoveryHelp")}${capturedDiscovery ? " · " + capturedDiscovery.pages.length : ""}</p>
+        <p id="builder-discovery-feedback" role="status">${discoveryNotice ? t(discoveryNotice) : ""}</p>
+      </div>`
+          : ""
+      }
       ${mapping()}
       <h3>${t("mappings")}</h3><ol class="builder-mappings">${config.fields
         .map(
@@ -1179,6 +1246,7 @@ export function destinationBuilder({
       ${continuation(open("continuation"), open("prepare-next"), open("transition-settings"))}
       ${!pages ? pageNavigation() : ""}
       ${pages ? "" : '<p id="builder-status" role="status" tabindex="-1"></p><ul id="builder-issues" aria-live="polite"></ul>'}
+      ${registered && message === "registered" ? btn("definition", "viewDefinition") : ""}
       ${warnings?.required.length ? `<p>${t("requiredUnmapped")} · ${esc(warnings.required.join(", "))}</p>` : ""}
       ${warnings?.native.length ? `<p>${t("nativeUnmapped")} · ${esc(warnings.native.join(", "))}</p>` : ""}
       <div class="actions">${pages ? "" : btn("validate", "validate")}${!session && ["inspectionClosed", "inspectionTimedOut", "destinationNavigation"].includes(message) ? btn("open", "reopen") : ""}${validated ? btn("export", "export") : ""}</div>
@@ -1411,6 +1479,25 @@ export function destinationBuilder({
       return performPdf(cmd);
     const index = Number(value);
     switch (cmd) {
+      case "definition":
+        if (registered) {
+          await closeInspection();
+          visual.reset();
+          panel.hidden = true;
+          await openDefinition?.(registered);
+        }
+        return;
+      case "studio-return": {
+        const revision = registered ?? {
+          id: fromStudio.workflow,
+          revision: fromStudio.workflowRevision,
+        };
+        await closeInspection();
+        visual.reset();
+        panel.hidden = true;
+        await studioReturn(revision);
+        return;
+      }
       case "close":
         visual.reset();
         await closeInspection();
@@ -1512,6 +1599,41 @@ export function destinationBuilder({
       case "refresh":
         opened(await api("builder-refresh", { session }));
         return;
+      case "capture-discovery": {
+        if ((capturedDiscovery?.pages.length ?? 0) >= 8) return;
+        opened(await api("builder-refresh", { session }));
+        const { discovery } = snapshot;
+        capturedDiscovery = {
+          ...discovery,
+          pages: [...(capturedDiscovery?.pages ?? []), discovery.pages[0]],
+        };
+        discoveryNotice = "";
+        return;
+      }
+      case "clear-discovery":
+        capturedDiscovery = undefined;
+        discoveryNotice = "";
+        return;
+      case "copy-discovery": {
+        const report = capturedDiscovery ?? snapshot?.discovery;
+        if (!report) return;
+        try {
+          await navigator.clipboard.writeText(
+            JSON.stringify(report, null, 2) + "\n",
+          );
+          discoveryNotice = "discoveryCopied";
+        } catch {
+          discoveryNotice = "discoveryCopyFailed";
+        }
+        return;
+      }
+      case "download-discovery": {
+        const report = capturedDiscovery ?? snapshot?.discovery;
+        if (!report) return;
+        download("veraflow-destination-discovery.json", report);
+        discoveryNotice = "discoveryDownloaded";
+        return;
+      }
       case "mode":
         if (!manual && !window.confirm(t("manualHelp"))) return;
         await api("builder-mode", { session, manual: !manual, approved: true });
@@ -1766,6 +1888,7 @@ export function destinationBuilder({
       if (
         [
           "inspectionClosed",
+          "inspectionAccessDenied",
           "inspectionTimedOut",
           "destinationNavigation",
           "destinationTransitionUnavailable",
@@ -1897,9 +2020,9 @@ export function destinationBuilder({
             if (result.config.version !== pdf.version)
               throw Error("visualAssetType");
             visual.reset();
+            if (pdf.template !== result.config.template) pdfName = "";
             pdf = result.config;
             pdfControls = result.controls;
-            pdfName = pdf.name;
           } else if (id === "pdf-font") {
             ({ font: pdf.font } = await api("builder-pdf-font", {
               data: await pdfFile(file),
@@ -2112,12 +2235,40 @@ export function destinationBuilder({
     if (session) void api("builder-close", { session }, true).catch(() => {});
   });
   return {
-    show(items) {
+    async show(items, selection) {
+      if (selection) {
+        if (
+          (pdf.fields.length ||
+            [...pdfDrafts.values()].some(({ pdf }) => pdf.fields.length)) &&
+          !window.confirm(t("replaceConfirm"))
+        )
+          return false;
+        if (!confirmReplace()) return false;
+        const result = await api("builder-fields", selection);
+        await closeInspection();
+        loadConfig(fresh());
+        capturedDiscovery = undefined;
+        discoveryNotice = "";
+        baseline = rawDraft = editing = registered = formName = undefined;
+        pdfDrafts.clear();
+        pdf = freshPdf(1);
+        pdfControls = [];
+        pdfName = "";
+        mode = "browser";
+        visual.reset();
+        invalidatePdf();
+        source = selection;
+        fields = result.fields;
+        workflowDraft.workflowRev = nextRevision(selection.workflowRevision);
+        edit();
+      }
+      fromStudio = selection;
       definitions = items;
       panel.hidden = false;
       render();
       get("builder-heading").focus();
       panel.scrollIntoView({ block: "start" });
+      return true;
     },
     render,
   };
