@@ -4,7 +4,7 @@
 
 ## Baseline and checkpoint
 
-- The published baseline is Desktop/CLI v0.33.0, Web v0.6.2 and Integrations v0.2.0. Both release tags point to `40a7583`.
+- The published baseline is Desktop/CLI v0.34.0, Web v0.6.3 and Integrations v0.2.0. The current Desktop and Web tags both point to `a6ef484`.
 - Phases 4 and 5 shipped together. The [guide and fixtures](workflow-studio.md#fictional-support-workflow) cover interactive multiple outputs, offline collection, verification, authorization, PDF and earlier revisions.
 - Phase 5 implements approved navigation-only website steps, browser-closure diagnostics, CLI discovery and validation, revised Studio and dashboard workflows, and [PDF usability changes](pdf-phase-5.md). Definitions remain portable, execution deterministic, and authorization tied to the pinned revision.
 - Interactive discovery can export multiple observed states. Confirm the destination’s business requirements independently before authoring a questionnaire or field mapping.
@@ -18,10 +18,12 @@ Downloaded assets passed SHA-256 checks. Both macOS architectures passed app-sig
 
 ## Phase 5.1 checkpoint
 
-Guided Entry is implemented in the source checkout. It uses existing records, questionnaires, transformations, verification and output sections to show an answer sheet. VeraData and the existing JSON interface remain the path for reusable personal information. Optional `manualSections` identifies manual choices and checkpoints. Desktop provides the sheet and Web retains offline collection. There are no new dependencies, external services or distribution changes.
+Guided Entry shipped in Desktop 0.34.0. It uses existing records, questionnaires, transformations, verification and output sections to show an answer sheet. VeraData and the existing JSON interface remain the path for reusable personal information. Optional `manualSections` identifies manual choices and checkpoints. Desktop provides the sheet and Web retains offline collection. There are no new dependencies, external services or distribution changes.
 
 Human-assisted browser execution and Phase 6 distribution planning are deferred.
 
 Local verification passed 139 Desktop/CLI tests, 39 focused UI cases, 19 Web export and unit tests, and 9 Web browser tests. Desktop frontend and Web builds passed. Independent operator acceptance remains pending.
 
-See the [Guided Entry validation procedure](guided-entry.md#focused-acceptance). The local changes are unreleased.
+Public downloads passed checksum verification. Both macOS app signatures and all three updater signatures verified, the live feed matched the release manifest, and the Web ZIP contained version 0.6.3. Windows and macOS release CI passed. The macOS packaging jobs succeeded on retry after hosted runner capacity cancellations. A separate `main` run timed out on one WebKit Destination Builder status assertion that passed in release CI for the same commit. Installer launches and in-app update smoke tests remain pending.
+
+See the [Guided Entry validation procedure](guided-entry.md#focused-acceptance).
