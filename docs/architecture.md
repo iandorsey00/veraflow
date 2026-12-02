@@ -10,6 +10,12 @@ Shared standards: ../guidelines. Product exceptions: the utility uses a compact 
 
 Framework references: [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), [global shortcut plugin](https://v2.tauri.app/plugin/global-shortcut/).
 
+## Automation boundaries
+
+The [Optimal Automation Principle](optimal-automation.md) guides architectural decisions. Reuse the working record and ordered outputs when the operator can complete a transfer reliably. Add an adapter when the permitted interface, verification, and expected reuse justify development and maintenance. The planning levels live in the methodology. The runtime uses explicit definitions, verification gates, and authorization for a pinned destination revision. Destination readback and manual final submission remain separate from source verification.
+
+按[最优自动化原则](optimal-automation.zh-CN.md)，能可靠地由人完成的传递，应优先复用工作记录和有序输出。只有获准的接口、核验方式和预期复用收益足以覆盖开发及维护成本时，才增加适配器。自动化级别用于规划。运行时按显式定义执行，并对固定的目标修订版应用核验和授权。目标端回读、人工最终提交和来源核验各有独立作用。
+
 ## Composable source forms
 
 Manual entry, selection capture, CSV and JSON all feed a working record keyed by stable field IDs. The existing field model stores string values or `null`; selection IDs are independent of display labels. Verification is tied to the stored value, and the renderer consumes the values and an explicit context. Steps coordinate what to collect and which named text outputs to prepare. Clipboard and paste operate on prepared text.

@@ -2,6 +2,8 @@
 
 [简体中文](workflow-text-first.zh-CN.md)
 
+Choose the simplest permitted approach before authoring. Use [Guided Entry](guided-entry.md) when an operator can transfer ordered, reviewed answers directly. Use a manual workflow (`destination: null`) for local collection and verification. Add destination configuration only for a permitted transfer whose expected reuse justifies the effort. [Optimal Automation](optimal-automation.md)
+
 Use a blank VeraFlow form for fields, instructions, translations, verification rules and outputs. Use workflow JSON for collection, transformations and policy. A destination definition describes the approved website states and exact mappings. Author definitions in JSON or JSON5. Registered definitions can be inspected as strict JSON. The CLI, Studio and dashboard share the same definitions, validation, and execution rules.
 
 Studio is useful for everyday form and output editing. Use the dashboard to monitor collection, review records, authorize pinned revisions and recover from interrupted attempts. Choose **Create form** for a quick ad hoc form or **Workflow Studio** for a reusable definition.

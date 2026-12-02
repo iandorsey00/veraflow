@@ -12,6 +12,10 @@ English · [简体中文](README.zh-CN.md)
 
 [Multipage destinations](docs/multipage-destinations.md) covers ordered pages, intermediate authorization, and recovery.
 
+## Product vision
+
+VeraFlow helps people collect, transform, verify, and transfer information efficiently and reliably. Its goal is to minimize total human effort while respecting destination permissions, accuracy, privacy, and human control. Apply the [Optimal Automation Principle](docs/optimal-automation.md) before configuring a workflow or developing a feature. Direct entry, structured collection, Guided Entry, and authorized automation can each be the simplest suitable choice.
+
 VeraFlow is a local desktop app for collecting information, checking it in one form, and reusing the same record for outputs such as emails, tickets, and spreadsheet rows. It runs on macOS and Windows. VeraFlow has no account, analytics, or AI service. It contacts GitHub for update checks and downloads.
 
 [VeraFlow Web](apps/web/README.md) builds separately from `apps/web` and uses the same core to export standalone HTML forms and offline questionnaires.

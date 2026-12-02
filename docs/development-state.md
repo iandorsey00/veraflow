@@ -16,6 +16,8 @@ Desktop/CLI 0.33.0 and Web 0.6.2 are public. Integrations stays at 0.2.0.
 
 Downloaded assets passed SHA-256 checks. Both macOS architectures passed app-signature verification, all three updater signatures verified, the live update feed matched the published manifest, and the Web ZIP contained version 0.6.2. Windows and macOS CI passed. The initial macOS WebKit timeout did not recur on retry. Installer and in-app update smoke tests were outside this cycle.
 
+The [Optimal Automation methodology](optimal-automation.md) uses permission and reliability as constraints before comparing total human effort. [Guided Entry](guided-entry.md) uses reviewed records and ordered outputs for manual transfer.
+
 ## Phase 5.1 checkpoint
 
 Guided Entry shipped in Desktop 0.34.0. It uses existing records, questionnaires, transformations, verification and output sections to show an answer sheet. VeraData and the existing JSON interface remain the path for reusable personal information. Optional `manualSections` identifies manual choices and checkpoints. Desktop provides the sheet and Web retains offline collection. There are no new dependencies, external services or distribution changes.
