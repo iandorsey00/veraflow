@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { defaultComparison } from "../src/core/model";
+import { parseSource, prefillSource } from "../src/core/source";
 import { planRecordValues, readRecordInput } from "../src/core/source-record";
 import {
   applyRecordChanges,
@@ -415,6 +423,109 @@ test("CLI can summarize a collect-only step and honor a later output scope", () 
   assert.deepEqual(output.scope, { outputId: "application" });
   assert.deepEqual(output.missingRequired, ["legal_name"]);
   assert.deepEqual(output.missingOptional, ["reason_en"]);
+});
+
+test("CLI resumes a staged draft and exports only the selected destination wording", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "vf-mobile-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const form = fixture("mobile-workshop.vf");
+  const pending = join(dir, "pending.vf");
+  const draft = join(dir, "draft.vf");
+  const extended = join(dir, "extended.vf");
+  const phone = join(dir, "phone.json");
+  const inspect = run(["inspect", form]);
+  assert.equal(inspect.status, 0, inspect.stderr);
+  assert.deepEqual(
+    JSON.parse(inspect.stdout).fields.find(
+      ({ id }: { id: string }) => id === "attendance",
+    ).options[0],
+    { id: "onsite", label: "现场参加", output: "In person" },
+  );
+
+  const save = run(
+    ["prefill", "-", form, "--output", pending],
+    '{registration_code:"WK-0042", attendance:"onsite"}',
+  );
+  assert.equal(save.status, 0, save.stderr);
+  assert.equal(save.stdout, "");
+  const preview = (file: string, output: string, target = phone) =>
+    run([
+      "render",
+      file,
+      "--output-id",
+      output,
+      "--format",
+      "json",
+      "--output",
+      target,
+      "--json-errors",
+    ]);
+  const unchecked = preview(pending, "registration");
+  assert.equal(JSON.parse(unchecked.stderr).error.code, "unverified");
+  assert.equal(existsSync(phone), false);
+
+  // Model the saved verification written by Desktop after the operator checks it.
+  const unverified = readFileSync(pending, "utf8");
+  const saved = prefillSource(
+    unverified,
+    parseSource(unverified).responses!,
+    "form",
+    undefined,
+    new Map([["registration_code", "form"]]),
+  );
+  writeFileSync(draft, saved);
+  const first = preview(draft, "registration");
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout, "");
+  const firstExport = readFileSync(phone, "utf8");
+  assert.deepEqual(JSON.parse(firstExport).outputs[0].sections, [
+    { id: "registration_code", label: "Registration code", text: "WK-0042" },
+    { id: "attendance", label: "Attendance format", text: "In person" },
+  ]);
+  assert.equal(
+    JSON.parse(preview(draft, "registration").stderr).error.code,
+    "outputExists",
+  );
+  assert.equal(readFileSync(phone, "utf8"), firstExport);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(pending).mode & 0o777, 0o600);
+    assert.equal(statSync(phone).mode & 0o777, 0o600);
+  }
+
+  const nextPhone = join(dir, "next.json");
+  assert.equal(
+    JSON.parse(preview(draft, "onsite_details", nextPhone).stderr).error.code,
+    "incomplete",
+  );
+  assert.equal(existsSync(nextPhone), false);
+  const add = run(
+    ["prefill", "-", draft, "--output", extended],
+    '{equipment:"bring"}',
+  );
+  assert.equal(add.status, 0, add.stderr);
+  assert.equal(readFileSync(draft, "utf8"), saved);
+  const next = preview(extended, "onsite_details", nextPhone);
+  assert.equal(next.status, 0, next.stderr);
+  assert.deepEqual(
+    JSON.parse(readFileSync(nextPhone, "utf8")).outputs[0].sections,
+    [{ id: "equipment", label: "Borrow a laptop?", text: "No" }],
+  );
+  const reopened = run([
+    "render",
+    extended,
+    "--output-id",
+    "registration",
+    "--format",
+    "json",
+  ]);
+  assert.equal(reopened.status, 0, reopened.stderr);
+  assert.equal(reopened.stdout, firstExport);
+  const remote = run(
+    ["render", "-", extended, "--output-id", "onsite_details"],
+    '{attendance:"remote"}',
+  );
+  assert.equal(remote.status, 0, remote.stderr);
+  assert.equal(remote.stdout, "");
 });
 
 test("CLI validates standalone workflow sources and exports the exact registered revision", (t) => {

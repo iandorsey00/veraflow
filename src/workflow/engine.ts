@@ -140,7 +140,12 @@ export type WorkflowStore = {
   instances: Instance[];
   inbox: InboxEntry[];
   inboxError?: string;
-  collectionConnection?: { id?: string; paused?: true; url?: string };
+  collectionConnection?: {
+    id?: string;
+    paused?: true;
+    url?: string;
+    authorization?: "pending" | "confirmed";
+  };
   worker?: { id: string; pid: number; started: string };
 };
 

@@ -32,20 +32,27 @@ const options = {
   revoke: { type: "boolean" },
   "dashboard-port": { type: "string" },
   headless: { type: "boolean" },
+  live: { type: "boolean" },
 } as const;
 
 type Option = keyof typeof options;
 type Command = { args: string[]; flags: Option[]; description: string };
 
 const commands = {
+  "workflow-doctor": {
+    args: [],
+    flags: ["state", "json", "live"],
+    description:
+      "Check local workflow readiness. --live explicitly tests Google authorization.",
+  },
   "workflow-provider": {
     args: ["status-configure-connect-test-disconnect-or-forget"],
-    flags: ["credentials"],
+    flags: ["credentials", "state"],
     description: "Manage Google Forms OAuth through the running local worker.",
   },
   "workflow-questionnaire": {
     args: ["instance-id", "create-inspect-publish-recover-or-close"],
-    flags: ["request-id", "acknowledge"],
+    flags: ["request-id", "acknowledge", "state"],
     description:
       "Operate a linked Google Forms questionnaire through the running local worker.",
   },
@@ -286,8 +293,9 @@ const commands = {
   },
   prefill: {
     args: ["record", "form"],
-    flags: [],
-    description: "Apply record values and write an editable prefilled form.",
+    flags: ["output"],
+    description:
+      "Apply record values and print an editable form or save a new private file with --output.",
   },
   extract: {
     args: ["text", "form"],
@@ -317,9 +325,10 @@ const commands = {
     description: "Produce a spreadsheet row as JSON, CSV, or TSV.",
   },
   render: {
-    args: ["record", "form"],
-    flags: ["output-id", "format", "all"],
-    description: "Render a named output as text or structured JSON.",
+    args: ["record-or-form", "form?"],
+    flags: ["output-id", "format", "all", "output"],
+    description:
+      "Render a named output from a saved form or a record and form. Use --output to save a new private file.",
   },
   pdf: {
     args: ["record", "form"],
@@ -364,8 +373,9 @@ export function parseCommand(args: string[]) {
     return { name, operands, values };
   if (
     !definition ||
-    (operands.length !== definition.args.length &&
-      !(name === "workflow-worker" && operands.length === 0))
+    operands.length <
+      definition.args.filter((arg) => !arg.endsWith("?")).length ||
+    operands.length > definition.args.length
   )
     throw new CliError(
       "usage",

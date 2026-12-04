@@ -44,6 +44,8 @@ Use the labels to describe parts of a workflow. They are a taxonomy of approache
 
 **Total expected effort = initial setup effort + repeated execution effort + maintenance effort + review and recovery effort.** Multiply per-completion effort by expected completions. Where material, itemize collection, translation, transformation, verification, training, and software acquisition once each in the appropriate term. Compare shared costs once or omit them from the incremental comparison. Track machine elapsed time, financial costs, and expected consequences of errors separately from person-minutes. Use measured values when possible, label assumptions, and use ranges when evidence is limited.
 
+Count the time to set up a host, connect a provider, switch machines, and renew consent. Compare one-time setup with work repeated for every task. [Operating VeraFlow](workflow-operations.md)
+
 | Illustrative method |  Setup | Per completion | 5 completions | 50 completions |
 | ------------------- | -----: | -------------: | ------------: | -------------: |
 | Manual entry        |  0 min |          8 min |        40 min |        400 min |

@@ -3372,7 +3372,7 @@ function sectionDeliveryView(s: Session) {
     <header class="scanner-header"><h1>${esc(t("outputHeading"))}</h1>${steps ? stepHeading(s, steps) : ""}${pickers}<p class="task-progress" role="status">${esc(parts[index].label)} · ${index + 1}/${parts.length}</p></header>
     ${outputInstructions(s.template, s.outputId)}
     <pre class="output delivery-text" tabindex="0">${esc(parts[index].text)}</pre>
-    <div class="toolbar delivery-primary">${button("copy-section", "copySection", "primary")}${s.prepared!.length > 1 && !groupSections ? button("copy-output", "copyEntireOutput") : ""}${button("save-sections", "saveSections", "quiet")}${platform.pdfAvailable ? button("save-pdf", "savePdf") : ""}${canGuide(s) ? button("open-guided", "guidedEntry") : ""}</div>
+    <div class="toolbar delivery-primary">${button("copy-section", "copySection", "primary")}${s.prepared!.length > 1 && !groupSections ? button("copy-output", "copyEntireOutput") : ""}${s.prepared!.some((part) => part.text.trim()) ? button("save-iphone", "saveForIphone") : ""}${button("save-sections", "saveSections", "quiet")}${platform.pdfAvailable ? button("save-pdf", "savePdf") : ""}${canGuide(s) ? button("open-guided", "guidedEntry") : ""}</div>
     <p class="hint">${esc(t("sectionDeliveryHelp"))} <kbd>${esc(keyLabel(library.preferences.shortcuts.finish))}</kbd></p>
     ${lastStep ? lastStepView() : ""}
     ${steps ? stepWarnings(s) : ""}
@@ -4991,6 +4991,16 @@ function bindSession() {
     const s = session!;
     if (await saveSectionText(s, exportSections(s)))
       await rememberOutput(s, sectionText(s.prepared!));
+  });
+  click("save-iphone", async () => {
+    const s = session!;
+    const sections = s.prepared!.filter((part) => part.text.trim());
+    const outputId = selectedSourceOutput(s).id.slice(0, 60);
+    const saved = await platform.exportTemplates(
+      sectionText(sections, { labelSingle: true }),
+      `veraflow-${outputId}-iphone.txt`,
+    );
+    if (saved) notify("iphoneTextSaved");
   });
   click("save-pdf", () => savePreparedPdf(session!));
   click("reorder-sections", () => {

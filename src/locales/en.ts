@@ -92,6 +92,8 @@ export const en = {
     "Connect the Google account in your ordinary browser, then test the connection.",
   providerConnectorUnavailable:
     "Install dependencies in the sibling VeraFlow Integrations forms-rest directory.",
+  providerConnectorIncompatible:
+    "Use the Forms REST adapter from VeraFlow Integrations v0.2.0, then restart the worker.",
   providerInvalidAnswer:
     "A Google Forms answer failed native validation. Review and correct the response.",
   providerPermissionDenied:
@@ -330,6 +332,8 @@ export const en = {
   saveRecord: "Save record as JSON…",
   copySection: "Copy current section",
   saveSections: "Save output as text",
+  saveForIphone: "Save for iPhone…",
+  iphoneTextSaved: "Text file saved for iPhone.",
   savePdf: "Save as PDF…",
   saveMarkdown: "Save Markdown…",
   recentRecordForms: "Recently used form files",

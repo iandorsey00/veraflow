@@ -16,7 +16,7 @@
 node --import tsx examples/source/multipage/serve.ts
 ```
 
-在另一个终端检查表单如何显示，并校验完整的中文工作流。示例目标文件也可用作检查草稿。编写新目标时，检查阶段可以暂不映射最后一页。注册时仍须配置最后一页的映射。
+在另一个终端检查表单如何显示，并校验完整的示例工作流。示例目标文件也可用作检查草稿。编写新目标时，检查阶段可以暂不映射最后一页。注册时仍须配置最后一页的映射。
 
 ```sh
 vf_state=$(mktemp -d)
@@ -37,7 +37,7 @@ scripts/veraflow workflow-inspect tour --revision 1 --state "$vf_state"
 
 在 Windows 上，请为 `--state` 使用新的临时目录，并通过 `node scripts/veraflow` 运行 CLI。如果工作流通过指纹引用独立目标文件，校验时使用 `workflow-validate --destination FILE`。校验 PDF 目标时请使用包含固定资源的状态目录。
 
-[工作流](../examples/source/multipage/tour.workflow.json)内嵌[目标定义](../examples/source/multipage/tour.destination.json)，并搭配[中文问卷表单](../examples/source/multipage/tour.vf)。检查先报告无映射字段的 Listing 页面和候选按钮 `#open-tour`，随后在同一网址报告 Tour notes 和精确标签 `Notes`。表单将稳定 ID `notes` 映射到该控件，要求独立核验，并向答题者显示「看房备注」。
+[工作流](../examples/source/multipage/tour.workflow.json)内嵌[目标定义](../examples/source/multipage/tour.destination.json)，并搭配[简体中文示例问卷](../examples/source/multipage/tour.vf)。检查先报告无映射字段的 Listing 页面和候选按钮 `#open-tour`，随后在同一网址报告 Tour notes 和精确标签 `Notes`。表单将稳定 ID `notes` 映射到该控件，要求独立核验，并向答题者显示「看房备注」。
 
 检查会访问起始网址，也可以按照草稿执行明确批准的仅导航步骤。JSON 结果包括实际观察到的控件、定位器候选、身份标记和转页候选。检查遇到首个已有映射的页面或最后一页后停止。确认参数表示同意联系指定目标。请仅检查您获准访问的网站与交互。检查结果省略已填值，并阻止非 GET 请求和跨源流量。获准的 GET 或交互仍可能产生外部影响。正式执行另需工作流授权和独立核验。浏览器在交互期间关闭时，请先检查目标是否已保存信息，再确认重试。
 

@@ -6,12 +6,12 @@ Workflows can create an unpublished Google Forms draft, publish it after explici
 
 ## Setup and authorization
 
-The worker and CLI run from the VeraFlow **v0.34.0 source checkout**. Install **VeraFlow Integrations v0.2.0** alongside it. The packaged desktop app opens the dashboard and requires an independently running worker. It does not contain the worker, Node.js, Chromium, or the REST adapter.
+The worker and CLI run from the VeraFlow source checkout. Use **v0.35.0** with an adjacent **VeraFlow Integrations v0.2.0** checkout. Use the source with the Phase 5.2 changes for `workflow-doctor` and automatic CLI connection discovery. The packaged desktop app opens the dashboard and requires an independently running worker. See the [operating guide](workflow-operations.md) to select a persistent workspace.
 
 If you need both checkouts, run these commands from a parent directory with those names available.
 
 ```sh
-git clone --branch v0.34.0 https://github.com/iandorsey00/veraflow.git veraflow
+git clone --branch v0.35.0 https://github.com/iandorsey00/veraflow.git veraflow
 git clone --branch v0.2.0 https://github.com/iandorsey00/veraflow-integrations.git veraflow-integrations
 cd veraflow
 ```
@@ -22,11 +22,10 @@ cd veraflow
    ```sh
    npm ci
    (cd ../veraflow-integrations/forms-rest && npm ci)
-   npx playwright install chromium
-   scripts/veraflow workflow-worker --state "$HOME/.veraflow-questionnaire-demo"
+   scripts/veraflow workflow-worker
    ```
 
-3. Open the worker’s local dashboard URL. Use it in an ordinary browser such as Safari, Chrome, or Edge. Under **Google Forms connection**, choose **Configure connection** and select the Desktop OAuth client JSON. Click **Connect Google account**, follow **Continue to Google in your browser**, and approve access in Google. Return to Workflows and choose **Test connection**.
+3. Reuse a configured connection in the chosen workspace. For first-time configuration, open the local dashboard in a normal browser on the worker’s host. Under **Google Forms connection**, select **Configure connection** and choose the Desktop OAuth client JSON. Select **Connect Google account**, follow **Continue to Google in your browser**, and approve access in Google. Return to Workflows and choose **Test connection**. Install Playwright Chromium separately if you also need browser automation.
 
 The adapter uses Google’s installed-app OAuth flow with PKCE and a loopback callback. It requests only `drive.file`. The client details and refresh token are stored in the operating system credential store. The local database holds an opaque connection ID, form and question mappings, and workflow state. A restart refreshes access automatically while the Google grant remains valid. **Disconnect session** pauses polling and keeps the saved credentials. **Remove configuration** deletes VeraFlow’s local credential entry. Existing managed questionnaires stay associated with their original connection. Manage the Google grant itself from your Google account. [Google Desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)
 
@@ -60,4 +59,6 @@ Use the isolated test project and fictional information throughout.
 - **Validation.** The Forms controls are instructional for email, date, and number fields. VeraFlow applies native validation and maps displayed choices to native IDs. An invalid answer stays in Google Forms for correction and is flagged in the inbox. Unresolved conflicts and invalid answers keep local intake open.
 - **Provider identity.** REST and Apps Script both hash a form ID and a Google response ID. Their exports are provider-specific. Use separate native requests and avoid assuming response IDs match across providers.
 
-For CLI parity, set `VERAFLOW_WORKER_KEY` privately to the running worker’s access key. Use `workflow-provider configure --credentials <Desktop OAuth client JSON>`, `workflow-provider connect`, and `workflow-provider test`. The connect command returns the authorization URL for your regular browser. Use `workflow-questionnaire <instance-id> create|inspect|publish|recover|close` with `--request-id` for an existing request and `--acknowledge` for authorized publication, closure, or an inspected creation retry.
+With a Phase 5.2 worker, the CLI automatically finds the connection for the same default workspace or `--state`. For first-time configuration, use `workflow-provider configure --credentials <Desktop OAuth client JSON>`. Use `workflow-provider connect` when consent is needed and open its private authorization URL in a browser on the worker host. `workflow-provider test` explicitly checks authorization. Use `workflow-questionnaire <instance-id> create|inspect|publish|recover|close` with `--request-id` for an existing request and `--acknowledge` for approved publication, closure, or an inspected creation retry.
+
+If readiness reports an unavailable provider, wait or choose a standalone questionnaire or translated message. An unverified connection may still have a valid stored grant. A required reauthorization says a previously checked grant can no longer be used, but Google’s response may not distinguish expiration from revocation. Legacy workspaces without authorization history remain unverified until checked. Older workers use the private `VERAFLOW_WORKER_KEY` for the default workspace.

@@ -933,8 +933,11 @@ export function prepareSections(s: Session) {
   );
 }
 
-export function sectionText(parts: NonNullable<Session["prepared"]>) {
-  return parts.length === 1
+export function sectionText(
+  parts: NonNullable<Session["prepared"]>,
+  { labelSingle = false } = {},
+) {
+  return parts.length === 1 && !labelSingle
     ? parts[0].text
     : parts.map((part) => `${part.label}\n${part.text}`).join("\n\n");
 }

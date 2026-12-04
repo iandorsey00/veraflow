@@ -138,17 +138,18 @@ async function readRecord(filename: string) {
   return readRecordInput(await readText(filename, recordInputLimit));
 }
 
-async function filledSession(form: Form, filename: string) {
+async function filledSession(form: Form, filename?: string) {
   if (form.source.snippets || form.source.workflow === "csv")
     throw new CliError(
       "recordNeedsForm",
       "Choose a VeraFlow form that accepts a JSON record.",
     );
   const session = formSession(form);
-  applyRecordChanges(
-    session,
-    planRecordValues(session, await readRecord(filename)),
-  );
+  if (filename !== undefined)
+    applyRecordChanges(
+      session,
+      planRecordValues(session, await readRecord(filename)),
+    );
   return session;
 }
 
@@ -194,13 +195,25 @@ function recordScope(
   return { outputId: outputIds(form.source, options["output-id"])[0] };
 }
 
-async function writePrivateForm(file: string, content: string) {
+async function writePrivateFile(file: string, content: string) {
+  if (file === "-")
+    throw new CliError(
+      "usage",
+      "Use --output with a new file path, or omit it for stdout.",
+    );
   const destination = resolve(file);
   const folder = await mkdtemp(join(dirname(destination), ".veraflow-record-"));
   try {
     const temporary = join(folder, "record");
     await writeFile(temporary, content, { flag: "wx", mode: 0o600 });
     await link(temporary, destination);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      throw new CliError(
+        "outputExists",
+        "The output file already exists. Choose a new filename.",
+      );
+    throw error;
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -289,6 +302,10 @@ function inspectForm(form: Form) {
       const control = session.controls?.get(field.id);
       return {
         ...field,
+        options: field.options?.map((option) => ({
+          ...option,
+          output: control?.options?.get(option.id),
+        })),
         optional: control?.optional ?? false,
         multiline: control?.multiline ?? control === undefined,
         allowBlankLines: control?.allowBlankLines,
@@ -353,6 +370,14 @@ async function main(args: string[]) {
     else console.log(helpText(name));
     return;
   }
+  if (name === "workflow-doctor") {
+    const { formatWorkflowDoctor, workflowDoctor } =
+      await import("./workflow/doctor");
+    const report = await workflowDoctor(values.state, values.live === true);
+    if (values.json) json(report);
+    else console.log(formatWorkflowDoctor(report));
+    return;
+  }
   if (name.startsWith("workflow-")) {
     const { runWorkflowCommand } = await import("./workflow/cli");
     await runWorkflowCommand(
@@ -407,7 +432,7 @@ async function main(args: string[]) {
         ),
       );
       rememberCollection(session, link);
-      await writePrivateForm(values.output, prefilledContent(session));
+      await writePrivateFile(values.output, prefilledContent(session));
       json(request);
       return;
     }
@@ -561,8 +586,10 @@ async function main(args: string[]) {
     case "merge":
     case "prefill": {
       const session = await filledSession(await readForm(second), first);
-      if (name === "prefill") process.stdout.write(prefilledContent(session));
-      else json(Object.fromEntries(recordValues(session)));
+      if (name === "merge") json(Object.fromEntries(recordValues(session)));
+      else if (values.output !== undefined)
+        await writePrivateFile(values.output, prefilledContent(session));
+      else process.stdout.write(prefilledContent(session));
       return;
     }
     case "extract":
@@ -655,9 +682,12 @@ async function main(args: string[]) {
         name === "pdf"
           ? await pdfDestination(first, second, values.output)
           : undefined;
-      const form = await readForm(second);
+      const form = await readForm(second ?? first);
       const ids = outputIds(form.source, values["output-id"], values.all);
-      const session = await filledSession(form, first);
+      const session = await filledSession(
+        form,
+        second === undefined ? undefined : first,
+      );
       const outputs = renderedOutputs(session, form.source, ids);
       if (destination !== undefined) {
         await savePdf(
@@ -673,9 +703,19 @@ async function main(args: string[]) {
             outputId: outputs[0].id,
           });
         else console.log(destination);
-      } else if (format === "json")
-        json({ format: "veraflow-render", version: formatVersion, outputs });
-      else process.stdout.write(sectionText(outputs[0].sections));
+      } else {
+        const content =
+          format === "json"
+            ? JSON.stringify({
+                format: "veraflow-render",
+                version: formatVersion,
+                outputs,
+              }) + "\n"
+            : sectionText(outputs[0].sections);
+        if (values.output !== undefined)
+          await writePrivateFile(values.output, content);
+        else process.stdout.write(content);
+      }
     }
   }
 }

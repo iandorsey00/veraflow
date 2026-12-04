@@ -14,7 +14,7 @@ import { ResponseInbox } from "./inbox";
 import { processAlive, type WorkflowDatabase } from "./store";
 
 export class WorkflowWorker {
-  private readonly id = crypto.randomUUID();
+  readonly id = crypto.randomUUID();
   private readonly inbox?: ResponseInbox;
   pollProvider?: (signal: AbortSignal) => Promise<void>;
   private scanWork: Promise<unknown> = Promise.resolve();

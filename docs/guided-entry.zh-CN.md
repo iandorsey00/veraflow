@@ -33,3 +33,5 @@
 在 VeraFlow 源码目录运行 `npm run desktop`。在桌面版打开 [renter-prepared.vf](../examples/source/guided-entry/renter-prepared.vf)，并在浏览器中打开 [entry-target.html](../examples/source/guided-entry/entry-target.html)。进入 **引导式填写**，把虚构答复转移到练习页面。对一个文本项使用 **复制并前进**，手动选择一个显示的选项，在 **Continue to renter details** 暂停，然后继续并返回一个较早的项目。最后在练习页面中复核结果。
 
 请报告大致准备与填写用时、有无追加提问或纠错，以及中断后继续是否比普通复制粘贴更容易。完成一次即可。
+
+准备好阶段输出后，可选择**保存供 iPhone 使用…**。参见[分阶段引导式填写](mobile-guided-entry.zh-CN.md)。

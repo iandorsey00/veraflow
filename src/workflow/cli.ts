@@ -9,7 +9,6 @@ import {
   isPdfDestination,
   validateBrowserInspection,
 } from "./destination-spec";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { CliError, diagnostic } from "../cli-options";
 import { recordInputLimit } from "../core/source-record";
@@ -18,31 +17,8 @@ import { dashboardPort } from "./dashboard-port";
 import { discoveryReport } from "./inspection-page";
 import { definition } from "./engine";
 import { importResponseFile, ResponseInbox } from "./inbox";
-import { WorkflowDatabase } from "./store";
-
-function defaultStateFolder() {
-  if (process.env.VERAFLOW_WORKFLOW_HOME)
-    return process.env.VERAFLOW_WORKFLOW_HOME;
-  if (process.platform === "darwin")
-    return join(
-      homedir(),
-      "Library",
-      "Application Support",
-      "VeraFlow",
-      "Workflows",
-    );
-  if (process.platform === "win32")
-    return join(
-      process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
-      "VeraFlow",
-      "Workflows",
-    );
-  return join(
-    process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"),
-    "veraflow",
-    "workflows",
-  );
-}
+import { WorkflowDatabase, workflowStateLocation } from "./store";
+import { callLocalWorker, saveWorkerConnection } from "./worker-connection";
 
 function enabled(value: string) {
   if (value !== "on" && value !== "off")
@@ -69,6 +45,7 @@ export async function runWorkflowCommand(
   read: (path: string, limit: number) => Promise<string>,
   print: (value: unknown) => void,
 ) {
+  const { folder, selection } = workflowStateLocation(flags.state);
   if (name === "workflow-provider" || name === "workflow-questionnaire") {
     const payload =
       name === "workflow-provider"
@@ -87,7 +64,9 @@ export async function runWorkflowCommand(
             requestId: flags["request-id"],
             approved: flags.acknowledge === true,
           };
-    const result = await callLocalWorker(payload);
+    const result = await callLocalWorker(folder, payload, {
+      allowLegacy: selection === "default",
+    });
     print(result);
     if (
       result.diagnostic ||
@@ -99,7 +78,6 @@ export async function runWorkflowCommand(
     return;
   }
   const command = name.slice("workflow-".length);
-  const folder = flags.state ?? defaultStateFolder();
   const fromFile = async <T>(file: string, operation: () => T | Promise<T>) => {
     try {
       return await operation();
@@ -429,14 +407,24 @@ export async function runWorkflowCommand(
         try {
           const dashboard = await startDashboard(db, worker, Number(port));
           try {
-            print({
-              format: "veraflow-workflow-worker",
-              version: 1,
-              status: "running",
-              dashboard: dashboard.accessUrl,
-            });
-            await worker.run(stop.signal);
-            if (!stop.signal.aborted) throw Error("workflowWorkerInterrupted");
+            const removeConnection = saveWorkerConnection(
+              folder,
+              worker.id,
+              dashboard.accessUrl,
+            );
+            try {
+              print({
+                format: "veraflow-workflow-worker",
+                version: 1,
+                status: "running",
+                dashboard: dashboard.accessUrl,
+              });
+              await worker.run(stop.signal);
+              if (!stop.signal.aborted)
+                throw Error("workflowWorkerInterrupted");
+            } finally {
+              removeConnection();
+            }
           } finally {
             await dashboard.close();
           }
@@ -453,42 +441,4 @@ export async function runWorkflowCommand(
   } finally {
     db.close();
   }
-}
-
-async function callLocalWorker(payload: Record<string, unknown>) {
-  const token = process.env.VERAFLOW_WORKER_KEY;
-  if (!token || !/^[a-f0-9]{64}$/.test(token))
-    throw Error("providerWorkerKeyRequired");
-  const origin = `http://127.0.0.1:${dashboardPort}`;
-  let response;
-  try {
-    response = await fetch(origin + "/api", {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(210_000),
-      headers: {
-        Authorization: "Bearer " + token,
-        Origin: origin,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw Error("providerWorkerUnavailable");
-  }
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    throw Error("providerWorkerUnavailable");
-  }
-  if (!result || typeof result !== "object")
-    throw Error("providerWorkerUnavailable");
-  if (!response.ok)
-    throw Error(
-      typeof result.code === "string"
-        ? result.code
-        : "providerWorkerUnavailable",
-    );
-  return result;
 }

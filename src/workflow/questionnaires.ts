@@ -27,6 +27,7 @@ const noDispatch = new Set([
   "providerAuthRequired",
   "providerKeyringUnavailable",
   "providerConnectorUnavailable",
+  "providerConnectorIncompatible",
   "providerNotConfigured",
 ]);
 
@@ -64,6 +65,8 @@ export class Questionnaires {
     return {
       type: "google-forms",
       configured: !!config?.id,
+      authorization: config?.authorization,
+      paused: !!config?.paused,
       connection:
         this.connection === "disconnected" && config?.id && !config.paused
           ? "unchecked"
@@ -89,7 +92,11 @@ export class Questionnaires {
         await this.provider.configure(id, credentials);
         try {
           await this.db.update((state) => {
-            state.collectionConnection = { id, paused: true };
+            state.collectionConnection = {
+              id,
+              paused: true,
+              authorization: "pending",
+            };
           });
         } catch (error) {
           await this.provider.forget(id);
@@ -117,6 +124,11 @@ export class Questionnaires {
         if (config.paused) throw Error("providerAuthRequired");
         await this.provider.test(config.id);
         this.schedule.clear();
+        await this.db.update((state) => {
+          const connection = state.collectionConnection;
+          if (connection && connection.id === config.id)
+            connection.authorization = "confirmed";
+        });
         this.connection = "ready";
       } else throw Error("providerUnknownOperation");
       return this.status();
@@ -264,6 +276,8 @@ export class Questionnaires {
             delete remote.error;
             if (view.state !== "missing") delete remote.creationUncertain;
             delete remote.pending;
+            const config = state.collectionConnection;
+            if (config?.id === account) config.authorization = "confirmed";
           });
           if (
             view.mapping &&
@@ -365,6 +379,8 @@ export class Questionnaires {
     await this.db.update(async (state) => {
       const instance = findInstance(state, instanceId);
       const round = roundFor(instance, requestId);
+      const config = state.collectionConnection;
+      if (config?.id === account) config.authorization = "confirmed";
       const remote = round.remote!;
       remote.view = {
         ...view,

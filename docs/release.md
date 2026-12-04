@@ -2,6 +2,12 @@
 
 Public release workflows also attach `VeraFlow_VSCode.vsix` and include it in `SHA256SUMS.txt`. The updater feed continues to reference the desktop packages.
 
+## 0.35.0 operational readiness and staged exports
+
+Test the [fictional staged handoff](mobile-guided-entry.md) with a packaged Desktop app. Confirm that required checks block preparation, then save one labeled stage and copy values on the phone. Use the [operating guide](workflow-operations.md) to verify the source CLI and a local workflow worker. A live provider check requires authorization.
+
+For rollback, stop the worker and keep a private backup of its workspace and outstanding form associations. Use the [0.34.0 release](https://github.com/iandorsey00/veraflow/releases/tag/v0.34.0) for the previous Desktop and CLI behavior. Save any needed text sheets separately before downgrading.
+
 ## 0.26.1 macOS package integrity
 
 Tauri applies the macOS ad hoc identity (`-`) to the complete app bundle before creating updater artifacts. The release job checks the bundle before ZIP creation and checks fresh extractions of the ZIP and updater tarball on both Mac targets. Keep the updater signature checks and authenticated version requirement as separate gates. Use 0.26.1 or later to replace the damaged 0.26.0 Mac application.

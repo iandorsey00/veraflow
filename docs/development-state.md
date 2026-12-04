@@ -29,3 +29,7 @@ Local verification passed 139 Desktop/CLI tests, 39 focused UI cases, 19 Web exp
 Public downloads passed checksum verification. Both macOS app signatures and all three updater signatures verified, the live feed matched the release manifest, and the Web ZIP contained version 0.6.3. Windows and macOS release CI passed. The macOS packaging jobs succeeded on retry after hosted runner capacity cancellations. A separate `main` run timed out on one WebKit Destination Builder status assertion that passed in release CI for the same commit. Installer launches and in-app update smoke tests remain pending.
 
 See the [Guided Entry validation procedure](guided-entry.md#focused-acceptance).
+
+## Phase 5.2 checkpoint
+
+Desktop and CLI 0.35.0 add a local readiness check and provider worker discovery, plus staged exports. Use **Save for iPhone…** for labeled text from a prepared stage, or render a saved form directly with the CLI. See [operating VeraFlow](workflow-operations.md) and [staged Guided Entry](mobile-guided-entry.md). Existing operational databases and OAuth scopes carry forward. Live authorization, physical iPhone handoff and packaged installer checks require independent acceptance.

@@ -14,6 +14,8 @@ Open **Guided Entry** in the Desktop form or on its output page. Choose an item 
 
 A missing or unchecked required value is withheld for its item. Return to the form to correct or verify it. Existing step requirements also apply. Reopened files retain whatever values and verification the ordinary prefilled form preserves. Guided Entry position and copy feedback last only for the active session.
 
+To hand off a ready stage to a phone, prepare its output and choose **Save for iPhone…**. [Staged Guided Entry](mobile-guided-entry.md)
+
 ## Author a destination answer sheet
 
 Named output sections supply the destination labels and order. The respondent’s labels and field order come from the existing field definitions. An output without named sections uses the applicable form fields in their existing order. The regular renderer supplies exact text and choice output labels. A section made up of a direct choice reference displays it as a manual selection. Bare Boolean values in the sheet display the interface’s Yes or No label, while the record keeps its canonical value. Use an explicit condition to produce the exact destination wording.

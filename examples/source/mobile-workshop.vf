@@ -1,0 +1,44 @@
+--- veraflow 2
+{
+  title: 'Workshop registration / 工作坊报名',
+  instructions: 'Fictional form for practising staged entry. / 分阶段填写练习，所有资料均为虚构。',
+  fields: {
+    registration_code: { type: 'text', label: '报名编号', verify: true },
+    attendance: {
+      type: 'radio',
+      label: '您会到现场参加吗？',
+      options: [
+        { id: 'onsite', label: '现场参加', output: 'In person' },
+        { id: 'remote', label: '线上参加', output: 'Online' },
+      ],
+    },
+    equipment: {
+      type: 'radio',
+      label: '现场参加者：是否需要借用电脑？',
+      options: [
+        { id: 'borrow', label: '需要借用', output: 'Yes' },
+        { id: 'bring', label: '自带电脑', output: 'No' },
+      ],
+    },
+  },
+  responses: { attendance: null, equipment: null },
+  steps: [
+    { title: '报名资料', fields: ['registration_code', 'attendance'], outputs: ['registration'] },
+    { title: '现场设备', fields: ['equipment'], outputs: ['onsite_details'] },
+  ],
+}
+---
+{{#output registration "Registration"}}
+{{#section registration_code "Registration code"}}
+{{registration_code}}
+{{/section}}
+{{#section attendance "Attendance format"}}
+{{attendance}}
+{{/section}}
+{{/output}}
+
+{{#output onsite_details "On-site details"}}
+{{#section equipment "Borrow a laptop?"}}
+{{when attendance=onsite: '{{equipment}}'}}
+{{/section}}
+{{/output}}

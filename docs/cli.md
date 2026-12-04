@@ -12,26 +12,28 @@ Run `npm ci` in the VeraFlow checkout, then use `./scripts/veraflow` on macOS or
 ./scripts/veraflow --version
 ```
 
-| Command                                                                            | Result on stdout                                                                         |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `inspect FORM`                                                                     | Form metadata with fields, constraints, options, output IDs, section IDs, and steps      |
-| `fields FORM`                                                                      | Desktop-compatible extraction field definitions                                          |
-| `validate FORM [--record RECORD] [--output-id ID \| --all]`                        | Successful syntax or render-readiness check                                              |
-| `normalize RECORD`                                                                 | A strict JSON record                                                                     |
-| `create RECORD [--title TITLE] [--body TEXT]`                                      | An editable form with the supplied body or a field summary                               |
-| `merge RECORD FORM`                                                                | A strict JSON record after applying the values to the form                               |
-| `prefill RECORD FORM`                                                              | An editable form with current responses and any still-valid checks                       |
-| `extract TEXT FORM`                                                                | Labeled values as Desktop-compatible candidates with evidence                            |
-| `candidates CANDIDATE_FILE FORM [--source TEXT]`                                   | Validated candidate JSON, with evidence checked against optional source text             |
-| `compare TEXT RECORD FORM`                                                         | Evidence and comparison status for populated fields                                      |
-| `csv FILE [--row N]`                                                               | CSV headers and row count, or one flat record. Use 1 for the first row after the header. |
-| `row RECORD FORM [--output-id ID] [--format json\|csv\|tsv]`                       | One mapped spreadsheet row. CSV and TSV protect formula-like text.                       |
-| `render RECORD FORM [--output-id ID \| --all] [--format text\|json]`               | Prepared text or an ordered array of named outputs and sections                          |
-| `pdf RECORD FORM [--output-id ID] [--output PATH] [--force] [--format text\|json]` | Saved PDF path or a JSON receipt on macOS                                                |
+| Command                                                                                | Result on stdout                                                                         |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `inspect FORM`                                                                         | Form metadata with fields, constraints, options, output IDs, section IDs, and steps      |
+| `fields FORM`                                                                          | Desktop-compatible extraction field definitions                                          |
+| `validate FORM [--record RECORD] [--output-id ID \| --all]`                            | Successful syntax or render-readiness check                                              |
+| `normalize RECORD`                                                                     | A strict JSON record                                                                     |
+| `create RECORD [--title TITLE] [--body TEXT]`                                          | An editable form with the supplied body or a field summary                               |
+| `merge RECORD FORM`                                                                    | A strict JSON record after applying the values to the form                               |
+| `prefill RECORD FORM [--output PATH]`                                                  | An editable form with current responses and any still-valid checks                       |
+| `extract TEXT FORM`                                                                    | Labeled values as Desktop-compatible candidates with evidence                            |
+| `candidates CANDIDATE_FILE FORM [--source TEXT]`                                       | Validated candidate JSON, with evidence checked against optional source text             |
+| `compare TEXT RECORD FORM`                                                             | Evidence and comparison status for populated fields                                      |
+| `csv FILE [--row N]`                                                                   | CSV headers and row count, or one flat record. Use 1 for the first row after the header. |
+| `row RECORD FORM [--output-id ID] [--format json\|csv\|tsv]`                           | One mapped spreadsheet row. CSV and TSV protect formula-like text.                       |
+| `render [RECORD] FORM [--output-id ID \| --all] [--format text\|json] [--output PATH]` | Prepared text or an ordered array of named outputs and sections                          |
+| `pdf RECORD FORM [--output-id ID] [--output PATH] [--force] [--format text\|json]`     | Saved PDF path or a JSON receipt on macOS                                                |
 
 Use `-` for one data input to read it from stdin. Forms are UTF-8 files. A record is a single flat JSON or JSON5 object with exact field IDs. Quoted identifiers retain their leading zeroes. Omitted fields leave existing responses and defaults in place, `null` clears a response, and `""` is explicitly empty. Dates and numbers in flat record exports are text.
 
 `validate` with a record and `render` use Desktop’s checks. Choose `--output-id` if the form has multiple outputs and no declared default. Use `--all` for a JSON result containing every output. A failed check produces no partial output. Templates that require interactive verification can be checked and saved as prefilled forms in Desktop. Changing a checked value clears its check.
+
+With a single form operand, `render` uses the saved answers and defaults in that file. With `--output PATH`, `render` and `prefill` write a new private file without echoing answers to stdout. Both refuse to replace an existing file. For destination-language choice labels and use on iPhone, see [staged Guided Entry](mobile-guided-entry.md).
 
 See [configurable destinations](configurable-destinations.md) for configuration, authorization, and browser review.
 
@@ -71,6 +73,8 @@ Use `gaps FORM [--record RECORD] [--output-id ID | --step N]` to report incomple
 For portable definitions, background inbox processing, and destination review, see [local workflow automation](workflow-automation.md).
 
 For the provider and questionnaire commands, see [integrated Google Forms questionnaires](questionnaire-connection.md).
+
+Use `workflow-doctor` or `workflow-doctor --json` for local readiness without initializing the workspace. Use `--live` only when a Google authorization test is approved. Select the same workspace as the worker with `--state` or `VERAFLOW_WORKFLOW_HOME`. See [routine operation](workflow-operations.md).
 
 ## Text-first workflow authoring
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0
+
+- Add **Save for iPhone…** to the prepared Desktop output screen. Write one stage as labeled plain text in destination order.
+- Render named outputs from saved forms and save new private files with the CLI. Inspect both the input choice label and its rendered wording.
+- Add a read-only workflow readiness check, persistent host setup guidance, and CLI discovery of the local provider worker. Google Forms continues to use Integrations 0.2.0.
+- Document staged, multilingual Guided Entry and the operational cost of setting up automation. Web remains at 0.6.3.
+
 ## 0.34.0
 
 - Add Guided Entry in Desktop. Reuse an existing record as a destination-ordered answer sheet with manual selection instructions, explicit clipboard transfer, and source verification status.

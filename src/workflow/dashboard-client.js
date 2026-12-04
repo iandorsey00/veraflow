@@ -239,6 +239,10 @@ const labels = {
     "Install dependencies in the sibling VeraFlow Integrations forms-rest directory.",
     "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",
   ],
+  providerConnectorIncompatible: [
+    "Use the Forms REST adapter from VeraFlow Integrations v0.2.0, then restart the worker.",
+    "请使用 VeraFlow Integrations v0.2.0 的 Forms REST 适配器，再重启工作进程。",
+  ],
   providerInvalidReply: [
     "The provider returned an unexpected result. Inspect the questionnaire before retrying.",
     "提供方返回了意外结果。请先检查问卷再重试。",

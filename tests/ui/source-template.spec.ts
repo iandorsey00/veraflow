@@ -797,6 +797,49 @@ async function verifyFormValue(
   await dialog.getByRole("button", { name: "Compare value" }).click();
 }
 
+test("Save for iPhone exports the prepared stage as labeled destination text", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await pickDocument(
+    page,
+    "mobile-workshop.veraflow",
+    (await fixture("mobile-workshop.vf")).toString(),
+  );
+  const prepare = page.getByRole("button", { name: "Prepare output sections" });
+  const save = page.getByRole("button", { name: "Save for iPhone…" });
+  const saveText = async (filename: string, text: string) => {
+    const pending = page.waitForEvent("download");
+    await save.click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe(filename);
+    expect(await readFile((await file.path())!, "utf8")).toBe(text);
+    await expect(page.locator("#notice")).toHaveText(
+      "Text file saved for iPhone.",
+    );
+  };
+
+  await page.getByLabel("报名编号", { exact: true }).fill("WK-0042");
+  await page.getByRole("radio", { name: "现场参加" }).check();
+  await prepare.click();
+  await expect(save).toHaveCount(0);
+  await verifyFormValue(page, "报名编号", "WK-0042");
+  await prepare.click();
+  await page.locator("#paste-options summary").click();
+  await page.locator("#group-sections").check();
+  await saveText(
+    "veraflow-registration-iphone.txt",
+    "Registration code\nWK-0042\n\nAttendance format\nIn person",
+  );
+
+  await page.getByRole("button", { name: "Next step", exact: true }).click();
+  await prepare.click();
+  await expect(save).toHaveCount(0);
+  await page.getByRole("radio", { name: "自带电脑" }).check();
+  await prepare.click();
+  await saveText("veraflow-onsite_details-iphone.txt", "Borrow a laptop?\nNo");
+});
+
 test("form gives its title room and puts its preview beside the fields when widened", async ({
   page,
 }) => {

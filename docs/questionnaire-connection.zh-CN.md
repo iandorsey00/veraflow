@@ -6,12 +6,12 @@
 
 ## 设置与授权
 
-后台进程和命令行从核流 **v0.34.0 源码目录**运行。请将 **VeraFlow Integrations v0.2.0** 放在相邻目录。桌面安装包可打开工作流面板，需要单独运行后台进程。安装包未包含后台进程、Node.js、Chromium 或 REST 适配器。
+工作进程和命令行从核流源码运行。请使用 **v0.35.0**，相邻目录使用 **VeraFlow Integrations v0.2.0**。使用包含第 5.2 阶段修改的源码可运行 `workflow-doctor`，命令行也会自动查找工作进程。桌面版可打开工作流面板，仍需单独运行工作进程。持久工作区的配置见[操作指南](workflow-operations.zh-CN.md)。
 
 如果需要下载两个源码目录，请在没有同名目录的上一级目录中运行：
 
 ```sh
-git clone --branch v0.34.0 https://github.com/iandorsey00/veraflow.git veraflow
+git clone --branch v0.35.0 https://github.com/iandorsey00/veraflow.git veraflow
 git clone --branch v0.2.0 https://github.com/iandorsey00/veraflow-integrations.git veraflow-integrations
 cd veraflow
 ```
@@ -22,11 +22,10 @@ cd veraflow
    ```sh
    npm ci
    (cd ../veraflow-integrations/forms-rest && npm ci)
-   npx playwright install chromium
-   scripts/veraflow workflow-worker --state "$HOME/.veraflow-questionnaire-demo"
+   scripts/veraflow workflow-worker
    ```
 
-3. 用 Safari、Chrome 或 Edge 等常用浏览器打开本机工作流地址。在 **Google Forms 连接** 选择 **配置连接**，选择桌面 OAuth 客户端 JSON。点击 **连接 Google 账号**，通过 **在浏览器中继续使用 Google** 完成授权。返回工作流并选择 **测试连接**。
+3. 复用所选工作区中已有的连接。首次配置时，在工作进程所在的设备上用常用浏览器打开本机工作流地址。在 **Google Forms 连接** 中选择 **配置连接**，选择桌面 OAuth 客户端 JSON。选择 **连接 Google 账号**，通过 **在浏览器中继续使用 Google** 完成授权。返回工作流并选择 **测试连接**。需要浏览器自动化时再单独安装 Playwright Chromium。
 
 适配器使用带 PKCE 和回环回调的 Google 桌面 OAuth，只申请 `drive.file`。客户端资料及刷新令牌保存在系统凭据存储中。本机数据库只保存连接 ID、表单与问题映射及工作流状态。授权有效时，后台进程重启后可自动续期。**断开当前会话** 会暂停轮询并保留凭据。**移除配置** 会删除核流的本机凭据。已有问卷仍关联原连接。可在 Google 账号中管理授权。 [Google 桌面 OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)
 
@@ -60,4 +59,6 @@ REST 模式无需 Apps Script 部署、提交触发器或 Drive 同步。如要�
 - **校验。** Forms 控件通过文字提示邮件地址、日期和数字的格式。核流执行原生校验，并将显示的选项映射到原生 ID。无效答复保留在 Google Forms 中供更正，收件箱会标记。未解决的冲突和无效答复会阻止关闭本地接收。
 - **提供方标识。** REST 和 Apps Script 均对表单 ID 和 Google 答复 ID 取哈希。两种导出与提供方相关。请使用独立的原生请求，不要假定不同提供方的答复 ID 可以互换。
 
-使用命令行时，请私密设置 `VERAFLOW_WORKER_KEY` 为运行中后台进程的访问密钥。使用 `workflow-provider configure --credentials <桌面 OAuth 客户端 JSON>`、`workflow-provider connect` 和 `workflow-provider test`。连接命令会返回常用浏览器使用的授权网址。使用 `workflow-questionnaire <实例 ID> create|inspect|publish|recover|close` 管理问卷。已有请求使用 `--request-id`，明确授权发布、关闭或复核后重试用 `--acknowledge`。
+第 5.2 阶段的命令行会按相同的默认工作区或 `--state` 查找工作进程。首次配置使用 `workflow-provider configure --credentials <桌面 OAuth 客户端 JSON>`。需要授权时执行 `workflow-provider connect`，并在工作进程所在设备的浏览器中打开私有授权链接。`workflow-provider test` 会明确测试授权。使用 `workflow-questionnaire <实例 ID> create|inspect|publish|recover|close` 管理问卷。已有请求使用 `--request-id`，获准发布、关闭或复核后获准重试时使用 `--acknowledge`。
+
+提供方不可用时，可以等待恢复，或选择独立问卷或翻译消息。尚未检查的连接仍可能持有有效授权。若已验证的授权无法使用，核流会提示重新授权。Google 的响应可能无法区分过期与撤销。旧工作区未保存授权状态时，须检查才能确认。较早的工作进程在默认工作区仍使用私有的 `VERAFLOW_WORKER_KEY`。

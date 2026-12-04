@@ -63,6 +63,8 @@ export const zh: Record<keyof typeof en, string> = {
   providerQuota: "Google Forms 限制了请求速率。后台进程将在稍后重试轮询。",
   providerConnectorUnavailable:
     "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",
+  providerConnectorIncompatible:
+    "请使用 VeraFlow Integrations v0.2.0 的 Forms REST 适配器，再重启工作进程。",
   providerInvalidAnswer: "Google Forms 答复未通过核流校验。请复核并更正答复。",
   providerPermissionDenied: "请确认已启用 Forms API，且当前账号管理此问卷。",
   providerUnavailable: "Google Forms 暂时不可用。重试写入前请检查状态。",
@@ -265,6 +267,8 @@ export const zh: Record<keyof typeof en, string> = {
   saveRecord: "将记录保存为 JSON…",
   copySection: "复制当前区段",
   saveSections: "将输出保存为文本",
+  saveForIphone: "保存供 iPhone 使用…",
+  iphoneTextSaved: "已保存供 iPhone 使用的文本文件。",
   savePdf: "另存为 PDF…",
   saveMarkdown: "保存 Markdown…",
   recentRecordForms: "最近使用的表单文件",
