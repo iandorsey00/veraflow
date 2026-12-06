@@ -1,6 +1,8 @@
-# VeraFlow source files and output sections
+# VeraFlow Language Reference
 
-English · [简体中文](veraflow-language-draft.zh-CN.md)
+English · [简体中文](veraflow-language-reference.zh-CN.md)
+
+This reference describes the implemented VeraFlow source language for UTF-8 `.veraflow` and `.vf` files, including plain templates and version 2 source files. It follows the current implementation and will evolve with future releases. Source-language versions are independent of application releases and record exchange formats. Check the reference for your installed release to confirm which features it supports.
 
 Double-click a UTF-8 `.veraflow` or `.vf` file to launch VeraFlow and start a session. Install the desktop bundle first. If your system already uses another app for that extension, choose VeraFlow once in **Open With** and set it as the default if desired. You can also select **Open file…** on the **Recently opened forms** page.
 
@@ -10,7 +12,7 @@ When closing a filled form, choose **Save to recent forms** to reopen its editab
 
 Open a CSV from Finder or File Explorer with **Open With → VeraFlow**, or use **Open file…** on the launcher. Use the first row for column names. Search all columns or enter a data row number. Use Previous and Next to browse groups of rows. The preview shows the selected row’s columns before you open it in a custom form or use it to fill another form. Use **Verify field** for any imported value that needs checking. CSV columns match template fields by exact name. Values stay in the session unless you explicitly save them.
 
-A header-free file uses the [plain brace rules](portable-templates.md#plain-text) and produces one Body section:
+A header-free file uses the [plain brace rules](portable-templates.md#plain-text) and produces one Body section. Field names are case-sensitive; surrounding whitespace in a placeholder is ignored. Repeated references use the same value, and inserted values are never parsed again. Write `\{{` for literal opening braces and `\\` for a literal backslash:
 
 ```text
 Hello {{name}},
@@ -20,7 +22,7 @@ Hello {{name}},
 
 Start with the exact first line `--- veraflow 2`, followed by a JSON5 object and a line containing only `---`. Use LF or CRLF header lines. This is a source-language version, separate from the JSON exchange envelope version. An unsupported explicit version yields an error.
 
-Headers accept strict JSON and JSON5. Use comments, trailing commas, single quotes, and identifier keys. Quote field IDs that contain spaces or punctuation. Duplicate keys, including keys that decode to the same name, and non-finite numbers are errors. The parser accepts up to 64 levels of metadata. The template body keeps its existing syntax. Record files and JSON archives use strict JSON.
+Headers accept strict JSON and JSON5. Use comments, trailing commas, single quotes, and identifier keys. Quote field IDs that contain spaces or punctuation. Duplicate keys, including keys that decode to the same name, and non-finite numbers are errors. The parser accepts up to 64 levels of metadata. Unknown header and field properties are errors. A source file supports up to 1,048,576 UTF-16 code units (no null characters), 1,000 fields, and 100 sections across all outputs. The template body keeps its existing syntax. Record exports and JSON archives use strict JSON; incoming flat records can also use JSON5.
 
 Existing source files keep their original text when a definition export needs no changes. Generated prefilled copies and exports that rewrite the header use strict JSON, without source-header comments. JSON5-authored files require an implementation with JSON5 header support. Converting a header to JSON can help older readers if they support all the features the file uses.
 
@@ -52,11 +54,13 @@ Declare fields under `fields`. Declarations emit no text. Field names are case-s
 | `instructions`    | Optional plain-text guidance shown directly below the field. Use `\n` for a line break. This text stays out of the output.                                                            |
 | `multiline`       | Text only. Defaults to `false` for `text` and `true` for `textarea`                                                                                                                   |
 | `allowBlankLines` | Text only. Defaults to `true` for multiline fields. Set to `false` to remove empty or whitespace-only lines automatically                                                             |
+| `aliases`         | Optional list of alternative labels for [labeled-text extraction](#bulk-extraction-and-candidate-files)                                                                               |
+| `verify`          | Optional Boolean override of the form verification default                                                                                                                            |
 | `optional`        | Boolean flag. An unset optional field contributes empty text                                                                                                                          |
 | `default`         | JSON Boolean for a Boolean field. Other field defaults are strings. A selection default is its option ID                                                                              |
 | `options`         | Radio/dropdown only. Array of objects with a unique string `id`, string `label`, and optional string `output`. A direct reference emits the selected option's `output` or its `label` |
 
-Boolean fields accept `true` and `false` as values, represented as the strings `true` and `false` in CSV and VeraFlow's value-map API. They have no implicit default. Selections default to their first option when the header supplies no default. Typed fields reuse the portable format checks. A present blank optional text value can pass a blank test.
+Boolean fields accept `true` and `false` as values, represented as the strings `true` and `false` in CSV and VeraFlow's value-map API. They have no implicit default. Selections require 1–100 options and default to their first option when the header supplies no default. Option IDs, like output, section, and action IDs, use ASCII letters, digits, underscores, or hyphens. Typed fields reuse the portable format checks. A present blank optional text value can pass a blank test.
 
 Labels are literal text. Keep the field ID in placeholders, conditions, and CSV headers. An inferred field uses a single-line editor initially. Declare the field to enforce its line rules for captured, pasted, or imported values as well. With `allowBlankLines: false`, VeraFlow strips blank lines from defaults, saved responses, CSV values, and text accepted in the form. This includes leading and trailing blank lines. A form editor cleans up the visible text when you leave the field. VeraFlow applies the same cleanup when comparing original text. Single-line fields still reject line breaks.
 
@@ -109,7 +113,7 @@ Hello{{when Name is not blank:
   else: 'dispatch@example.com'}}
 ```
 
-Only a declared Boolean can be used as a bare condition. Use `route=review` to match a stable option ID. Use `Name is blank` or `Name is not blank` to test missing, empty, or whitespace-only text. Strings support JSON escapes, plus `\'` inside single quotes. In a quoted branch, write `\\{{field}}` to display the placeholder literally. Values inserted by a placeholder stay literal even if they contain template markers. The JSON metadata header still uses double quotes.
+Only a declared Boolean can be used as a bare condition. Quote a field name with double quotes if it contains characters other than ASCII letters, digits, underscores, or hyphens. Use `route=review` to match a stable option ID. Use `Name is blank` or `Name is not blank` to test missing, empty, or whitespace-only text. Strings support JSON escapes, plus `\'` inside single quotes. In a quoted branch, write `\\{{field}}` to display the placeholder literally. Values inserted by a placeholder stay literal even if they contain template markers. The metadata header uses JSON5 rules; the quoted operands and branches in the body use their own escape rules.
 
 Use block tags when a branch spans multiple output lines. Put each `{{#when …}}`, `{{else}}`, and `{{/when}}` on a line of its own. VeraFlow consumes the tag lines and preserves the line breaks in the selected branch.
 
@@ -121,11 +125,11 @@ Attn: {{attn}}
 
 Use `{{when Route equals "Express": 'Priority'}}` to compare the whole field and `{{when Address contains 'Suite': 'Check access'}}` to find a substring. Both comparisons are case-sensitive and use the raw value, including an option ID when comparing a choice. A missing value fails either comparison. An explicitly empty value matches `equals ""`. These operators also work in block tags and `else if`.
 
-Fill form places choices above text fields. Fields that control a condition come first within each group. Short lists of condition-driving choices use radio buttons. When verification is required, choose the value again to compare it. Legacy template archives have a separate directive grammar.
+The form preserves the declaration order of fields in the header. Inferred fields follow the declared fields, with inferred condition drivers first. Condition-driving choices with up to five options use radio buttons. When verification is required, choose the value again to compare it. Legacy template archives have a separate directive grammar.
 
 ### Comments and loops
 
-In an advanced source file, use `{{! This note is for template authors }}`. An inline comment emits nothing. A line containing only a comment and optional whitespace is removed with its line break. Comments end at the first `}}` and stay on one line. The metadata header uses standard JSON.
+In an advanced source file, use `{{! This note is for template authors }}`. An inline comment emits nothing. A line containing only a comment and optional whitespace is removed with its line break. Comments end at the first `}}` and stay on one line. The metadata header supports JSON5 comments; body comments use the syntax above.
 
 Use a loop for a fixed list or a numbered sequence. Put both tags on their own lines.
 
@@ -138,11 +142,11 @@ Copy {{n}}
 {{/for}}
 ```
 
-Lists accept JSON strings, numbers, and Booleans and preserve their order. Ranges use an exclusive end. `range(7)` gives 0 through 6, and `range(1, 8)` gives 1 through 7. A loop name is local to its body, so it does not create a form field. It can be used in a condition inside the loop. Each loop has up to 100 items, and VeraFlow limits the total expansion of nested loops. Loops repeat text within a section.
+Lists accept JSON strings, numbers, and Booleans and preserve their order. Ranges use an exclusive end. `range(7)` gives 0 through 6, and `range(1, 8)` gives 1 through 7. A loop name is local to its body, so it does not create a form field. It can be used in a condition inside the loop. Each loop has up to 100 items. Ranges must ascend (an empty range is allowed) and use safe integers. Loop variable names start with an ASCII letter or underscore and may also contain digits and hyphens. Conditional and loop blocks can nest up to 16 levels; total expansion is limited to 250,000 operations. Loops repeat text within a section.
 
 ### Built-in variables
 
-Built-ins begin with `@`. In an advanced template, use `{{@date "%Y-%m-%d"}}` for a date or `{{@timestamp}}` for an ISO 8601 timestamp. These use UTC and stay fixed while a session is open. The date format supports `%Y`, `%m`, `%d`, `%H`, `%M`, `%S`, and `%%` (a literal percent). Open a new session to use a new timestamp. A renderer supplying its own context can use a fixed timestamp to reproduce the result.
+Built-ins begin with `@`. In an advanced template, use `{{@date "%Y-%m-%d"}}` for a date or `{{@timestamp}}` for an ISO 8601 timestamp. These use UTC by default and stay fixed while a form session is open. Add `local` after a date format to use the device’s local time zone. The date format supports `%Y`, `%m`, `%d`, `%H`, `%M`, `%S`, `%z` (numeric time zone offset), and `%%` (a literal percent). Open a new session to use a new timestamp. A renderer supplying its own context can use a fixed timestamp to reproduce the result.
 
 - `{{@template}}` gives the template name and `{{@output}}` the selected output label.
 - In linked CSV mode, `{{@row}}` starts at 1 for the first data row, `{{@rows}}` counts all data rows, and `{{@csv_file}}` gives the template's relative CSV path. These variables are empty outside linked CSV mode.
@@ -184,7 +188,7 @@ Try the [Quick snippets example](../examples/source/quick-snippets.veraflow).
 
 ### Sections and delivery
 
-Use `{{#section address "Address"}}` and `{{/section}}` on separate lines. A section has a unique ID, display label, and rendered text. Output follows source order. Once you use a section, put all output inside flat sections. Whitespace between sections is ignored. Text outside the sections is an error. The wrapper lines and the line break immediately before each closing tag are structural. To preserve a trailing break, add a blank line before the close.
+Use `{{#section address "Address"}}` and `{{/section}}` on separate lines. A section has a unique ID, display label, and rendered text. Output follows source order. Once you use a section, put all output inside flat sections. Whitespace and standalone comments between sections are ignored. Text outside the sections is an error. The wrapper lines and the line break immediately before each closing tag are structural. To preserve a trailing break, add a blank line before the close.
 
 Try the [RMA template](../examples/source/rma.veraflow). Its Boolean controls the To and Subject text. An empty Attention field omits the entire attention line. A whole address captured as one field stays literal, including any existing `ATTN:` spelling.
 
@@ -214,7 +218,7 @@ Use the optional top-level `delivery` object. `mode` defaults to `"step"`. In st
 }
 ```
 
-`after` maps section IDs to ordered lists of up to 16 `"Tab"` or `"Shift+Tab"` keys. An empty list explicitly skips navigation. Omitted entries send no keys unless the Tab fallback is enabled. Set the fallback for new sessions in **Settings → Press Tab where the template has no keys**, or change it for the current session on the delivery screen. The last section sends no navigation, and grouping sections pastes one block. Navigation keys and paste mode affect desktop delivery. A custom separator affects only grouped output.
+`after` maps section IDs to ordered lists of up to 16 `"Tab"` or `"Shift+Tab"` keys. An empty list explicitly skips navigation. Omitted entries send no keys unless the Tab fallback is enabled. Set the fallback for new sessions in **Settings → Press Tab where the template has no keys**, or change it for the current session on the delivery screen. The last section sends no navigation, and grouping sections pastes one block. Navigation keys and paste mode affect desktop delivery. A custom separator (up to 1,024 characters) affects only grouped output.
 
 Try both modes with the [example files and local test form](../examples/source/README.md). In sequence mode, VeraFlow checks that the foreground window on Windows or application on macOS remains the same. If a paste or navigation step fails, the pending section stays selected. Inspect the destination before retrying.
 
@@ -260,13 +264,13 @@ Use the **Row** dropdown above **Output** to select any combination. The row arr
 
 Use **Open folder…** to browse and search a directory of `.veraflow` and `.vf` files, including subfolders. Relative paths distinguish templates with the same name. Put CSV files alongside templates if useful, then open them with **Open file…**. Use **Refresh folder** to pick up changes made outside VeraFlow.
 
-Existing Email Mode templates retain their separate workflow and email-specific validation. Source sections are generic text. A future Email preset can add header validation and translate older templates. JSON export preserves a source template using `placeholderStyle: "source"`. Older builds can reject this style. Keep a compatible library backup before using it with an existing installation. The independent Python reader currently covers the earlier portable profile.
+Existing Email Mode templates retain their separate workflow and email-specific validation. Source sections are generic text. JSON export preserves a source template using `placeholderStyle: "source"`. Older builds can reject this style. Keep a compatible library backup before using it with an existing installation. The independent Python reader currently covers the earlier portable profile.
 
 ### Append row
 
 Choose **Append row** from Form or CSV mode. Review the destination and cells, then write to the end of the file. The desktop app accepts an existing UTF-8 CSV with unique headers, including a file with only a header. If the file was changed or locked by another app, your record stays open. Use **Change or reload CSV…** and review the row again. Use one writer at a time for shared logs.
 
-Use `outputs.<id>.row` to map destination column headers to cell templates. Use `main` for the implicit output. Each cell supports placeholders, conditions, variables, and block loops. A loop builds text in one cell. When the mapping is omitted, fields match headers by exact name. With a mapping, VeraFlow requires every named destination column. Additional columns are left empty. Written cells follow the destination's column order.
+Use `outputs.<id>.row` to map 1–1,000 destination column headers to cell templates. Use `main` for the implicit output. Each cell supports placeholders, conditions, variables, and block loops. A loop builds text in one cell. When the mapping is omitted, fields match headers by exact name. With a mapping, VeraFlow requires every named destination column. Additional columns are left empty. Written cells follow the destination's column order.
 
 ```json
 {
@@ -321,7 +325,9 @@ An optional `"outputs"` object keys settings by output ID. Use an `"instructions
 }
 ```
 
-Existing files with delivery properties directly under an output ID continue to work.
+Existing files with delivery properties directly under an output ID continue to work. For an implicit output, use the ID `main`.
+
+To mark a composed choice or checkpoint as a manual item in [Guided Entry](guided-entry.md), set `outputs.<id>.manualSections` to an array of unique named section IDs within that output, for example `"outputs": {"rental": {"manualSections": ["lease", "verify_contact"]}}`. These sections display instructions without a copy action in the Desktop answer sheet. This setting does not change ordinary rendering or transfer. See the [bilingual renter example](../examples/source/guided-entry/renter.vf).
 
 Use **Form tools → Save record as JSON…** to store a strict JSON object of stable field IDs and string or `null` values. Use **Form tools → Import JSON / JSON5…** on an open source form to review the before and after values, then apply the changes together. Missing keys leave the current record alone. A supplied `null` clears the response and suppresses its default in saved copies. An empty string is explicit where the field allows it. Unknown fields and invalid values prevent import. Unchanged values retain their verification. Changed values need a fresh check when the field requires one. These records are plain text and contain entered values.
 
@@ -344,7 +350,7 @@ Add a top-level `"steps"` list when information arrives in stages. Each step col
 }
 ```
 
-Use 2–100 steps. Give each step a title and list exact field names in `fields`. An empty field list is allowed for a step that reuses earlier values. Use `"outputs": []` for a collection-only step. List output IDs in the order they should appear in the picker. The singular `"output"` still works for existing files. Providing both properties is an error. Assign each field and each named output to exactly one step. References to later fields are rejected, including references in conditional branches. A field assigned early for a later output is available on its assigned step. Mark it optional if it can be left blank. Steps are for forms with text outputs.
+Use 2–100 steps. Give each step a nonblank, single-line title of up to 250 characters and list exact field names in `fields`. An empty field list is allowed for a step that reuses earlier values. Use `"outputs": []` for a collection-only step. List output IDs in the order they should appear in the picker. The singular `"output"` still works for existing files. Providing both properties is an error. Assign each field and each named output to exactly one step. References to later fields are rejected, including references in conditional branches. A field assigned early for a later output is available on its assigned step. Mark it optional if it can be left blank. Steps are for forms with text outputs.
 
 Choose **Prepare output sections** for the selected output, or **Prepare all step outputs** to validate the entire step’s set and open it for review. A collection-only step checks its fields when you advance. Each output is reviewed and transferred separately. Copying and **Next step** are separate actions. Use **Previous step** to return to earlier fields. If an edit affects a prepared output, VeraFlow flags its step for review. If sections were copied or a paste was requested, reprepare and transfer those sections again to clear the warning.
 
@@ -366,7 +372,7 @@ Outputs can be copied or pasted as named text sections, saved as text, or copied
 
 Use **Extract from source…** in a source form or custom form. Paste a source block, read the clipboard explicitly, open or drop one UTF-8 `.txt` file, or capture selected text in the desktop version. Source text is limited to 65,536 characters and is held for the review. Accepted values can later appear in saved forms, record exports, or output history.
 
-The local extractor reads one label and value per line, separated by `:`, `：`, or Tab. A label can be the exact field ID, its display label, or an optional entry in `fields.<id>.aliases`. It compares labels after trimming and lowercasing them. A field can declare up to 32 unique aliases. Repeated identical canonical values combine their evidence; different values or a label shared by multiple fields require a choice. Selection fields accept the exact stable ID or the exact display label. A display label shared by multiple options is ambiguous.
+The local extractor reads one label and value per line, separated by `:`, `：`, or Tab. A label can be the exact field ID, its display label, or an optional entry in `fields.<id>.aliases`. It compares labels after trimming and lowercasing them. A field can declare up to 32 aliases, each 1–250 characters after trimming and unique ignoring case. Aliases cannot contain line breaks, colons (ASCII or Chinese), or tabs. Repeated identical canonical values combine their evidence; different values or a label shared by multiple fields require a choice. Selection fields accept the exact stable ID or the exact display label. A display label shared by multiple options is ambiguous.
 
 **Review candidates** shows decisions first, followed by new values and matches. Review each proposed value with its evidence. Single candidates for unanswered fields start selected. Replacements, ambiguous matches, and invalid values require you to select or correct them. Applying values uses the normal record merge, clears any checks on changed fields, and leaves unchanged values and missing candidates alone. Verify required fields separately.
 
@@ -404,7 +410,7 @@ An extractor should treat source text as data and emit canonical option IDs. Des
 
 ## Conditions and source evidence
 
-Use `not ready` with a declared Boolean to test explicitly for false. An unanswered Boolean stays unresolved. Add `else if` before the final `else` to test alternatives in order. For a block use `{{else if review}}` on its own line. For inline output write `{{when not ready: 'Hold' else if review: 'Review' else: 'Ready'}}`.
+Use `not ready` with a declared Boolean to test explicitly for false. An unanswered Boolean stays unresolved. Add `else if` before the final `else` to test alternatives in order, with up to 16 tested branches before an optional fallback. For a block use `{{else if review}}` on its own line. For inline output write `{{when not ready: 'Hold' else if review: 'Review' else: 'Ready'}}`.
 
 **Compare source text…** in a form compares filled fields with a pasted block. It checks lines such as `Reference: VF-104` against the field ID or label. A whole matching line without a label is weaker evidence. Multiple candidates, conflicts, and missing lines are reported separately. Batch comparison leaves verification status unchanged. Use the individual source check to verify a field. A requested paste is separate from proof of accurate transfer or completion in the destination app.
 

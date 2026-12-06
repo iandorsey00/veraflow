@@ -29,7 +29,7 @@ VeraFlow 是一款适用于 macOS 和 Windows 的本地工具。用同一张表�
 | XML、YAML 或嵌套 JSON                     | 用外部工具将所需字段转换成扁平 JSON 或 CSV。需人工审阅歧义或证据时，使用 JSON 候选文件。 |
 | 已核对的工作记录                          | 生成命名输出，复制或粘贴区段，保存文本或 JSON 记录，也可追加一行到 CSV。                 |
 
-JSON 是记录交换格式。直接填写表单时，工作记录保存在内存中。导入扁平记录及编写 `.veraflow` 或 `.vf` 文件头时均可使用 JSON5。记录导出及候选文件使用严格 JSON。[导入和输出指南](docs/veraflow-language-draft.zh-CN.md#工作记录与外部转换工具)
+JSON 是记录交换格式。直接填写表单时，工作记录保存在内存中。导入扁平记录及编写 `.veraflow` 或 `.vf` 文件头时均可使用 JSON5。记录导出及候选文件使用严格 JSON。[导入和输出指南](docs/veraflow-language-reference.zh-CN.md#工作记录与外部转换工具)
 
 用 **表单工具 → 记录工具…** 收集缺失字段、关联并审阅答复、核对转换建议，以及导出已批准的记录。[试用虚构就业资料流程](docs/record-interoperability.zh-CN.md)。
 
@@ -56,13 +56,13 @@ JSON 是记录交换格式。直接填写表单时，工作记录保存在内存
 
 - **打开文件…** 支持 `.veraflow`、`.vf` 和 CSV。安装桌面版后，也可从 Finder 或文件资源管理器打开模板。选择一条 CSV 记录后，可用模板生成输出，或在自定义表单中核对该记录。
 - **打开 JSON / JSON5…** 可粘贴数据或打开文件。审阅字段值后，可用预填表单生成字段摘要、自定义输出，或选择已有表单文件。[试用 JSON 演示](examples/source/json-demo.zh-CN.md)。
-- 模板可以[关联 CSV](docs/veraflow-language-draft.zh-CN.md#关联-csv) 并直接打开输出页面。可选择记录和命名输出，也可用箭头依次查看组合。
-- 选择 **追加行** 可核对并将记录写入 CSV，也可复制一行并粘贴到电子表格。[追加行指南](docs/veraflow-language-draft.zh-CN.md#追加行)
-- 打开[片段集合](docs/veraflow-language-draft.zh-CN.md#片段集合)可一键复制常用文字。片段集合可与一个文件表单及一个自定义表单同时打开。
+- 模板可以[关联 CSV](docs/veraflow-language-reference.zh-CN.md#关联-csv) 并直接打开输出页面。可选择记录和命名输出，也可用箭头依次查看组合。
+- 选择 **追加行** 可核对并将记录写入 CSV，也可复制一行并粘贴到电子表格。[追加行指南](docs/veraflow-language-reference.zh-CN.md#追加行)
+- 打开[片段集合](docs/veraflow-language-reference.zh-CN.md#片段集合)可一键复制常用文字。片段集合可与一个文件表单及一个自定义表单同时打开。
 - **打开文件夹…** 查找该文件夹及子文件夹中的模板。文件夹由 Finder 或文件资源管理器管理。外部改动后点击 **刷新**。
 - 用 **创建表单** 可临时定义字段或导入字段列表。在 **表单工具** 中可设置默认核对规则并导出字段或字段及其值。旧版模板可从 **设置 → 旧版模板库** 打开。
 
-最简单的模板只需写 `你好，{{姓名}}！`。共享记录、命名输出、来源比较和粘贴区段的用法见[模板语言指南](docs/veraflow-language-draft.zh-CN.md)。可以先试用[示例文件](examples/source/README.zh-CN.md)，再安装[适用于 VS Code 的扩展](editors/vscode/README.zh-CN.md)。兼容旧版归档时，可参阅[便携模板规则](docs/portable-templates.zh-CN.md)。
+最简单的模板只需写 `你好，{{姓名}}！`。共享记录、命名输出、来源比较和粘贴区段的用法见[VeraFlow 语言参考](docs/veraflow-language-reference.zh-CN.md)。可以先试用[示例文件](examples/source/README.zh-CN.md)，再安装[适用于 VS Code 的扩展](editors/vscode/README.zh-CN.md)。兼容旧版归档时，可参阅[便携模板规则](docs/portable-templates.zh-CN.md)。
 
 ## 填写、核对和输出
 

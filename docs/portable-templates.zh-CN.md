@@ -2,7 +2,7 @@
 
 [English](portable-templates.md) · 简体中文
 
-本文介绍第一版便携格式。它涵盖 UTF-8 文本及 `veraflow-templates` 和 `veraflow-workspace` 的第 1 版 JSON 归档。现行 `.veraflow` 和 `.vf` 源文件支持独立的字段定义、布尔条件和通用输出区段，详见[模板语言指南](veraflow-language-draft.zh-CN.md)。旧版工作区归档仅供读写既有文件和实现兼容工具使用。
+本文介绍第一版便携格式。它涵盖 UTF-8 文本及 `veraflow-templates` 和 `veraflow-workspace` 的第 1 版 JSON 归档。现行 `.veraflow` 和 `.vf` 源文件支持独立的字段定义、布尔条件和通用输出区段，详见[VeraFlow 语言参考](veraflow-language-reference.zh-CN.md)。旧版工作区归档仅供读写既有文件和实现兼容工具使用。
 
 ## 手动填写
 

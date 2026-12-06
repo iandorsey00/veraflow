@@ -2,7 +2,7 @@
 
 [简体中文](workflow-studio.zh-CN.md)
 
-On Desktop, open **Workflow Studio** from **Recently opened forms**. Define fields and their independent verification requirements, then add the outputs you want available. In **Outputs**, use **Insert field** or **Insert condition** for common templates. The editor also accepts existing [VeraFlow template syntax](veraflow-language-draft.md), including sections and multiline conditions. Give each output a name. To keep an output optional to use, leave it in the output picker and choose it only when needed.
+On Desktop, open **Workflow Studio** from **Recently opened forms**. Define fields and their independent verification requirements, then add the outputs you want available. In **Outputs**, use **Insert field** or **Insert condition** for common templates. The editor also accepts existing [VeraFlow template syntax](veraflow-language-reference.md), including sections and multiline conditions. Give each output a name. To keep an output optional to use, leave it in the output picker and choose it only when needed.
 
 Choose **Review** to validate the definition, then **Use form** to open it in the regular Desktop form or **Save VeraFlow form** to reuse it later. The saved file is an ordinary `.veraflow` definition. Desktop authoring, verification, and output generation do not require a worker or a provider connection.
 

@@ -33,7 +33,7 @@
 
 `render` 仅接收表单文件时，使用文件中的已保存答案和默认值。给 `render` 或 `prefill` 指定 `--output PATH`，会创建新的私密文件，标准输出不显示答案。两条命令均拒绝覆盖现有文件。目标语言选项和手机用法见[分阶段引导式填写](mobile-guided-entry.zh-CN.md)。
 
-使用 `--help --json` 获取命令目录，并通过 `inspect` 了解字段和输出。可用 `fields` 向提取工具提供字段定义，再用 `candidates` 校验返回的候选值和证据。审阅后把接受的值作为扁平记录交给 `merge`、`prefill` 或 `render`。候选值和比较结果提供证据，字段核对仍遵循表单的规则。[候选文件格式](veraflow-language-draft.zh-CN.md#批量提取与候选文件)
+使用 `--help --json` 获取命令目录，并通过 `inspect` 了解字段和输出。可用 `fields` 向提取工具提供字段定义，再用 `candidates` 校验返回的候选值和证据。审阅后把接受的值作为扁平记录交给 `merge`、`prefill` 或 `render`。候选值和比较结果提供证据，字段核对仍遵循表单的规则。[候选文件格式](veraflow-language-reference.zh-CN.md#批量提取与候选文件)
 
 ```sh
 ./scripts/veraflow validate examples/source/dispatch-report.vf \

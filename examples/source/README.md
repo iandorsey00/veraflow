@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Use synthetic responses while testing. Open each example with VeraFlow Test or choose **Open file…**.
+Use synthetic responses while testing. Open each example with VeraFlow Test or choose **Open file…**. See the [VeraFlow Language Reference](../../docs/veraflow-language-reference.md) for source syntax and available settings.
 
 | File                            | What to check                                                                                                                                                                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

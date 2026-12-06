@@ -21,4 +21,4 @@ Search Settings for `@id:editor.autoClosingOvertype` and choose `auto` for autom
 }
 ```
 
-See the [VeraFlow language guide](https://github.com/iandorsey00/veraflow/blob/main/docs/veraflow-language-draft.md) for template syntax.
+See the [VeraFlow Language Reference](https://github.com/iandorsey00/veraflow/blob/main/docs/veraflow-language-reference.md) for template syntax.

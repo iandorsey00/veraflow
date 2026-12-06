@@ -29,7 +29,7 @@ VeraFlow is a local desktop app for collecting information, checking it in one f
 | XML, YAML, or a nested JSON export                | Use an external converter to map the fields you need into flat record JSON or CSV. Use candidate JSON when a person needs to review uncertainty or evidence. |
 | A checked working record                          | Prepare named outputs. Copy or paste text sections, save text or record JSON, or use the CSV tools to append a row.                                          |
 
-JSON is an exchange format for the record. When you fill a form directly, VeraFlow holds the working values in memory. JSON5 is supported for incoming flat records and in the header of a `.veraflow` or `.vf` file. Record exports and candidate files use strict JSON. [Import and output guide](docs/veraflow-language-draft.md#working-records-and-external-converters)
+JSON is an exchange format for the record. When you fill a form directly, VeraFlow holds the working values in memory. JSON5 is supported for incoming flat records and in the header of a `.veraflow` or `.vf` file. Record exports and candidate files use strict JSON. [Import and output guide](docs/veraflow-language-reference.md#working-records-and-external-converters)
 
 ![VeraFlow showing a dispatch form with sample values on the left and the generated note on the right](docs/images/veraflow-form-preview.png)
 
@@ -61,12 +61,12 @@ If an update is available, **Update app…** appears in the menu-bar or tray men
 - **Open folder…** lists `.veraflow` and `.vf` files, including files in subfolders. Search by file name or relative path, pick a form or snippet collection, and use **Refresh folder** after editing the collection outside VeraFlow. The folder stays open while you work through sessions. Create and organize folders in Finder or File Explorer.
 - **Open file…** opens a form, snippet collection, or CSV directly. You can also double-click a VeraFlow file or use your file manager’s **Open With → VeraFlow**. In the CSV picker, search for a row and open it in a custom form or use it to fill a form from disk.
 - **Open JSON / JSON5…** lets you paste data or open a file, review the values, and generate output from a filled form. Use a summary, write your own output text, or choose a form file. [Try the JSON demo](examples/source/json-demo.md).
-- A form file can [link a CSV](docs/veraflow-language-draft.md#linked-csv) and open directly to Output. Choose a row and a named output, or use the arrow buttons to step through combinations.
-- Use **Append row** to review and add the working record to a CSV, or copy it for pasting into a spreadsheet. [Append row guide](docs/veraflow-language-draft.md#append-row)
-- Open a [snippet collection](docs/veraflow-language-draft.md#snippet-collections) to copy reusable text with one click.
+- A form file can [link a CSV](docs/veraflow-language-reference.md#linked-csv) and open directly to Output. Choose a row and a named output, or use the arrow buttons to step through combinations.
+- Use **Append row** to review and add the working record to a CSV, or copy it for pasting into a spreadsheet. [Append row guide](docs/veraflow-language-reference.md#append-row)
+- Open a [snippet collection](docs/veraflow-language-reference.md#snippet-collections) to copy reusable text with one click.
 - **Create form** opens a custom form for an ad hoc task. Define one field per line or import a field list. Use **Form tools** to set a verification default or export the field list and values. Existing library templates and JSON exchange remain available under **Settings → Legacy template library**.
 
-A form file can be as simple as `Hello {{name}}`. The [source file guide](docs/veraflow-language-draft.md) covers shared records, named outputs, source comparison, and paste sections. The [examples](examples/source/README.md) include an address, a sample CSV, and a page to test paste navigation. The [VS Code extension](editors/vscode/README.md) adds highlighting, folding, and snippets. The release page also includes `VeraFlow_VSCode.vsix`. The [portable specification](docs/portable-templates.md) includes a simpler template profile, fixtures, and an independent Python reader.
+A form file can be as simple as `Hello {{name}}`. The [VeraFlow Language Reference](docs/veraflow-language-reference.md) covers shared records, named outputs, source comparison, and paste sections. The [examples](examples/source/README.md) include an address, a sample CSV, and a page to test paste navigation. The [VS Code extension](editors/vscode/README.md) adds highlighting, folding, and snippets. The release page also includes `VeraFlow_VSCode.vsix`. The [portable specification](docs/portable-templates.md) includes a simpler template profile, fixtures, and an independent Python reader.
 
 ## Fill, verify, and transfer
 

@@ -21,4 +21,4 @@
 
 光标位于自动补齐的 `}}` 前时，可键入右括号尝试跳过。也可直接按两次右方向键。
 
-可在扩展源码目录运行 `npx @vscode/vsce@3.6.0 package` 生成 VSIX。[模板语言指南](https://github.com/iandorsey00/veraflow/blob/main/docs/veraflow-language-draft.zh-CN.md)
+可在扩展源码目录运行 `npx @vscode/vsce@3.6.0 package` 生成 VSIX。[VeraFlow 语言参考](https://github.com/iandorsey00/veraflow/blob/main/docs/veraflow-language-reference.zh-CN.md)
