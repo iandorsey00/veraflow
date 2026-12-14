@@ -1,0 +1,117 @@
+import AppKit
+import Foundation
+import Testing
+@testable import VeraFlowMac
+
+@MainActor
+struct FormModelTests {
+    @Test func inlineDraftsRequireValidationAndInvalidateVerifiedValuesOnlyOnCommit() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let fixturePath = try #require(environment["VERAFLOW_MACOS_FIXTURE"])
+        let engine = try FormEngine(engineURL: URL(fileURLWithPath: enginePath), chinese: false)
+        let suiteName = "VeraFlowMacTests.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+        let model = FormModel(preferences: preferences, engine: engine)
+        model.open(URL(fileURLWithPath: fixturePath))
+
+        let fields = try #require(model.form?.fields)
+        let email = try #require(fields.first { $0.id == "email" })
+        let name = try #require(fields.first { $0.id == "name" })
+        model.draftValue("unfinished@", for: email)
+        #expect(!model.commitDrafts())
+        #expect(model.form?.fields.first { $0.id == "email" }?.value == email.value)
+        #expect(model.drafts[email.id]?.error != nil)
+        #expect(model.value(for: email) == "unfinished@")
+
+        model.draftValue("keyboard@example.com", for: email)
+        #expect(model.commitDrafts())
+        #expect(model.form?.fields.first { $0.id == "email" }?.value == "keyboard@example.com")
+
+        model.draftValue("Keyboard 林 Sample", for: name)
+        model.draftValue(try #require(name.value), for: name)
+        #expect(model.commitDrafts())
+        #expect(model.form?.fields.first { $0.id == "name" }?.status == "verified")
+
+        model.draftValue("Keyboard 林 Sample", for: name)
+        #expect(model.commitDrafts())
+        #expect(model.form?.fields.first { $0.id == "name" }?.needsCheck == true)
+        let output = try #require(model.form?.items.first)
+        #expect(output.status == "unverified")
+        #expect(output.copyableText == nil)
+    }
+
+    @Test func recentFormsMergePathsThatUseAParentDirectoryAlias() throws {
+        let suiteName = "VeraFlowMacTests.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        let actual = directory.appendingPathComponent("forms", isDirectory: true)
+        let alias = directory.appendingPathComponent("alias", isDirectory: true)
+        try manager.createDirectory(at: actual, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+        try manager.createSymbolicLink(at: alias, withDestinationURL: actual)
+
+        let form = actual.appendingPathComponent("sample.vf")
+        let otherForm = actual.appendingPathComponent("other.vf")
+        preferences.set([alias.appendingPathComponent("sample.vf").path, form.path, otherForm.path],
+                        forKey: "recentFormPaths")
+
+        let model = FormModel(preferences: preferences)
+        #expect(model.recent.map(\.lastPathComponent) == ["sample.vf", "other.vf"])
+    }
+
+    @Test func preparedOutputRequiresCurrentVerifiedAnswers() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let fixturePath = try #require(environment["VERAFLOW_MACOS_FIXTURE"])
+        let engine = try FormEngine(engineURL: URL(fileURLWithPath: enginePath), chinese: false)
+        let suiteName = "VeraFlowMacTests.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+        let model = FormModel(preferences: preferences, engine: engine)
+        model.open(URL(fileURLWithPath: fixturePath))
+
+        model.prepareOutput()
+        let output = try #require(model.preparedOutput)
+        #expect(output.sections.prefix(3).map(\.label) == ["Full name", "Phone", "Email"])
+        #expect(output.sections.first?.text == "Alex 林 Morgan")
+        #expect(output.clipboardText.contains("001 202 555 0148"))
+        #expect(output.iphoneFile?.filename == "veraflow-rental-iphone.txt")
+        #expect(output.iphoneFile?.text.hasPrefix("Full name\nAlex 林 Morgan") == true)
+
+        let clipboard = NSPasteboard.withUniqueName()
+        defer { clipboard.releaseGlobally() }
+        model.copyOutput(sectionID: "name", to: clipboard)
+        #expect(clipboard.string(forType: .string) == "Alex 林 Morgan")
+        model.copyOutput(to: clipboard)
+        #expect(clipboard.string(forType: .string) == output.clipboardText)
+
+        let fields = try #require(model.form?.fields)
+        let email = try #require(fields.first { $0.id == "email" })
+        let name = try #require(fields.first { $0.id == "name" })
+        model.draftValue(try #require(name.value), for: name)
+        #expect(model.preparedOutput != nil)
+
+        model.draftValue("unfinished@", for: email)
+        #expect(model.preparedOutput == nil)
+        model.prepareOutput()
+        #expect(model.preparedOutput == nil)
+        #expect(model.drafts[email.id]?.error != nil)
+        model.draftValue(try #require(email.value), for: email)
+        model.problem = nil
+
+        model.draftValue("Casey 林", for: name)
+        model.prepareOutput()
+        #expect(model.preparedOutput == nil)
+        #expect(model.problem != nil)
+        model.problem = nil
+
+        let edited = try #require(model.form?.fields.first { $0.id == "name" })
+        try model.verify(edited, candidate: "Casey 林")
+        model.prepareOutput()
+        #expect(model.preparedOutput?.sections.first?.text == "Casey 林")
+    }
+}

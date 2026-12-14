@@ -33,3 +33,7 @@
 ## 第 5.2 阶段检查点
 
 桌面版与命令行 0.35.0 提供本地运行条件检查、提供方工作进程发现和分阶段导出。可用**保存供 iPhone 使用…**将已准备的区段保存为带标签的文本，也可用命令行直接渲染已保存的表单。参见[VeraFlow 日常操作](workflow-operations.zh-CN.md)与[分阶段引导式填写](mobile-guided-entry.zh-CN.md)。沿用现有数据库和 OAuth 授权范围。在线授权、iPhone 实机交接与安装包仍需独立验收。
+
+## macOS 原生预览版
+
+[VeraFlow Swift](../apps/macos/README.md) 使用 SwiftUI 打开 `.vf` 和 `.veraflow` 表单，支持复核、独立核验和引导式填写。应用内置共享表单引擎，并通过 JavaScriptCore 在本地运行。预览版使用独立的最近打开列表，可将答复与核验结果一并保存到新文件。预览版须使用 Swift 6 从源码构建，并具有独立的应用标识符。

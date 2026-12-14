@@ -1,0 +1,66 @@
+import SwiftUI
+
+@MainActor
+struct PreparedOutputView: View {
+    @ObservedObject var model: FormModel
+    let form: FormSnapshot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let label = form.outputs.first(where: { $0.id == form.outputId })?.label {
+                Text(label).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            }
+            if let instructions = form.outputInstructions {
+                Text(instructions).foregroundStyle(.secondary)
+            }
+            if let output = model.preparedOutput, output.id == form.outputId {
+                actions(output)
+                ForEach(output.sections) { section in
+                    Divider()
+                    sectionRow(section)
+                }
+            } else {
+                Button("Prepare Output", action: model.prepareOutput)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func actions(_ output: PreparedOutput) -> some View {
+        HStack {
+            Button("Copy Entire Output") { model.copyOutput() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!output.hasText)
+            Menu("Save Output…") {
+                Button("Save Output as Text…") { model.saveOutput(forIPhone: false) }
+                Button("Save for iPhone…") { model.saveOutput(forIPhone: true) }
+                    .disabled(output.iphoneFile == nil)
+            }
+            .disabled(!output.hasText)
+        }
+    }
+
+    private func sectionRow(_ section: PreparedSection) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(section.label)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                if section.hasText {
+                    Text(section.text)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                } else {
+                    Text("Empty section").foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if section.hasText {
+                Button("Copy") { model.copyOutput(sectionID: section.id) }
+                    .accessibilityLabel(Text("Copy \(section.label)"))
+            }
+        }
+    }
+}

@@ -226,7 +226,10 @@ function needsCheck(
     field.status !== "verified"
   );
 }
-export function startSession(template: Template): Session {
+export function startSession(
+  template: Template,
+  clone: typeof structuredClone = structuredClone,
+): Session {
   const controls = templateControls(template);
   const source =
     template.placeholderStyle === "source"
@@ -262,7 +265,7 @@ export function startSession(template: Template): Session {
     };
   });
   const s: Session = {
-    template: structuredClone(template),
+    template: clone(template),
     controls,
     fields,
     active: 0,
@@ -271,7 +274,7 @@ export function startSession(template: Template): Session {
       ? {
           sourceContext: { timestamp: new Date(), templateName: template.name },
           ...(source.recordState
-            ? { recordState: structuredClone(source.recordState) }
+            ? { recordState: clone(source.recordState) }
             : {}),
         }
       : {}),
