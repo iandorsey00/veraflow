@@ -204,7 +204,9 @@ public partial class MainWindow : Window
         var discard = false;
         buttons.Children.Add(Button(T("Save Copy…", "保存副本…"), () => { save = true; window.DialogResult = true; }));
         buttons.Children.Add(Button(T("Discard changes", "放弃更改"), () => { discard = true; window.DialogResult = true; }));
-        buttons.Children.Add(new Button { Content = Cancel, IsCancel = true });
+        var cancel = Button(Cancel, () => window.DialogResult = false);
+        cancel.IsCancel = true;
+        buttons.Children.Add(cancel);
         return window.ShowDialog() == true && (discard || save && SaveCopy());
     }
 
@@ -957,5 +959,27 @@ public partial class MainWindow : Window
         Tabs.SelectedItem = GuidedTab;
         if (GuidedPanel.Children.Count == 0)
             throw new InvalidOperationException("Guided Entry did not render.");
+
+        var cancelAligned = false;
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            var prompt = OwnedWindows.OfType<Window>().Single(window => window.IsVisible);
+            try
+            {
+                prompt.UpdateLayout();
+                var actions = ((StackPanel)prompt.Content).Children.OfType<WrapPanel>().Single();
+                var buttons = actions.Children.OfType<Button>().ToArray();
+                var cancel = buttons.Single(button => button.IsCancel);
+                var top = cancel.TranslatePoint(new Point(), actions).Y;
+                cancelAligned = buttons.Length == 3 && buttons.All(button =>
+                    Math.Abs(button.TranslatePoint(new Point(), actions).Y - top) < 0.5 &&
+                    Math.Abs(button.ActualHeight - cancel.ActualHeight) < 0.5);
+                cancel.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            finally { if (prompt.IsVisible) prompt.DialogResult = false; }
+        }));
+        CloseForm();
+        if (!cancelAligned || form is null || !HasPendingEdits())
+            throw new InvalidOperationException("Cancel should align with the save actions and keep the edited form open.");
     }
 }

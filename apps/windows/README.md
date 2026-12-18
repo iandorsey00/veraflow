@@ -4,7 +4,7 @@ The native Windows preview shares VeraFlow’s source language and record engine
 
 ## Try the preview
 
-Open a successful **Native Windows** run in GitHub Actions and download **VeraFlow-Native-Windows-x64**. Extract the entire ZIP and run **VeraFlow.Windows.exe**. This is an unsigned, self-contained preview for x64 Windows. Keep the files from the ZIP together. An installed copy of VeraFlow Desktop can run alongside it.
+Download the x64 ZIP from the [native Windows preview release](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0). Extract the entire ZIP and run **VeraFlow.Windows.exe**. This is an unsigned, self-contained preview for x64 Windows. Keep the files from the ZIP together. An installed copy of VeraFlow Desktop can run alongside it.
 
 - Open `.veraflow`, `.vf`, `.csv`, `.json`, or `.json5` with **Ctrl+O** or by dropping a file into the window. Use **Ctrl+S** to save a prefilled copy.
 - Fill and verify a record under **Review**, then select **Copy Output** or press **Ctrl+Enter** to copy the current output. Choose **Preview Output** to inspect or copy individual sections and save text for iPhone. Use **Guided Entry** to transfer answers one at a time.
