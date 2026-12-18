@@ -6,11 +6,10 @@
   "source": {
     "kind": "html-table",
     "sectionHeading": "Access Details",
-    "requiredHeaders": ["SN", "Sales Model", "Symptom"],
+    "requiredHeaders": ["SN", "Sales Model"],
     "recordKeyColumn": "Detail #"
   },
   "fields": {
-    "issue": { "column": "Symptom", "emptyValues": ["—"] },
     "serial_number": { "column": "SN" },
     "sales_model": { "column": "Sales Model" }
   }

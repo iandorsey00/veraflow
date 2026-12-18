@@ -338,7 +338,6 @@ test("MAXHUB profiles use the chosen model column and leave placeholder symptoms
   );
   await map(page, {
     sales_model: "Model number",
-    issue: "Issue",
     serial_number: "Serial number",
   });
   await paste(
@@ -358,8 +357,10 @@ test("MAXHUB profiles use the chosen model column and leave placeholder symptoms
   await expect(preview).not.toContainText("PRODUCT-02");
   await extraction(page).getByLabel("Source record").selectOption("0");
   await expect(preview).toContainText("SALES-01");
-  await expect(preview.getByText("Unresolved", { exact: true })).toHaveCount(1);
   await find(page);
+  await expect(
+    review(page).getByRole("group", { name: "Issue", exact: true }),
+  ).toHaveCount(0);
   await apply(page);
   await expect(page.getByLabel("Model number", { exact: true })).toHaveValue(
     "SALES-01",

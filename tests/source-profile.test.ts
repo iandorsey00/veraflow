@@ -167,12 +167,13 @@ test("MAXHUB Sales Model is selectable as a distinct source profile", () => {
     "Access Details (2)",
     "Detail #\tSN\tSales Model\tProduct Model\tSymptom",
     "DEMO-01\t001234\tSALES-01\tPRODUCT-01\tScreen flickers.",
-    "DEMO-02\t001235\tSALES-02\t\t—",
+    "DEMO-02\t001235\tSALES-02\t\tThis symptom must be left out.",
   ].join("\n");
   const [first, second] = previewProfile(sales, { text }).records;
   assert.equal(first.cells.get("sales_model")?.quote, "SALES-01");
   assert.equal(second.cells.get("sales_model")?.quote, "SALES-02");
   assert.equal(second.cells.get("serial_number")?.quote, "001235");
+  assert.equal(first.cells.get("issue"), undefined);
   assert.equal(second.cells.get("issue"), undefined);
   const [product] = previewProfile(tableProfile, { text }).records;
   assert.equal(product.cells.get("product_model")?.quote, "PRODUCT-01");
