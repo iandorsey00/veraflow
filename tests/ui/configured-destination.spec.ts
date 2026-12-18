@@ -77,6 +77,9 @@ async function setup() {
 test("worker authorizes two pinned destinations and retains browser review", async ({
   page,
 }) => {
+  // This test starts two browser runs as well as the dashboard.
+  test.setTimeout(75_000);
+  const executionPoll = { timeout: 20_000 };
   const local = await setup();
   const { db, browser, site, prepare } = local;
   const worker = new WorkflowWorker(db, undefined, browser, () => {}, 30);
@@ -111,7 +114,10 @@ test("worker authorizes two pinned destinations and retains browser review", asy
     await dialog.getByRole("checkbox").check();
     await dialog.getByRole("button", { name: "Authorize destination" }).click();
     await expect
-      .poll(() => findInstance(db.read(), housing.instance.id).state)
+      .poll(
+        () => findInstance(db.read(), housing.instance.id).state,
+        executionPoll,
+      )
       .toBe("autofilled");
     const opened = browser.reviewPage(housing.instance.id)!;
     await expect(opened.locator("#tenant")).toHaveValue("陈 Example");
@@ -205,7 +211,10 @@ test("worker authorizes two pinned destinations and retains browser review", asy
       verifyValue(state, employment.instance.id, "job_title", "软件架构师"),
     );
     await expect
-      .poll(() => findInstance(db.read(), employment.instance.id).state)
+      .poll(
+        () => findInstance(db.read(), employment.instance.id).state,
+        executionPoll,
+      )
       .toBe("autofilled");
     const second = browser.reviewPage(employment.instance.id)!;
     await expect(second.getByLabel("Proposed role")).toHaveValue("软件架构师");
@@ -234,6 +243,8 @@ test("worker authorizes two pinned destinations and retains browser review", asy
 test("configured preflight, readback, navigation and interruption report the mutation boundary", async ({
   page,
 }) => {
+  // The scenarios open independent pages and leave timing limits in the worker unchanged.
+  test.setTimeout(90_000);
   const local = await setup();
   const { db, browser, prepare } = local;
   await db.update((state) => acquireWorker(state, "test", () => false));

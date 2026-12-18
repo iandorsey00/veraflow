@@ -62,16 +62,6 @@ jobs:
           & .\veraflow-window-test.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
-      - run: npx playwright install chromium
-      - run: npm run test:ui
-      - name: WebKit destination authoring
-        if: runner.os == 'macOS'
-        env:
-          VERAFLOW_AUTHORING_WEBKIT: "1"
-        run: |
-          npx playwright install webkit
-          npm run test:ui -- --workers=2 destination-builder.spec pdf-destination.spec visual-pdf.spec
-          npm run test:ui -- multipage-destination.spec -g "visual multipage"
       - if: runner.os == 'Windows'
         run: npm run desktop:build -- --no-bundle
       - name: Build and verify macOS test bundle icon
@@ -122,3 +112,14 @@ jobs:
           path: windows-test/*
           if-no-files-found: error
           retention-days: 14
+
+      - run: npx playwright install chromium
+      - run: npm run test:ui
+      - name: WebKit destination authoring
+        if: runner.os == 'macOS'
+        env:
+          VERAFLOW_AUTHORING_WEBKIT: "1"
+        run: |
+          npx playwright install webkit
+          npm run test:ui -- --workers=2 destination-builder.spec pdf-destination.spec visual-pdf.spec
+          npm run test:ui -- multipage-destination.spec -g "visual multipage"
