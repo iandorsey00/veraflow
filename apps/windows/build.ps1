@@ -24,12 +24,21 @@ try {
 
     if ($Smoke) {
         $fixture = Join-Path $root 'examples/source/profiles/troubleshooting-demo.veraflow'
-        $app = Start-Process -FilePath (Join-Path $destination 'VeraFlow.Windows.exe') -ArgumentList @('--smoke', ('"{0}"' -f $fixture)) -PassThru
-        if (!$app.WaitForExit(30000)) {
-            $app.Kill()
-            throw 'The Windows UI smoke test did not exit within 30 seconds.'
+        $smokeLog = [IO.Path]::GetTempFileName()
+        try {
+            $app = Start-Process -FilePath (Join-Path $destination 'VeraFlow.Windows.exe') -ArgumentList @('--smoke', ('"{0}"' -f $fixture), ('"{0}"' -f $smokeLog)) -PassThru
+            if (!$app.WaitForExit(30000)) {
+                $app.Kill()
+                throw 'The Windows UI smoke test did not exit within 30 seconds.'
+            }
+            if ($app.ExitCode -ne 0) {
+                $details = Get-Content -Raw $smokeLog
+                throw "The Windows UI smoke test exited with code $($app.ExitCode). ${details}"
+            }
         }
-        if ($app.ExitCode -ne 0) { throw "The Windows UI smoke test exited with code $($app.ExitCode)." }
+        finally {
+            Remove-Item -LiteralPath $smokeLog
+        }
     }
     Write-Output "VeraFlow for Windows: $destination"
 }
