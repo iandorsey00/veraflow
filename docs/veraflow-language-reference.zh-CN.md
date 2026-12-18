@@ -229,6 +229,19 @@ VeraFlow 支持手动输入、选中文字采集、带标签的文本、CSV 以�
 
 **外部提取文件 → 导出字段说明…** 可导出字段 ID、标签、类型、说明、别名和选项，不含当前填写的值。外部工具可返回严格 JSON，格式为 `veraflow-candidates`，版本为 `1`。每个字段以准确的字段 ID 为键，包含 `status` 与 `alternatives`。状态包括找到（`found`）、有歧义（`ambiguous`）、无效（`invalid`）和未找到（`not_found`）。备选值包含 `value`、`origin`（`direct` 或 `inferred`）及 `evidence`。证据可提供引文 `quote`、从 1 开始的 `line` 和 `source_id`。同时提供原文时会核对引文的位置和内容。候选文件不能代替字段核对，且可能含有明文私密信息。
 
+### 可复用的来源配置
+
+`.vfsp` 文件描述重复出现的来源布局。打开表单后，选择 **从来源提取… → 导入 .vfsp…**。选中配置，打开 **配置字段映射**，为需要提取的每个来源键选择表单字段。**测试粘贴** 可查看匹配的结构、各条记录、原文引文及无法确定的字段。**保存映射** 会在当前安装中为该配置和表单保存所选字段 ID。其他表单可使用不同的映射。目标字段消失或同 ID 的配置被替换时，请检查并重新保存映射。表单复制到新路径后可使用独立的映射。
+
+使用 [MAXHUB Access Order Detail 配置](../examples/source/profiles/maxhub-access-order-detail.vfsp)时，将 `issue` 映射至 `Issue`，将 `serial_number` 映射至 `Serial number`，将 `product_model` 映射至 `Model number`。打开[故障排查演示表单](../examples/source/profiles/troubleshooting-demo.veraflow)，在浏览器打开[模拟工单页面](../examples/source/profiles/access-order-detail-demo.html)，复制表格及其标题。直接粘贴到提取窗口即可一并读取剪贴板提供的 HTML。**使用剪贴板** 只读取纯文本。点击 **查找候选值**。若粘贴内容包含多条记录，请选取其中一条，再审阅并将候选值应用到当前工作记录。
+
+来源配置第 1 版使用严格的 UTF-8 JSON，包含 `format: "veraflow-source-profile"`、`version: 1`、稳定的 `id`、显示名称 `name`、`source` 和 `fields`。配置 ID 和可移植的来源键可用英文字母、数字、句点、下划线和连字符，须以字母或数字开头。VeraFlow 支持两种规则。
+
+- `html-table` 声明 `sectionHeading`、`requiredHeaders` 和 `recordKeyColumn`。每条规则中的 `column` 必须引用必需表头。匹配表头和分节标题时会去除两端空白、合并中间的连续空白并忽略大小写。分节标题可含数量后缀，例如 `Access Details (2)`。粘贴内容包含该分节标题时，在分节内匹配 HTML 表格或语义网格。纯文本需保留完整的制表符分隔表格、空单元格，以及与表头一致的列数。空白或有歧义的单元格无法确定。MAXHUB 示例从 `Product Model` 提取型号，并将序列号保留为字符串。[表格配置](../examples/source/profiles/maxhub-access-order-detail.vfsp)
+- `text-records` 声明按字面匹配的 `sectionStart`、`sectionEnd`、`recordStartPrefix` 和 `recordLineCount`。每条规则包含从 0 开始的 `lineOffset`，记录首行的偏移为 0。记录中的空行也占一行。若空行丢失或内容折成多行而改变行数，预览会标出不符合配置的记录，其字段值无法确定。[文本配置](../examples/source/profiles/device-summary.vfsp) · [模拟粘贴文本](../examples/source/profiles/device-summary-demo.txt)
+
+配置设置保存布局定义和字段 ID。剪贴板文本和 HTML 只在本次提取会话中保留于内存。编辑或替换粘贴内容会清除先前读取的 HTML。应用后的值会成为工作记录的一部分。真实 MAXHUB 剪贴板提供的格式及列对应关系仍待在 Windows 版 VeraFlow 桌面应用中验证。[Windows 测试步骤](windows-testing.md#source-profile-clipboard-acceptance)
+
 ### 候选交换格式第 1 版
 
 ```json

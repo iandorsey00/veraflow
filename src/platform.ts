@@ -114,6 +114,7 @@ async function browserDocument(
             await file.arrayBuffer(),
           ),
     recentToken,
+    formPath: csv ? undefined : file.webkitRelativePath || file.name,
   };
 }
 export type FolderListing = { name: string; files: string[] };
@@ -127,6 +128,7 @@ export type OpenDocument = {
   format: "source" | "csv";
   content: string | null;
   recentToken?: number | null;
+  formPath?: string | null;
   sessionId?: string | null;
   outputId?: string | null;
   stepIndex?: number | null;
@@ -245,6 +247,8 @@ export const platform = {
       format: "source",
       content: entry.snapshot.content,
       recentToken: entry.file && issueBrowserDocument(entry.file),
+      formPath:
+        entry.file && (entry.file.webkitRelativePath || entry.file.name),
       sessionId: entry.snapshot.id,
       outputId: entry.snapshot.outputId,
       stepIndex: entry.snapshot.stepIndex,

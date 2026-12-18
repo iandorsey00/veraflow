@@ -245,6 +245,50 @@ export const en = {
   sectionTab: "Press Tab where the template has no keys",
   copyEntireOutput: "Copy entire output",
   extractSource: "Extract from source…",
+  sourceProfile: "Source profile",
+  profileLabeledText: "Labeled text",
+  profileImport: "Import .vfsp…",
+  profileConfigure: "Configure mapping",
+  profileSaveMapping: "Save mapping",
+  profileSkipField: "Leave unmapped",
+  profileTestPaste: "Test paste",
+  profileMappingSaved: "Mapping saved for this form.",
+  profileMappingNeeded: "Configure and save a mapping for this form.",
+  profileMappingStale:
+    "Review and save the mapping again. The profile or the form fields have changed.",
+  profileInvalidMapping:
+    "Map at least one source field. Choose a different form field for each source field.",
+  profileReplaceConfirm:
+    "A profile with this ID already exists. Replacing it will require reviewing its saved mappings.",
+  profileKeep: "Keep existing profile",
+  profileReplace: "Replace profile",
+  profileStorageError: "VeraFlow could not read or save local source profiles.",
+  profileStorageChanged:
+    "Source profiles changed in another window. Reopen extraction and try again.",
+  invalidSourceProfile:
+    "Choose a valid UTF-8 .vfsp file. Check the profile format, rules, and references.",
+  unsupportedSourceProfile:
+    "This source profile version or source kind is unsupported.",
+  profileClipboardFormats: "Clipboard formats",
+  profilePasteLimit: "Paste up to 65,536 characters of text and 1 MiB of HTML.",
+  profileNoStructure:
+    "No matching source structure found. Paste the original table or include both text section markers.",
+  profileAmbiguousStructure:
+    "More than one source structure matches. Copy one section or table.",
+  profileNoRecords: "The matched source contains no detail records.",
+  profileAmbiguousColumns:
+    "Some column headers are missing or repeated. Those columns are unresolved.",
+  profileRowWidth: "This row cannot be aligned with its headers.",
+  profileRecordLength:
+    "Record line count differs from the profile (actual / expected).",
+  profileChooseRecord: "Source record",
+  profileSelectRecord: "Select a source record.",
+  profileUnresolved: "Unresolved",
+  profileNoValues:
+    "The selected record has no resolved values for the mapped fields.",
+  profileHtmlTable: "HTML table",
+  profileTabularText: "Tab-separated table",
+  profileTextRecords: "Text records",
   openSourceText: "Open text file…",
   sourceTextFileType: "Choose one UTF-8 .txt file.",
   candidateFileTools: "External extraction files",

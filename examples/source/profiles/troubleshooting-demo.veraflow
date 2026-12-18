@@ -1,0 +1,14 @@
+--- veraflow 2
+{
+  "title": "Troubleshooting demo",
+  "workflow": "form",
+  "fields": {
+    "Issue": { "type": "text" },
+    "Serial number": { "type": "text" },
+    "Model number": { "type": "text" }
+  }
+}
+---
+Issue: {{Issue}}
+Serial number: {{Serial number}}
+Model number: {{Model number}}

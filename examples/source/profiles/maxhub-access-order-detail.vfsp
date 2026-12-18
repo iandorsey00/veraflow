@@ -1,0 +1,17 @@
+{
+  "format": "veraflow-source-profile",
+  "version": 1,
+  "id": "maxhub.access-order-detail",
+  "name": "MAXHUB Access Order Detail",
+  "source": {
+    "kind": "html-table",
+    "sectionHeading": "Access Details",
+    "requiredHeaders": ["SN", "Product Model", "Symptom"],
+    "recordKeyColumn": "Detail #"
+  },
+  "fields": {
+    "issue": { "column": "Symptom" },
+    "serial_number": { "column": "SN" },
+    "product_model": { "column": "Product Model" }
+  }
+}

@@ -1,0 +1,12 @@
+Device dashboard
+Device Details
+Detail # DEMO-01
+PRODUCT-01
+001234
+Screen flickers.
+Detail # DEMO-02
+PRODUCT-02
+
+Remote disconnects.
+End Device Details
+Back to dashboard

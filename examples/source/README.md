@@ -35,4 +35,6 @@ Try the [JSON demo](json-demo.md) to create an output from a JSON5 record, write
 
 Try the [display replacement demo](service-demo.md) in a build with bulk extraction. It includes labeled text, an external email and transcript candidate file, and offline paste targets.
 
+Try the [reusable source profiles](../../docs/veraflow-language-reference.md#reusable-source-profiles) with the synthetic ticket table and headerless device records.
+
 Try [the PDF walkthrough](pdf-demo.md) on macOS with a fictional résumé and a dispatch report.

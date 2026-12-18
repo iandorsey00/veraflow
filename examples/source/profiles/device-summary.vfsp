@@ -1,0 +1,18 @@
+{
+  "format": "veraflow-source-profile",
+  "version": 1,
+  "id": "example.device-summary",
+  "name": "Device summary text",
+  "source": {
+    "kind": "text-records",
+    "sectionStart": "Device Details",
+    "sectionEnd": "End Device Details",
+    "recordStartPrefix": "Detail # ",
+    "recordLineCount": 4
+  },
+  "fields": {
+    "product_model": { "lineOffset": 1 },
+    "serial_number": { "lineOffset": 2 },
+    "issue": { "lineOffset": 3 }
+  }
+}

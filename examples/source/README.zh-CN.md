@@ -34,3 +34,5 @@
 在支持批量提取的版本中试用[显示器换货演示](service-demo.zh-CN.md)，包括带标签的文本、邮件和通话候选文件，以及离线粘贴页面。
 
 在 macOS 上[试用 PDF 演示](pdf-demo.zh-CN.md)，从虚构简历或派送记录生成 PDF。
+
+试用[可复用的来源配置](../../docs/veraflow-language-reference.zh-CN.md#可复用的来源配置)，从模拟工单表格和无表头的设备记录中提取字段。

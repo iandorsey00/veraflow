@@ -1960,3 +1960,47 @@ input.toggle-switch:checked::before {
 .guided-entry .toolbar {
   flex-wrap: wrap;
 }
+
+.profile-source,
+#extract-profile-settings {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+
+#extract-profile-settings:empty,
+#extract-formats:empty,
+#extract-profile-preview:empty {
+  display: none;
+}
+
+#extract-profile-settings button,
+.profile-source button {
+  justify-self: start;
+}
+
+.profile-mapping {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
+}
+
+.profile-mapping label,
+#extract-record-preview dt {
+  overflow-wrap: anywhere;
+}
+
+#extract-record-preview dd {
+  margin-inline-start: 0;
+  margin-block-end: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+#extract-record-preview blockquote {
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+#extract-record-preview small {
+  display: block;
+}

@@ -5,6 +5,7 @@ import type { TemplateContext } from "./core/variables";
 import { compareSourceText } from "./core/batch";
 import {
   candidateFields,
+  candidateFromEvidence,
   candidateFile,
   extractCandidates,
   extractionFields,
@@ -14,6 +15,19 @@ import {
   candidateFileLimit,
   type Candidate,
 } from "./core/candidates";
+import {
+  previewProfile,
+  profileFileLimit,
+  readSourceProfile,
+  validProfilePaste,
+  type ProfilePreview,
+  type SourceProfile,
+} from "./core/source-profile";
+import {
+  mappedFields,
+  sourceProfileFormId,
+  sourceProfiles,
+} from "./source-profile-storage";
 import {
   recordValues,
   prefilledContent,
@@ -4027,18 +4041,352 @@ function currentRecordValue(value: string | null) {
       : value;
 }
 
+function extractionFormIdentity(s: Session) {
+  const file = templateDocuments.get(s);
+  if (file?.formPath) return ["file", file.formPath];
+  if (file) return ["document", file.name, s.template.name];
+  return ["library", s.scannerId ?? s.template.id];
+}
+
+function bindProfileExtraction(
+  dialog: HTMLDialogElement,
+  s: Session,
+  source: HTMLTextAreaElement,
+  safely: (work: () => Promise<void>) => Promise<void>,
+) {
+  const select = dialog.querySelector<HTMLSelectElement>("#extract-profile")!;
+  const panel = dialog.querySelector<HTMLElement>("#extract-profile-settings")!;
+  const previewPanel = dialog.querySelector<HTMLElement>(
+    "#extract-profile-preview",
+  )!;
+  const formats = dialog.querySelector<HTMLElement>("#extract-formats")!;
+  const error = dialog.querySelector<HTMLElement>("#extract-error")!;
+  const fileInput = dialog.querySelector<HTMLInputElement>(
+    "#extract-profile-file",
+  )!;
+  const replacement = dialog.querySelector<HTMLElement>(
+    "#extract-profile-replacement",
+  )!;
+  const fields = candidateFields(s);
+  const fieldIds = new Set(fields.map(({ name }) => name));
+  let formId: string | undefined;
+  let profiles: SourceProfile[] = [];
+  let html: string | undefined;
+  let preview: ProfilePreview | undefined;
+  let selected = "";
+  const profile = () => profiles.find(({ id }) => id === select.value);
+
+  const clearPreview = () => {
+    preview = undefined;
+    selected = "";
+    previewPanel.replaceChildren();
+  };
+  const replaceSource = (text: string, rich?: string, types: string[] = []) => {
+    source.value = text;
+    html = rich;
+    error.textContent = "";
+    formats.textContent = types.length
+      ? `${t("profileClipboardFormats")} · ${types.join(", ")}`
+      : "";
+    clearPreview();
+  };
+  const clearRichSource = () => {
+    html = undefined;
+    formats.textContent = "";
+    error.textContent = "";
+    clearPreview();
+  };
+  source.oninput = clearRichSource;
+  source.onpaste = (event) => {
+    const data = event.clipboardData;
+    if (!data) return;
+    const types = [...data.types].filter(
+      (type) => type === "text/plain" || type === "text/html",
+    );
+    if (
+      !types.length ||
+      source.selectionStart !== 0 ||
+      source.selectionEnd !== source.value.length
+    ) {
+      clearRichSource();
+      return; // Keep native text editing for a partial paste.
+    }
+    event.preventDefault();
+    const text = data.getData("text/plain");
+    const rich = data.getData("text/html");
+    if (!validProfilePaste({ text, html: rich })) {
+      replaceSource("", undefined, types);
+      error.textContent = t("profilePasteLimit");
+      return;
+    }
+    replaceSource(text, rich || undefined, types);
+    source.setSelectionRange(source.value.length, source.value.length);
+  };
+
+  function refreshProfiles(id = select.value) {
+    profiles = sourceProfiles.list();
+    select.innerHTML =
+      `<option value="">${esc(t("profileLabeledText"))}</option>` +
+      profiles
+        .map(
+          ({ id, name }) => `<option value="${esc(id)}">${esc(name)}</option>`,
+        )
+        .join("");
+    select.value = profiles.some((profile) => profile.id === id) ? id : "";
+  }
+
+  function renderMapping(expanded = false) {
+    const active = profile();
+    panel.replaceChildren();
+    if (!active || !formId) return;
+    const binding = sourceProfiles.binding(active.id, formId);
+    const saved = binding ? Object.entries(binding.fields) : [];
+    const stale = saved.filter(
+      ([key, id]) => !Object.hasOwn(active.fields, key) || !fieldIds.has(id),
+    );
+    const needsReview = binding?.needsReview || stale.length > 0;
+    const state = needsReview
+      ? "profileMappingStale"
+      : binding
+        ? "profileMappingSaved"
+        : "profileMappingNeeded";
+    panel.innerHTML = `<p class="hint" role="status">${esc(t(state))}</p>
+      ${stale.length ? `<ul>${stale.map(([key, id]) => `<li>${esc(key)} → ${esc(id)}</li>`).join("")}</ul>` : ""}
+      <details ${expanded || !binding || needsReview ? "open" : ""}>
+        <summary>${esc(t("profileConfigure"))}</summary>
+        <div class="profile-mapping">${Object.keys(active.fields)
+          .map(
+            (key, index) =>
+              `<label for="profile-map-${index}">${esc(key)}</label>
+           <select id="profile-map-${index}"><option value="">${esc(t("profileSkipField"))}</option>
+            ${fields
+              .map(
+                ({ name, label }) =>
+                  `<option value="${esc(name)}" ${Object.hasOwn(binding?.fields ?? {}, key) && binding?.fields[key] === name ? "selected" : ""}>${esc(label === name ? name : `${label} (${name})`)}</option>`,
+              )
+              .join("")}
+           </select>`,
+          )
+          .join("")}</div>
+        <button type="button" id="extract-save-mapping">${esc(t("profileSaveMapping"))}</button>
+      </details>
+      <button type="button" id="extract-test-paste">${esc(t("profileTestPaste"))}</button>`;
+    panel.querySelector<HTMLButtonElement>("#extract-save-mapping")!.onclick =
+      () =>
+        void safely(async () => {
+          const mapping = Object.fromEntries(
+            Object.keys(active.fields).flatMap((key, index) => {
+              const target = panel.querySelector<HTMLSelectElement>(
+                `#profile-map-${index}`,
+              )!.value;
+              return target ? [[key, target]] : [];
+            }),
+          );
+          if (!mappedFields(active, mapping, fieldIds))
+            throw Error("profileInvalidMapping");
+          sourceProfiles.saveBinding(active, formId!, mapping);
+          renderMapping();
+          panel.querySelector("summary")?.focus();
+        });
+    panel.querySelector<HTMLButtonElement>("#extract-test-paste")!.onclick =
+      () =>
+        void safely(async () => {
+          inspect(active);
+        });
+  }
+
+  function recordLabel(
+    record: ProfilePreview["records"][number],
+    index: number,
+  ) {
+    return [
+      String(index + 1),
+      record.key,
+      record.line ? `${t("sourceLine")} ${record.line}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  function renderPreview(active: SourceProfile) {
+    if (!preview) return;
+    const { records, method, section, issue } = preview;
+    const index = Number(selected);
+    const record = selected ? records[index] : undefined;
+    const methodLabel =
+      method === "html"
+        ? "profileHtmlTable"
+        : method === "tsv"
+          ? "profileTabularText"
+          : "profileTextRecords";
+    previewPanel.innerHTML = `
+      ${method ? `<p class="hint">${esc(t(methodLabel))}${section ? ` · ${esc(section)}` : ""}</p>` : ""}
+      ${issue ? `<p role="status">${esc(t(issue))}</p>` : ""}
+      ${
+        records.length > 1
+          ? `<label for="extract-record">${esc(t("profileChooseRecord"))}</label>
+        <select id="extract-record"><option value="">${esc(t("profileSelectRecord"))}</option>
+        ${records.map((row, index) => `<option value="${index}" ${selected === String(index) ? "selected" : ""}>${esc(recordLabel(row, index))}${row.issue ? ` · ${esc(t(row.issue))}` : ""}</option>`).join("")}</select>`
+          : ""
+      }
+      <div id="extract-record-preview">${
+        record
+          ? `<p><strong>${esc(recordLabel(record, index))}</strong></p>
+        ${record.issue ? `<p role="status">${esc(t(record.issue))}${record.lineCount !== undefined && active.source.kind === "text-records" ? ` (${record.lineCount} / ${active.source.recordLineCount})` : ""}</p>` : ""}
+        <dl>${Object.keys(active.fields)
+          .map((key) => {
+            const evidence = record.cells.get(key);
+            return `<dt>${esc(key)}</dt><dd>${evidence ? `<blockquote>${esc(evidence.quote)}${evidence.line ? `<small>${esc(t("sourceLine"))} ${evidence.line}</small>` : ""}</blockquote>` : esc(t("profileUnresolved"))}</dd>`;
+          })
+          .join("")}</dl>`
+          : ""
+      }</div>`;
+    const recordPicker =
+      previewPanel.querySelector<HTMLSelectElement>("#extract-record");
+    if (recordPicker)
+      recordPicker.onchange = () => {
+        selected = recordPicker.value;
+        error.textContent = "";
+        renderPreview(active);
+        previewPanel
+          .querySelector<HTMLSelectElement>("#extract-record")
+          ?.focus();
+      };
+  }
+
+  function inspect(active: SourceProfile) {
+    preview = previewProfile(active, { text: source.value, html }, document);
+    selected = preview.records.length === 1 ? "0" : "";
+    renderPreview(active);
+    return preview;
+  }
+
+  select.onchange = () =>
+    void safely(async () => {
+      replacement.hidden = true;
+      clearPreview();
+      formId ??= await sourceProfileFormId(extractionFormIdentity(s));
+      renderMapping();
+    });
+  dialog.querySelector<HTMLButtonElement>("#extract-import-profile")!.onclick =
+    () => fileInput.click();
+  fileInput.onchange = () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (!file) return;
+    void safely(async () => {
+      replacement.hidden = true;
+      if (!/\.vfsp$/i.test(file.name) || file.size > profileFileLimit)
+        throw Error("invalidSourceProfile");
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(
+          await file.arrayBuffer(),
+        );
+      } catch {
+        throw Error("invalidSourceProfile");
+      }
+      if (!dialog.open) return;
+      const incoming = readSourceProfile(text);
+      const existing = sourceProfiles
+        .list()
+        .find(({ id }) => id === incoming.id);
+      const save = async () => {
+        formId ??= await sourceProfileFormId(extractionFormIdentity(s));
+        if (!dialog.open) return;
+        sourceProfiles.saveProfile(incoming, existing);
+        replacement.hidden = true;
+        refreshProfiles(incoming.id);
+        clearPreview();
+        renderMapping(true);
+        panel.querySelector("summary")?.focus();
+      };
+      if (!existing) return save();
+      replacement.hidden = false;
+      replacement.innerHTML = `<p>${esc(t("profileReplaceConfirm"))} <strong>${esc(existing.name)} (${esc(existing.id)})</strong></p>
+        <button type="button" id="extract-keep-profile">${esc(t("profileKeep"))}</button>
+        <button type="button" id="extract-replace-profile">${esc(t("profileReplace"))}</button>`;
+      const keep = replacement.querySelector<HTMLButtonElement>(
+        "#extract-keep-profile",
+      )!;
+      keep.onclick = () => {
+        replacement.hidden = true;
+        select.focus();
+      };
+      keep.focus();
+      replacement.querySelector<HTMLButtonElement>(
+        "#extract-replace-profile",
+      )!.onclick = () => void safely(save);
+    });
+  };
+  try {
+    refreshProfiles();
+  } catch (reason) {
+    error.textContent = errorText(reason);
+  }
+  return {
+    replaceSource,
+    candidates() {
+      const active = profile();
+      if (!active) return extractCandidates(fields, source.value);
+      const result = preview ?? inspect(active);
+      const binding = formId
+        ? sourceProfiles.binding(active.id, formId)
+        : undefined;
+      const mapping = binding && mappedFields(active, binding.fields, fieldIds);
+      if (binding?.needsReview || (binding && !mapping))
+        throw Error("profileMappingStale");
+      if (!mapping) throw Error("profileMappingNeeded");
+      const latest = sourceProfiles.list().find(({ id }) => id === active.id);
+      if (JSON.stringify(latest) !== JSON.stringify(active))
+        throw Error("profileStorageChanged");
+      if (!result.records.length)
+        throw Error(result.issue ?? "profileNoRecords");
+      if (!selected) {
+        previewPanel
+          .querySelector<HTMLSelectElement>("#extract-record")
+          ?.focus();
+        throw Error("profileSelectRecord");
+      }
+      const record = result.records[Number(selected)];
+      if (record.issue) throw Error(record.issue);
+      const candidates = new Map(
+        [...mapping].map(([key, id]) => [
+          id,
+          candidateFromEvidence(s.controls?.get(id), record.cells.get(key)),
+        ]),
+      );
+      if (
+        [...candidates.values()].every(({ status }) => status === "not_found")
+      )
+        throw Error("profileNoValues");
+      return candidates;
+    },
+  };
+}
+
 async function extractSource(s: Session) {
   const fields = candidateFields(s);
   let candidates: Map<string, Candidate> | undefined;
   await actionDialog(
     "extractSource",
-    `<label for="extract-text">${esc(t("batchSource"))}</label>
+    `<div class="profile-source">
+       <label for="extract-profile">${esc(t("sourceProfile"))}</label>
+       <select id="extract-profile"><option value="">${esc(t("profileLabeledText"))}</option></select>
+       <button type="button" id="extract-import-profile">${esc(t("profileImport"))}</button>
+     </div>
+     <input id="extract-profile-file" type="file" accept=".vfsp,application/json" hidden>
+     <div id="extract-profile-replacement" hidden></div>
+     <div id="extract-profile-settings"></div>
+     <label for="extract-text">${esc(t("batchSource"))}</label>
      <textarea id="extract-text" rows="7" maxlength="${sourceTextLimit}" autofocus></textarea>
      <div class="toolbar">
        ${desktop ? '<button id="extract-capture" type="button">' + esc(t("captureSelected")) + "</button>" : ""}
        <button id="extract-clipboard" type="button">${esc(t("clipboard"))}</button>
        <button id="extract-open" type="button">${esc(t("openSourceText"))}</button>
      </div>
+     <p id="extract-formats" class="hint" role="status"></p>
+     <div id="extract-profile-preview"></div>
      <details><summary>${esc(t("candidateFileTools"))}</summary>
        <p class="hint">${esc(t("candidatePrivacy"))}</p>
        <div class="toolbar">
@@ -4057,6 +4405,9 @@ async function extractSource(s: Session) {
       const textFile = dialog.querySelector<HTMLInputElement>("#extract-file")!;
       const candidateInput =
         dialog.querySelector<HTMLInputElement>("#candidate-file")!;
+      const profileInput = dialog.querySelector<HTMLInputElement>(
+        "#extract-profile-file",
+      )!;
       let reading = false;
       const safely = async (work: () => Promise<void>) => {
         if (reading) return;
@@ -4070,10 +4421,11 @@ async function extractSource(s: Session) {
           reading = false;
         }
       };
-      const setSource = (text: string) => {
-        if (!validSourceText(text)) throw Error("batchSourceLimit");
+      const profile = bindProfileExtraction(dialog, s, source, safely);
+      const setSource = (text: string, clipboard = false) => {
         if (!dialog.open) return;
-        source.value = text;
+        if (!validSourceText(text)) throw Error("batchSourceLimit");
+        profile.replaceSource(text, undefined, clipboard ? ["text/plain"] : []);
         source.focus();
       };
       const readText = async (file: File) => {
@@ -4097,7 +4449,9 @@ async function extractSource(s: Session) {
             setSource(await platform.mouseTransfer(preserveClipboard)),
           );
       dialog.querySelector<HTMLElement>("#extract-clipboard")!.onclick = () =>
-        void safely(async () => setSource(await platform.readClipboard()));
+        void safely(async () =>
+          setSource(await platform.readClipboard(), true),
+        );
       dialog.querySelector<HTMLElement>("#extract-fields")!.onclick = () =>
         void safely(async () => {
           await platform.exportTemplates(
@@ -4140,7 +4494,10 @@ async function extractSource(s: Session) {
           return;
         }
         const file = files[0];
-        void safely(() => readText(file));
+        if (/\.vfsp$/i.test(file.name)) {
+          profileInput.files = files;
+          profileInput.dispatchEvent(new Event("change"));
+        } else void safely(() => readText(file));
       };
       dialog.querySelector("form")!.onsubmit = (event) => {
         if ((event.submitter as HTMLButtonElement | null)?.value === "cancel")
@@ -4148,7 +4505,7 @@ async function extractSource(s: Session) {
         event.preventDefault();
         if (reading) return;
         try {
-          candidates = extractCandidates(fields, source.value);
+          candidates = profile.candidates();
           dialog.close("review");
         } catch (reason) {
           error.textContent = recordImportError(reason);

@@ -71,6 +71,16 @@ function usable(control: Control | undefined, value: string) {
   );
 }
 
+function optionValues(control: Control | undefined, value: string) {
+  if (control?.options && !control.options.has(value)) {
+    const ids = [...(control.optionLabels ?? [])]
+      .filter(([, label]) => label === value)
+      .map(([id]) => id);
+    if (ids.length) return ids;
+  }
+  return [value];
+}
+
 export function extractCandidates(fields: CandidateField[], source: string) {
   if (!validSourceText(source)) throw Error("batchSourceLimit");
   const owners = new Map<string, Set<string>>();
@@ -92,15 +102,10 @@ export function extractCandidates(fields: CandidateField[], source: string) {
         if (!row.value) continue;
         if (row.value.length > valueLimit || row.quote.length > valueLimit)
           throw Error("candidateLimit");
-        const optionIds =
-          control?.options && !control.options.has(row.value)
-            ? [...(control.optionLabels ?? [])]
-                .filter(([, label]) => label === row.value)
-                .map(([id]) => id)
-            : [];
-        if (owners.get(row.label)!.size > 1 || optionIds.length > 1)
+        const values = optionValues(control, row.value);
+        if (owners.get(row.label)!.size > 1 || values.length > 1)
           ambiguous = true;
-        for (const raw of optionIds.length ? optionIds : [row.value]) {
+        for (const raw of values) {
           const value = normalizeText(control, raw);
           let candidate = alternatives.get(value);
           if (!candidate) {
@@ -124,6 +129,32 @@ export function extractCandidates(fields: CandidateField[], source: string) {
       return [field.name, { status, alternatives: found }];
     }),
   );
+}
+
+export function candidateFromEvidence(
+  control: Control | undefined,
+  evidence?: Evidence,
+): Candidate {
+  if (!evidence) return { status: "not_found", alternatives: [] };
+  const raw = evidence.quote.trim();
+  if (raw.length > valueLimit || evidence.quote.length > valueLimit)
+    throw Error("candidateLimit");
+  const values = optionValues(control, raw);
+  if (values.length > alternativeLimit) throw Error("candidateLimit");
+  const alternatives = values.map((value): Alternative => ({
+    value: normalizeText(control, value),
+    origin: "direct",
+    evidence: [evidence],
+  }));
+  return {
+    status:
+      alternatives.length > 1
+        ? "ambiguous"
+        : usable(control, alternatives[0].value)
+          ? "found"
+          : "invalid",
+    alternatives,
+  };
 }
 
 export function candidateFile(candidates: ReadonlyMap<string, Candidate>) {

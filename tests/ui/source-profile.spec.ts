@@ -1,0 +1,388 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+const fixture = (name: string) =>
+  readFile(
+    new URL(`../../examples/source/profiles/${name}`, import.meta.url),
+    "utf8",
+  );
+
+const tableId = "maxhub.access-order-detail";
+const textId = "example.device-summary";
+const extraction = (page: Page) =>
+  page.getByRole("dialog", { name: "Extract from source…" });
+const review = (page: Page) =>
+  page.getByRole("dialog", { name: "Review candidates" });
+
+async function openForm(page: Page, name: string, source: string) {
+  await page.goto("/");
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator("#open-document").click();
+  await (
+    await chooser
+  ).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(source) });
+  await page.getByRole("button", { name: "Extract from source…" }).click();
+}
+
+async function importProfile(
+  page: Page,
+  name: string,
+  contents: string | Buffer,
+) {
+  const chooser = page.waitForEvent("filechooser");
+  await extraction(page).getByRole("button", { name: "Import .vfsp…" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name,
+    mimeType: "application/json",
+    buffer: Buffer.from(contents),
+  });
+}
+
+async function paste(page: Page, text: string, html?: string) {
+  await extraction(page)
+    .getByLabel("Paste source text")
+    .evaluate(
+      (element: HTMLTextAreaElement, { text, html }) => {
+        element.focus();
+        element.select();
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", text);
+        if (html) clipboardData.setData("text/html", html);
+        element.dispatchEvent(
+          new ClipboardEvent("paste", {
+            clipboardData,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      },
+      { text, html },
+    );
+}
+
+async function map(page: Page, mapping: Record<string, string>) {
+  for (const [key, value] of Object.entries(mapping))
+    await extraction(page).getByLabel(key, { exact: true }).selectOption(value);
+  await extraction(page).getByRole("button", { name: "Save mapping" }).click();
+  await expect(
+    extraction(page).getByText("Mapping saved for this form."),
+  ).toBeVisible();
+}
+
+const primaryMapping = {
+  issue: "Issue",
+  serial_number: "Serial number",
+  product_model: "Model number",
+};
+const find = (page: Page) =>
+  extraction(page).getByRole("button", { name: "Find candidates" }).click();
+const testPaste = (page: Page) =>
+  extraction(page).getByRole("button", { name: "Test paste" }).click();
+const alert = (page: Page) => extraction(page).getByRole("alert");
+const apply = (page: Page) =>
+  review(page).getByRole("button", { name: "Apply selected values" }).click();
+
+test("rich paste requires choosing one row and persists separate mappings for two forms", async ({
+  page,
+}) => {
+  const form = await fixture("troubleshooting-demo.veraflow");
+  const profile = await fixture("maxhub-access-order-detail.vfsp");
+  const html = await fixture("access-order-detail-demo.html");
+  await openForm(page, "troubleshooting.veraflow", form);
+  await importProfile(page, "maxhub.vfsp", profile);
+  await expect(extraction(page).getByLabel("Source profile")).toHaveValue(
+    tableId,
+  );
+  await paste(page, "Clipboard text with no surviving columns", html);
+  await testPaste(page);
+  await expect(
+    extraction(page).getByText(/text\/plain, text\/html/),
+  ).toBeVisible();
+  await expect(
+    extraction(page).getByText("HTML table · Access Details (2)"),
+  ).toBeVisible();
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("001234");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("PRODUCT-01");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).not.toContainText("SALES-01");
+  await map(page, primaryMapping);
+  await testPaste(page);
+  await find(page);
+  await expect(alert(page)).toHaveText("Select a source record.");
+  await extraction(page).getByLabel("Source record").selectOption("1");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("Unresolved");
+  await find(page);
+  await expect(review(page)).toBeVisible();
+  await apply(page);
+  await expect(page.getByLabel("Serial number", { exact: true })).toHaveValue(
+    "",
+  );
+  await expect(page.getByLabel("Model number", { exact: true })).toHaveValue(
+    "PRODUCT-02",
+  );
+  await expect(page.getByLabel("Issue", { exact: true })).toHaveValue(
+    "Remote disconnects.",
+  );
+
+  await page
+    .getByRole("button", { name: "Verify field · Model number" })
+    .click();
+  await page.getByRole("dialog").locator("#dialog-original").fill("PRODUCT-02");
+  await page.getByRole("button", { name: "Compare value" }).click();
+  await expect(
+    page.getByRole("button", { name: "Verify again · Model number" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Extract from source…" }).click();
+  await extraction(page).getByLabel("Source profile").selectOption(tableId);
+  await paste(page, "Clipboard text with no surviving columns", html);
+  await find(page);
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await find(page);
+  const model = review(page).getByRole("group", {
+    name: "Model number",
+    exact: true,
+  });
+  await expect(model).toContainText("Differs from the current value.");
+  const replace = model.getByRole("checkbox");
+  await expect(replace).not.toBeChecked();
+  await replace.check();
+  await apply(page);
+  await expect(
+    page.getByRole("button", { name: "Verify field · Model number" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Issue", { exact: true })).toHaveValue(
+    "Remote disconnects.",
+  );
+
+  await openForm(
+    page,
+    "other.veraflow",
+    form
+      .replaceAll("Model number", "device")
+      .replaceAll("Serial number", "serial")
+      .replaceAll("Issue", "fault"),
+  );
+  await extraction(page).getByLabel("Source profile").selectOption(tableId);
+  await expect(
+    extraction(page).getByText("Configure and save a mapping for this form."),
+  ).toBeVisible();
+  await map(page, {
+    issue: "fault",
+    serial_number: "serial",
+    product_model: "device",
+  });
+  await paste(page, "Clipboard text with no surviving columns", html);
+  await find(page);
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await find(page);
+  await apply(page);
+  await expect(page.getByLabel("serial", { exact: true })).toHaveValue(
+    "001234",
+  );
+  await expect(page.getByLabel("device", { exact: true })).toHaveValue(
+    "PRODUCT-01",
+  );
+
+  await openForm(page, "troubleshooting.veraflow", form);
+  await extraction(page).getByLabel("Source profile").selectOption(tableId);
+  await expect(
+    extraction(page).getByText("Mapping saved for this form."),
+  ).toBeVisible();
+  await paste(page, "Clipboard text with no surviving columns", html);
+  await find(page);
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await find(page);
+  await apply(page);
+  await expect(page.getByLabel("Serial number", { exact: true })).toHaveValue(
+    "001234",
+  );
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("veraflow.source-profiles.v1"),
+  );
+  expect(stored).not.toMatch(
+    /001234|PRODUCT-01|Remote disconnects|Clipboard text/,
+  );
+});
+
+test("semantic grids scope to the named section, reject duplicate columns and discard edited rich data", async ({
+  page,
+}) => {
+  await openForm(
+    page,
+    "troubleshooting.veraflow",
+    await fixture("troubleshooting-demo.veraflow"),
+  );
+  await importProfile(
+    page,
+    "maxhub.vfsp",
+    await fixture("maxhub-access-order-detail.vfsp"),
+  );
+  await map(page, primaryMapping);
+  const grid = (key: string, serial: string) => `<div role="grid">
+    <div role="row"><div role="columnheader">Detail #</div><div role="columnheader">SN</div><div role="columnheader">sn</div><div role="columnheader">Product Model</div><div role="columnheader">Symptom</div></div>
+    <div role="row"><div role="cell">${key}</div><div role="cell">${serial}</div><div role="cell">test</div><div role="cell">PRODUCT-SAFE</div><div role="cell">Demo issue</div></div>
+  </div>`;
+  const previous = `<h2>Previous details</h2>${grid("NOT-OURS", "123")}`;
+  const target = `<h2> ACCESS    Details (1) </h2>${grid("OURS", "001234")}`;
+  await paste(page, "wrapped", previous + target);
+  await testPaste(page);
+  await expect(
+    extraction(page).getByText(/headers are missing or repeated/),
+  ).toBeVisible();
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("OURS");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).not.toContainText("001234");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("PRODUCT-SAFE");
+
+  await paste(
+    page,
+    "Detail #\tSN\tProduct Model\tSymptom\nFOREIGN\t0010\tFOREIGN-PRODUCT\tUnrelated issue",
+    target.replaceAll("Product Model", "Different header") + previous,
+  );
+  await testPaste(page);
+  await expect(
+    extraction(page).getByText(/No matching source structure/),
+  ).toBeVisible();
+
+  await paste(page, "wrapped", target + grid("AMBIGUOUS", "000"));
+  await testPaste(page);
+  await expect(
+    extraction(page).getByText(/More than one source structure matches/),
+  ).toBeVisible();
+  await paste(page, "wrapped", target);
+  await testPaste(page);
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("PRODUCT-SAFE");
+  await extraction(page)
+    .getByLabel("Paste source text")
+    .fill("edited and wrapped");
+  await find(page);
+  await expect(alert(page)).toContainText("No matching source structure");
+  await expect(review(page)).toHaveCount(0);
+
+  await extraction(page).getByLabel("Source profile").selectOption("");
+  await extraction(page)
+    .getByLabel("Paste source text")
+    .fill("Issue: Labeled text works.");
+  await find(page);
+  await apply(page);
+  await expect(page.getByLabel("Issue", { exact: true })).toHaveValue(
+    "Labeled text works.",
+  );
+});
+
+test("text records preview malformed rows and bindings survive reopen with missing targets flagged", async ({
+  page,
+}) => {
+  const form = await fixture("troubleshooting-demo.veraflow");
+  const sample = await fixture("device-summary-demo.txt");
+  await openForm(page, "troubleshooting.veraflow", form);
+  await importProfile(
+    page,
+    "device.vfsp",
+    await fixture("device-summary.vfsp"),
+  );
+  await map(page, primaryMapping);
+  await paste(page, sample.replace("PRODUCT-02\n\n", "PRODUCT-02\n"));
+  await testPaste(page);
+  await expect(
+    extraction(page).getByText("Text records · Device Details"),
+  ).toBeVisible();
+  await extraction(page).getByLabel("Source record").selectOption("1");
+  await expect(
+    extraction(page).locator("#extract-record-preview"),
+  ).toContainText("(3 / 4)");
+  await find(page);
+  await expect(alert(page)).toContainText("Record line count differs");
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await find(page);
+  await expect(review(page).locator(".candidate-field").first()).toBeVisible();
+  await apply(page);
+  await expect(page.getByLabel("Serial number", { exact: true })).toHaveValue(
+    "001234",
+  );
+
+  await openForm(
+    page,
+    "troubleshooting.veraflow",
+    form.replaceAll("Serial number", "Device serial"),
+  );
+  await extraction(page).getByLabel("Source profile").selectOption(textId);
+  await expect(
+    extraction(page).getByText("serial_number → Serial number"),
+  ).toBeVisible();
+  await paste(page, sample);
+  await find(page);
+  await expect(alert(page)).toContainText("Review and save the mapping again");
+  await map(page, { serial_number: "Device serial" });
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await find(page);
+  await apply(page);
+  await expect(page.getByLabel("Device serial", { exact: true })).toHaveValue(
+    "001234",
+  );
+});
+
+test("malformed imports fail and profile replacement requires an explicit decision and mapping review", async ({
+  page,
+}) => {
+  const file = await fixture("device-summary.vfsp");
+  await openForm(
+    page,
+    "troubleshooting.veraflow",
+    await fixture("troubleshooting-demo.veraflow"),
+  );
+  await importProfile(page, "device.vfsp", Buffer.from([0xff]));
+  await expect(alert(page)).toContainText("valid UTF-8");
+  await importProfile(
+    page,
+    "device.vfsp",
+    file.replace('"version": 1', '"version": 9'),
+  );
+  await expect(alert(page)).toContainText("unsupported");
+  await importProfile(page, "device.vfsp", file);
+  await map(page, primaryMapping);
+  const replacement = file
+    .replace("Device summary text", "Replacement")
+    .replace("serial_number", "device_serial");
+  await importProfile(page, "device.vfsp", replacement);
+  await extraction(page)
+    .getByRole("button", { name: "Keep existing profile", exact: true })
+    .click();
+  await expect(
+    extraction(page).getByLabel("Source profile").locator("option:checked"),
+  ).toHaveText("Device summary text");
+  await importProfile(page, "device.vfsp", replacement);
+  await extraction(page)
+    .getByRole("button", { name: "Replace profile" })
+    .click();
+  await expect(
+    extraction(page).getByText("serial_number → Serial number"),
+  ).toBeVisible();
+  await expect(
+    extraction(page).getByLabel("Source profile").locator("option:checked"),
+  ).toHaveText("Replacement");
+  await paste(page, await fixture("device-summary-demo.txt"));
+  await find(page);
+  await expect(alert(page)).toContainText("Review and save the mapping again");
+  await map(page, { device_serial: "Serial number" });
+  await expect(
+    extraction(page).getByText("serial_number → Serial number"),
+  ).toHaveCount(0);
+});

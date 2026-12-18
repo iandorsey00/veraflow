@@ -31,6 +31,7 @@ pub struct Document {
     format: &'static str,
     content: Option<String>,
     recent_token: Option<u32>,
+    form_path: Option<String>,
     session_id: Option<String>,
     output_id: Option<String>,
     step_index: Option<usize>,
@@ -70,6 +71,7 @@ fn read(path: PathBuf) -> Option<Document> {
         format,
         content,
         recent_token: None,
+        form_path: None,
         session_id: None,
         output_id: None,
         step_index: None,
@@ -85,9 +87,19 @@ fn issue_document(app: &tauri::AppHandle, path: PathBuf) -> Option<u32> {
     Some(token)
 }
 
+fn form_path(path: &Path) -> Option<String> {
+    let canonical = path.canonicalize().ok();
+    canonical
+        .as_deref()
+        .unwrap_or(path)
+        .to_str()
+        .map(str::to_owned)
+}
+
 fn open(app: &tauri::AppHandle, path: PathBuf) -> Option<Document> {
     let mut document = read(path.clone())?;
     if document.format == "source" && document.content.is_some() {
+        document.form_path = form_path(&path);
         document.recent_token = issue_document(app, path);
     }
     Some(document)
@@ -594,6 +606,7 @@ pub fn open_recent_document(app: tauri::AppHandle, index: usize) -> Result<Docum
         name,
         format: "source",
         content: Some(entry.snapshot.content),
+        form_path: entry.path.as_deref().and_then(form_path),
         recent_token: entry.path.and_then(|path| issue_document(&app, path)),
         session_id: Some(entry.snapshot.id),
         output_id: entry.snapshot.output_id,

@@ -11,6 +11,12 @@ VeraFlow Test uses its own library and app identity (`com.veraflow.test`). Both 
 
 GitHub checks cover compilation and automated tests. Try capture, paste, and keyboard shortcuts with the Windows apps you use.
 
+## Source profile clipboard acceptance
+
+1. In VeraFlow Test on Windows, open the [demo troubleshooting form](../examples/source/profiles/troubleshooting-demo.veraflow). Import the [MAXHUB profile](../examples/source/profiles/maxhub-access-order-detail.vfsp) under **Extract from source…** and map `issue` to `Issue`, `serial_number` to `Serial number`, and `product_model` to `Model number`.
+2. Copy the heading and table from the [offline synthetic ticket page](../examples/source/profiles/access-order-detail-demo.html) in a Windows browser. Paste with Ctrl+V into the extractor and choose **Test paste**. Note whether the dialog shows `text/html`, `text/plain`, or both. Select each row and check the evidence. The first row should show `001234` and `PRODUCT-01`; the second should leave serial unresolved and show `PRODUCT-02`. Compare each issue with its row.
+3. Repeat using a representative sanitized **Access Order Detail** ticket on the actual site. Record the Windows and browser/WebView2 versions, VeraFlow build commit, formats displayed, source structure detected, and whether the selected row attributes the serial, product model and symptom correctly. Record the presence and attribution of values without sharing the source material. A wrapped plain-text selection can leave the columns unresolved. Acceptance of the actual ticket clipboard is pending until this step succeeds.
+
 ## Historical Windows acceptance notes
 
 Test the new build with synthetic travel/logistics rows: create a folder and table; toggle row titles; add table and row external IDs; capture and save a row, quit/reopen, and confirm saved values remain but must be verified again. Cancel edits and confirm unsaved values are lost only after the explicit erase choice. Save Free Scanner to both a new table and an existing table; check added columns leave other rows intact. Export/import field-only Scanner JSON, value-inclusive Scanner JSON, one table, and the database; import the same file again and confirm independent copies instead of overwrites. Verify JSON before sharing because it includes saved values.
