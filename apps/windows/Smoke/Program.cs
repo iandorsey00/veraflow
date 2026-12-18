@@ -1,3 +1,4 @@
+using System.Text.Json;
 using VeraFlow.Windows.Engine;
 
 var root = args.Length > 0 ? args[0] : Directory.GetCurrentDirectory();
@@ -106,3 +107,33 @@ Check(guided.Items.Any(item => item.CanCopy && item.Id == "phone") &&
 var chinese = new FormEngine(chinese: true).Send(new { action = "open", content = formSource, name = "测试" }).Form!;
 Check(chinese.Title == "测试", "The localized host lost Unicode text.");
 Console.WriteLine("PASS CSV, JSON5, append, snippets, Guided Entry, and Chinese text");
+
+Open(formSource);
+var questions = Send(new { action = "collection-questions" }).Questions!;
+Check(questions.Any(question => question.Id == "ID" && question.Required), "The required collection question was omitted.");
+var request = Send(new { action = "collection-export", selected = Array.Empty<string>() });
+using var requestJson = JsonDocument.Parse(request.CollectionFile!.Text);
+var requestId = requestJson.RootElement.GetProperty("requestId").GetString()!;
+Check(requestJson.RootElement.GetProperty("questions").GetArrayLength() == 1 &&
+    !request.CollectionFile.Text.Contains("revision"), "The exported request leaked local state or included an unselected optional question.");
+Check(Send(new { action = "collection-requests" }).CollectionRequests!.Length == 0,
+    "Preparing an export changed the active working record before saving.");
+Open(request.Content!);
+Check(Send(new { action = "collection-requests" }).CollectionRequests!.Single().Id == requestId, "Reopening lost the local request link.");
+string Response() => JsonSerializer.Serialize(new {
+    format = "veraflow-collection-response", version = 1, requestId, responseId = Guid.NewGuid().ToString("D"),
+    submittedAt = "2027-01-15T13:30:00.000Z", fields = new { ID = "000042" },
+});
+var response = Response();
+var responseReview = Send(new { action = "collection-review", text = response }).CollectionChanges!.Single();
+Check(responseReview.Value == "000042" && responseReview.Previous is null, "The response preview lost the submitted identifier.");
+var responseDraft = Send(new { action = "collection-apply", selected = new[] { "ID" } });
+var committed = Send(new { action = "commit-draft" }).Form!;
+Check(FieldValue(committed, "ID") == "000042" && committed.Fields.Single(field => field.Id == "ID").NeedsCheck,
+    "The accepted response did not go through ordinary verification.");
+Open(responseDraft.Content!);
+Reject(new { action = "collection-review", text = response }, "A duplicate response was accepted.");
+var closed = Send(new { action = "collection-close", selected = new[] { requestId } });
+Open(closed.Content!);
+Reject(new { action = "collection-review", text = Response() }, "A closed request accepted another response.");
+Console.WriteLine("PASS local collection requests, private working copies, response review, duplicate detection, and closure");

@@ -65,6 +65,9 @@ public partial class MainWindow : Window
         ExportMenu.Header = T("Save record as _JSON…", "将记录保存为 JSON…");
         SpreadsheetMenu.Header = T("Copy _spreadsheet row", "复制电子表格行");
         AppendMenu.Header = T("_Append to CSV…", "追加到 CSV…");
+        CollectionMenu.Header = T("Collect missing _information…", "收集缺失信息…");
+        ResponseMenu.Header = T("Import collection _response…", "导入收集回复…");
+        RequestsMenu.Header = T("Manage open requests…", "管理开放请求…");
         ViewMenu.Header = T("_View", "视图");
         RecentsMenu.Header = RecentHeading.Text = T("Recently opened forms", "最近打开的表单");
         AutomationProperties.SetName(RecentList, RecentHeading.Text);
@@ -219,22 +222,30 @@ public partial class MainWindow : Window
         if (path is not null && StringComparer.OrdinalIgnoreCase.Equals(Path.GetFullPath(selectedPath), path))
             throw new IOException(T("Choose a different file for the copy.", "请选择不同的文件保存副本。"));
         Files.Write(selectedPath, result.Content!);
+        RememberCopy(selectedPath);
+        Feedback(T("Saved a prefilled copy.", "已保存预填副本。"));
+        return true;
+    }
+
+    private void RememberCopy(string selectedPath)
+    {
         var oldIdentity = path is null ? null : LocalSettings.Identity(path);
         path = Path.GetFullPath(selectedPath);
         var identity = LocalSettings.Identity(path);
         if (oldIdentity is not null)
         {
             foreach (var profile in settings.Profiles.Values)
+            {
                 if (profile.Forms.TryGetValue(oldIdentity, out var binding))
                     profile.Forms[identity] = new(binding);
+                if (profile.PendingReview.Contains(oldIdentity)) profile.PendingReview.Add(identity);
+            }
             if (settings.SelectedProfiles.TryGetValue(oldIdentity, out var selected))
                 settings.SelectedProfiles[identity] = selected;
         }
         settings.Remember(path);
         dirty = false;
         SaveSettings();
-        Feedback(T("Saved a prefilled copy.", "已保存预填副本。"));
-        return true;
     }
 
     private void SaveSettings()
@@ -271,6 +282,7 @@ public partial class MainWindow : Window
             SaveMenu.IsEnabled = form is { Snippets: false };
             CloseMenu.IsEnabled = form is not null;
             ToolsMenu.IsEnabled = form is { Snippets: false };
+            ResizeRail();
             if (form is null) return;
             FormTitle.Text = form.Title;
             FormInstructions.Text = form.Instructions ?? "";
@@ -283,6 +295,7 @@ public partial class MainWindow : Window
             OutputPicker.SelectedItem = form.Outputs.FirstOrDefault(choice => choice.Id == form.OutputId);
             OutputTab.Visibility = GuidedTab.Visibility = form.Snippets ? Visibility.Collapsed : Visibility.Visible;
             AppendMenu.IsEnabled = !form.ReadOnly;
+            CollectionMenu.IsEnabled = ResponseMenu.IsEnabled = RequestsMenu.IsEnabled = !form.ReadOnly;
             var index = form.Csv?.Index ?? form.Step?.Index;
             var count = form.Csv?.Count ?? form.Step?.Count;
             Navigation.Visibility = index is null ? Visibility.Collapsed : Visibility.Visible;
@@ -299,7 +312,6 @@ public partial class MainWindow : Window
             RenderGuided();
         }
         finally { updating = false; }
-        ResizeRail();
     }
 
     private void BuildFields()
@@ -640,6 +652,90 @@ public partial class MainWindow : Window
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Files.Append(dialog.FileName, csv, append.Suffix);
         Feedback($"{T("Appended row", "已追加行")} {append.Row}.");
+    }
+
+    private void CollectClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        CommitEditors();
+        var reply = engine.Send(new { action = "collection-questions" });
+        var selected = CollectionDialog.Select(this, T("Collect missing information", "收集缺失信息"),
+            T("Required questions are included. Choose the optional questions to send.", "必填问题会自动加入。请选择要发送的选填问题。"),
+            reply.Questions!.Select(question => new CollectionDialog.Item(question.Id, question.Label,
+                question.Required ? T("Required", "必填") : T("Optional", "选填"), question.Required, true)),
+            T("Preview Request", "预览请求"));
+        if (selected is null) return;
+        var draft = engine.Send(new { action = "collection-export", selected });
+        if (draft.CollectionFile is not { } request || !CollectionDialog.Preview(this, request.Text)) return;
+        var publicFile = new SaveFileDialog { FileName = request.Filename, Filter = "JSON (*.json)|*.json",
+            Title = T("Save collection request", "保存收集请求") };
+        if (publicFile.ShowDialog(this) != true || publicFile.FileName is not { Length: > 0 } requestPath) return;
+        requestPath = Path.GetFullPath(requestPath);
+        if (!Path.GetExtension(requestPath).Equals(".json", StringComparison.OrdinalIgnoreCase))
+            throw new IOException(T("Save the request as a .json file.", "请将请求保存为 .json 文件。"));
+        if (StringComparer.OrdinalIgnoreCase.Equals(path, requestPath))
+            throw new IOException(T("Choose a different file for the request.", "请选择不同的文件保存请求。"));
+        if (!CommitCollectionDraft(draft)) return;
+        Files.Write(requestPath, request.Text);
+        Feedback(T("Saved the working copy and the request.", "已保存工作副本和请求。"));
+    });
+
+    private void ResponseClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        CommitEditors();
+        var picker = new OpenFileDialog { Filter = "JSON (*.json)|*.json", Title = T("Open collection response", "打开收集回复") };
+        if (picker.ShowDialog(this) != true) return;
+        var review = engine.Send(new { action = "collection-review", text = Files.Read(picker.FileName, 1024 * 1024) });
+        var rows = review.CollectionChanges!.Select(change => new CollectionDialog.Item(change.Id, change.Label,
+            change.Value is null ? T("Clear this field", "清空此字段")
+            : change.Previous is null ? change.Value
+            : $"{T("Current", "当前值")}  ·  {change.Previous}\n{T("Proposed", "建议值")}  ·  {change.Value}",
+            false, change.Previous is null && change.Value is not null));
+        var selected = CollectionDialog.Select(this, T("Review collection response", "审阅收集回复"),
+            T("Choose the changes to apply, then save a new working copy.", "请选择要应用的更改，然后保存新的工作副本。"),
+            rows, T("Save Working Copy…", "保存工作副本…"), review.CollectionChanges!.Length == 0);
+        if (selected is null) return;
+        if (CommitCollectionDraft(engine.Send(new { action = "collection-apply", selected })))
+            Feedback(T("Saved the reviewed response.", "已保存审阅后的回复。"));
+    });
+
+    private void RequestsClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        CommitEditors();
+        var reply = engine.Send(new { action = "collection-requests" });
+        if (reply.CollectionRequests is not { Length: > 0 } requests)
+        {
+            Feedback(T("There are no open requests in this form.", "此表单没有开放请求。"));
+            return;
+        }
+        var selected = CollectionDialog.Select(this, T("Manage open requests", "管理开放请求"),
+            T("Choose the requests to close. A closed request no longer accepts responses.", "请选择要关闭的请求。关闭后将无法接受回复。"),
+            requests.Select(request => new CollectionDialog.Item(request.Id, request.Id,
+                $"{T("Responses processed", "已处理的回复")}  ·  {request.Responses}")),
+            T("Close Selected Requests…", "关闭选中的请求…"));
+        if (selected is null) return;
+        if (CommitCollectionDraft(engine.Send(new { action = "collection-close", selected })))
+            Feedback(T("Saved the selected requests as closed.", "已关闭选中的请求并保存。"));
+    });
+
+    private bool CommitCollectionDraft(EngineReply draft)
+    {
+        var picker = new SaveFileDialog
+        {
+            Filter = "VeraFlow (*.veraflow)|*.veraflow", FileName = draft.Filename, DefaultExt = ".veraflow",
+            Title = T("Save local working copy", "保存本地工作副本")
+        };
+        if (picker.ShowDialog(this) != true || picker.FileName is not { Length: > 0 } selected) return false;
+        var target = Path.GetFullPath(selected);
+        if (!Path.GetExtension(target).Equals(".veraflow", StringComparison.OrdinalIgnoreCase))
+            throw new IOException(T("Save the working copy as a .veraflow file.", "请将工作副本保存为 .veraflow 文件。"));
+        if (StringComparer.OrdinalIgnoreCase.Equals(path, target))
+            throw new IOException(T("Choose a different file for the working copy.", "请选择不同的文件保存工作副本。"));
+        Files.Write(target, draft.Content!);
+        form = engine.Send(new { action = "commit-draft" }).Form!;
+        RememberCopy(target);
+        output = null;
+        Render();
+        return true;
     }
 
     private void PrimaryAction()

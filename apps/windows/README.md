@@ -9,6 +9,7 @@ Open a successful **Native Windows** run in GitHub Actions and download **VeraFl
 - Open `.veraflow`, `.vf`, `.csv`, `.json`, or `.json5` with **Ctrl+O** or by dropping a file into the window. Use **Ctrl+S** to save a prefilled copy.
 - Fill and verify a record under **Review**. Choose an output, prepare it with **Ctrl+Enter**, then copy sections, save text for iPhone, or use **Guided Entry** to transfer answers one at a time.
 - Use **Tools** to save record JSON, copy a spreadsheet row, or preview an append to CSV. Open a form with linked CSV data to step through its records. Open a snippets file to use its actions.
+- Use **Tools → Collect missing information** to export only the selected questions as JSON. Keep the working copy locally. Reopen it to review an incoming collection response or close an open request.
 - Use **View** to hide or clear the list of recent files. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
 
 ### Test source extraction

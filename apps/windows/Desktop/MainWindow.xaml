@@ -21,6 +21,10 @@
     <MenuItem x:Name="ExportMenu" Header="Save record as _JSON…" Click="ExportClick"/>
     <MenuItem x:Name="SpreadsheetMenu" Header="Copy _spreadsheet row" Click="SpreadsheetClick"/>
     <MenuItem x:Name="AppendMenu" Header="_Append to CSV…" Click="AppendClick"/>
+    <Separator/>
+    <MenuItem x:Name="CollectionMenu" Header="Collect missing _information…" Click="CollectClick"/>
+    <MenuItem x:Name="ResponseMenu" Header="Import collection _response…" Click="ResponseClick"/>
+    <MenuItem x:Name="RequestsMenu" Header="Manage open requests…" Click="RequestsClick"/>
    </MenuItem>
    <MenuItem x:Name="ViewMenu" Header="_View">
     <MenuItem x:Name="RecentsMenu" Header="Recently opened forms" IsCheckable="True" IsChecked="True" Click="RecentsClick"/>

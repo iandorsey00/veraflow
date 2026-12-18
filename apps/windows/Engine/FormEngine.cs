@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -22,13 +23,27 @@ public sealed class FormEngine
             .LimitRecursion(400)
             .TimeoutInterval(TimeSpan.FromSeconds(12)));
         runtime.SetValue("hostUtf8Length", (Func<string, int>)Encoding.UTF8.GetByteCount);
+        runtime.SetValue("hostSha256", (Func<string, string>)(text => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))));
         runtime.SetValue("hostReadTables", (Func<string, string, string>)ClipboardTables.Read);
         runtime.SetValue("hostUuid", () => Guid.NewGuid().ToString("D"));
-        // The shared form engine uses structuredClone only for JSON form definitions and record metadata.
+        // The engine reads encoded lengths and hashes UTF-8 text. Avoid copying large CSVs into JavaScript byte arrays.
+        // It uses structuredClone only for JSON form definitions and record metadata.
         runtime.Execute("""
-            globalThis.TextEncoder = class { encode(text) { return { length: hostUtf8Length(String(text)) }; } };
+            const hexBytes = hex => Uint8Array.from(hex.match(/../g) ?? [], pair => parseInt(pair, 16));
+            globalThis.TextEncoder = class {
+                encode(text) {
+                    const source = String(text);
+                    return { length: hostUtf8Length(source), source };
+                }
+            };
             globalThis.structuredClone = value => JSON.parse(JSON.stringify(value));
-            globalThis.crypto = { randomUUID: () => hostUuid() };
+            globalThis.crypto = {
+                randomUUID: () => hostUuid(),
+                subtle: { digest(name, bytes) {
+                    if (name !== "SHA-256") throw Error("Unsupported digest");
+                    return Promise.resolve(hexBytes(hostSha256(bytes.source)).buffer);
+                } },
+            };
             """);
         using var resource = typeof(FormEngine).GetTypeInfo().Assembly
             .GetManifestResourceStream("VeraFlowNative.js")
@@ -43,7 +58,8 @@ public sealed class FormEngine
     public EngineReply Send(object request)
     {
         // Never compile clipboard or document contents as JavaScript.
-        var result = runtime.Invoke(bridge, JsonSerializer.Serialize(request, Json)).AsString();
+        var result = runtime.Invoke(bridge, JsonSerializer.Serialize(request, Json))
+            .UnwrapIfPromise(TimeSpan.FromSeconds(15)).AsString();
         var reply = JsonSerializer.Deserialize<EngineReply>(result, Json)
             ?? throw new InvalidOperationException("The form engine returned an empty reply.");
         if (reply.Error is { } error) throw new FormException(error);
@@ -84,7 +100,12 @@ public sealed record SourcePreview(string? Method, string? Section, string? Issu
 public sealed record Alternative(string Value, string Origin, Evidence[] Evidence);
 public sealed record Candidate(string Id, string Label, string? Current, string Status, Alternative[] Alternatives, bool Clear);
 public sealed record AppendPlan(string[] Headers, string[] Cells, string Suffix, int? Duplicate, int Row);
+public sealed record CollectionQuestion(string Id, string Label, bool Required);
+public sealed record CollectionChange(string Id, string Label, string? Previous, string? Value);
+public sealed record CollectionRequest(string Id, int Responses);
 public sealed record EngineReply(
     string? Error, FormSnapshot? Form, SourceInfo? Source, bool? Changed, bool? Matched,
     PreparedOutput? Output, string? Content, string? Filename, Profile? Profile, SourcePreview? Preview,
-    Candidate[]? Candidates, AppendPlan? Append, string[]? Required);
+    Candidate[]? Candidates, AppendPlan? Append, string[]? Required,
+    CollectionQuestion[]? Questions, CollectionChange[]? CollectionChanges, CollectionRequest[]? CollectionRequests,
+    OutputFile? CollectionFile);

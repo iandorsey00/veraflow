@@ -1,3 +1,13 @@
+import {
+  applyCollectionResponse,
+  closeCollection,
+  collectionQuestions,
+  prepareCollectionRequest,
+  readCollectionResponse,
+  rememberCollection,
+  reviewCollectionResponse,
+} from "../../src/core/collection";
+import { currentRecordScope } from "../../src/core/gaps";
 import { defaultPreferences, type Session } from "../../src/core/model";
 import {
   activateFormStep,
@@ -68,7 +78,10 @@ type Request =
         | "export-record"
         | "prepare-output"
         | "extraction-fields"
-        | "spreadsheet";
+        | "spreadsheet"
+        | "collection-questions"
+        | "collection-requests"
+        | "commit-draft";
     }
   | { action: "inspect"; content: string }
   | { action: "open"; content: string; name: string; csv?: string }
@@ -86,6 +99,9 @@ type Request =
   | { action: "labeled"; text: string }
   | { action: "candidate-file"; definition: string; text?: string }
   | { action: "record-file"; text: string }
+  | { action: "collection-export" | "collection-apply"; selected: string[] }
+  | { action: "collection-review"; text: string }
+  | { action: "collection-close"; selected: string[] }
   | { action: "profile-paste"; definition: string; text: string; html?: string }
   | { action: "profile-row"; index: number; mapping: [string, string][] }
   | { action: "validate-candidates" | "apply"; values: Values };
@@ -106,6 +122,43 @@ export function createBridge(chinese = false) {
   let csv: { data: CSVRecords; index: number } | undefined;
   let records: ReturnType<typeof previewStructuredProfile>["records"] = [];
   let extraction: ReadonlyMap<string, Candidate> = new Map();
+  let draft: Session | undefined;
+  let response: ReturnType<typeof readCollectionResponse> | undefined;
+
+  function recordDraft(s: Session): Session {
+    return {
+      ...s,
+      fields: s.fields.map((field) => ({ ...field })),
+      recordState: s.recordState ? structuredClone(s.recordState) : undefined,
+      stepOutputs: s.stepOutputs
+        ? new Map(
+            [...s.stepOutputs].map(([id, progress]) => [
+              id,
+              {
+                ...progress,
+                transferred: new Set(progress.transferred),
+                staleSections: new Set(progress.staleSections),
+              },
+            ]),
+          )
+        : undefined,
+    };
+  }
+
+  function saveDraft(next: Session) {
+    const content = prefilledContent(next);
+    draft = next;
+    return { content, filename: sourceFilename(next, "veraflow") };
+  }
+
+  function questionScope(s: Session) {
+    const scope = currentRecordScope(s);
+    const { questions } = collectionQuestions(s, scope, [
+      words.booleanYes,
+      words.booleanNo,
+    ]);
+    return { scope, questions };
+  }
 
   function snapshot(s: Session) {
     const source = parseSource(s.template.content);
@@ -239,6 +292,8 @@ export function createBridge(chinese = false) {
     try {
       const form = snapshot(s);
       session = s;
+      draft = undefined;
+      response = undefined;
       records = [];
       extraction = new Map();
       return { form };
@@ -265,7 +320,7 @@ export function createBridge(chinese = false) {
     return { candidates: rows };
   }
 
-  function execute(request: Request) {
+  async function execute(request: Request) {
     switch (request.action) {
       case "inspect": {
         const source = parseSource(request.content);
@@ -300,6 +355,8 @@ export function createBridge(chinese = false) {
         );
       case "close":
         session = undefined;
+        draft = undefined;
+        response = undefined;
         csv = undefined;
         records = [];
         extraction = new Map();
@@ -472,6 +529,82 @@ export function createBridge(chinese = false) {
           ? { required }
           : { content: tokens.map((token) => token.text).join("") };
       }
+      case "collection-questions": {
+        const { questions } = questionScope(s);
+        if (!questions.length) throw Error("collectionNoQuestions");
+        return { questions };
+      }
+      case "collection-export": {
+        if (s.readOnlySource) throw Error("readOnlyCSV");
+        const { scope, questions } = questionScope(s);
+        const chosen = new Set(request.selected);
+        const { request: document, link } = await prepareCollectionRequest(
+          s,
+          scope,
+          questions.filter(({ id, required }) => required || chosen.has(id)),
+        );
+        const next = recordDraft(s);
+        rememberCollection(next, link);
+        return {
+          ...saveDraft(next),
+          collectionFile: {
+            text: JSON.stringify(document, null, 2) + "\n",
+            filename: `request-${document.requestId}.json`,
+          },
+        };
+      }
+      case "collection-review": {
+        response = undefined;
+        const incoming = readCollectionResponse(request.text);
+        const review = await reviewCollectionResponse(s, incoming);
+        if (review.status === "duplicate") throw Error("collectionDuplicate");
+        response = incoming;
+        return {
+          collectionChanges: review.changes.map(
+            ({ index, previous, value }) => {
+              const id = s.fields[index].name;
+              return {
+                id,
+                label: s.controls?.get(id)?.label ?? id,
+                previous,
+                value,
+              };
+            },
+          ),
+        };
+      }
+      case "collection-apply": {
+        if (!response) throw Error("invalidCollectionResponse");
+        const next = recordDraft(s);
+        await applyCollectionResponse(
+          next,
+          response,
+          new Set(request.selected),
+        );
+        return saveDraft(next);
+      }
+      case "collection-requests":
+        return {
+          collectionRequests: (s.recordState?.requests ?? [])
+            .filter((request) => !request.closed)
+            .map((request) => ({
+              id: request.id,
+              responses: request.applied.length,
+            })),
+        };
+      case "collection-close": {
+        const next = recordDraft(s);
+        for (const id of request.selected) closeCollection(next, id);
+        return saveDraft(next);
+      }
+      case "commit-draft": {
+        if (!draft) throw Error("invalidSource");
+        const form = snapshot(draft);
+        session = draft;
+        draft = undefined;
+        response = undefined;
+        return { form };
+      }
       case "extraction-fields":
         return { content: JSON.stringify(extractionFields(s), null, 2) + "\n" };
       case "labeled":
@@ -556,9 +689,9 @@ export function createBridge(chinese = false) {
     }
   }
 
-  return (input: string) => {
+  return async (input: string) => {
     try {
-      return JSON.stringify(execute(JSON.parse(input)));
+      return JSON.stringify(await execute(JSON.parse(input)));
     } catch (error) {
       const key = error instanceof Error ? error.message : "invalidSource";
       const separator = key.indexOf(":");
