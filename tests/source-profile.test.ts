@@ -31,6 +31,8 @@ test("profile import validates strict JSON, versions, fields and references", ()
       '"column": "Symptom"',
       '"column": "Symptom", "script": "bad"',
     ),
+    tableText.replace('"emptyValues": ["—"]', '"emptyValues": "—"'),
+    tableText.replace('"emptyValues": ["—"]', '"emptyValues": [42]'),
     tableText.replace('"name":', '"ignored":'),
     fixture("device-summary.vfsp").replace(
       '"lineOffset": 3',
@@ -133,6 +135,47 @@ test("TSV preserves cell position, string identifiers and line evidence", () => 
   assert.equal(duplicate.issue, "profileAmbiguousColumns");
   assert.equal(duplicate.records[0].cells.get("serial_number"), undefined);
   assert.equal(duplicate.records[0].cells.get("product_model")?.quote, "P");
+});
+
+test("table placeholders are exact, trimmed and scoped to one field", () => {
+  const text = [
+    "Detail #\tSN\tSales Model\tProduct Model\tSymptom",
+    "DEMO-01\t000123\tSALES-A\t\t — ",
+    "DEMO-02\t000124\tSALES-B\t—\tDisplay — no power",
+  ].join("\n");
+  const [first, second] = previewProfile(tableProfile, { text }).records;
+  assert.equal(first.cells.get("serial_number")?.quote, "000123");
+  assert.equal(first.cells.get("product_model"), undefined);
+  assert.equal(first.cells.get("issue"), undefined);
+  assert.equal(second.cells.get("product_model")?.quote, "—");
+  assert.equal(second.cells.get("issue")?.quote, "Display — no power");
+  const original = readSourceProfile(
+    tableText.replace(', "emptyValues": ["—"]', ""),
+  );
+  assert.equal(
+    previewProfile(original, { text }).records[0].cells.get("issue")?.quote,
+    " — ",
+  );
+});
+
+test("MAXHUB Sales Model is selectable as a distinct source profile", () => {
+  const sales = readSourceProfile(
+    fixture("maxhub-access-order-detail-sales-model.vfsp"),
+  );
+  assert.notEqual(sales.id, tableProfile.id);
+  const text = [
+    "Access Details (2)",
+    "Detail #\tSN\tSales Model\tProduct Model\tSymptom",
+    "DEMO-01\t001234\tSALES-01\tPRODUCT-01\tScreen flickers.",
+    "DEMO-02\t001235\tSALES-02\t\t—",
+  ].join("\n");
+  const [first, second] = previewProfile(sales, { text }).records;
+  assert.equal(first.cells.get("sales_model")?.quote, "SALES-01");
+  assert.equal(second.cells.get("sales_model")?.quote, "SALES-02");
+  assert.equal(second.cells.get("serial_number")?.quote, "001235");
+  assert.equal(second.cells.get("issue"), undefined);
+  const [product] = previewProfile(tableProfile, { text }).records;
+  assert.equal(product.cells.get("product_model")?.quote, "PRODUCT-01");
 });
 
 test("wrapped plain text does not invent column associations", () => {

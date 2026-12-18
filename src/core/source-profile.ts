@@ -21,7 +21,7 @@ type TextSource = {
   recordStartPrefix: string;
   recordLineCount: number;
 };
-type TableRule = { column: string };
+type TableRule = { column: string; emptyValues?: string[] };
 type TextRule = { lineOffset: number };
 type Definition =
   | { source: TableSource; fields: Record<string, TableRule> }
@@ -93,9 +93,21 @@ function definition(sourceValue: unknown, fieldValue: unknown): Definition {
       },
       fields: Object.fromEntries(
         props.map(([key, rule]) => {
-          const column = string(object(rule, ["column"]).column);
+          const { column: header, emptyValues } = object(rule, [
+            "column",
+            "emptyValues",
+          ]);
+          const column = string(header);
           if (!unique.has(normalized(column))) throw Error(invalidProfile);
-          return [identifier(key), { column }];
+          if (emptyValues === undefined) return [identifier(key), { column }];
+          if (!Array.isArray(emptyValues)) throw Error(invalidProfile);
+          return [
+            identifier(key),
+            {
+              column,
+              emptyValues: emptyValues.map((value) => string(value).trim()),
+            },
+          ];
         }),
       ),
     };
@@ -389,11 +401,13 @@ function tablePreview(
     return first === labels.lastIndexOf(label) ? first : -1;
   };
   const keyColumn = column(source.recordKeyColumn);
-  const fields = Object.entries(rules).map(
-    ([key, rule]) => [key, column(rule.column)] as const,
-  );
+  const fields = Object.entries(rules).map(([key, rule]) => ({
+    key,
+    index: column(rule.column),
+    emptyValues: rule.emptyValues,
+  }));
   const ambiguousColumns =
-    keyColumn < 0 || fields.some(([, index]) => index < 0);
+    keyColumn < 0 || fields.some(({ index }) => index < 0);
   const spans = rows.some((entry) => entry.spanningRows);
   const records: ProfileRecord[] = [];
   for (const entry of rows.slice(index + 1)) {
@@ -413,9 +427,11 @@ function tablePreview(
       if (method === "tsv") break;
       continue;
     }
-    for (const [key, index] of fields) {
+    for (const { key, index, emptyValues } of fields) {
       const quote = entry.cells[index];
-      if (quote?.trim()) cells.set(key, { quote, line: entry.line });
+      const value = quote?.trim();
+      if (value && !emptyValues?.includes(value))
+        cells.set(key, { quote, line: entry.line });
     }
     records.push({
       key: entry.cells[keyColumn]?.trim(),

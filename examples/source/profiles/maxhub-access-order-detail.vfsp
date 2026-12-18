@@ -10,7 +10,7 @@
     "recordKeyColumn": "Detail #"
   },
   "fields": {
-    "issue": { "column": "Symptom" },
+    "issue": { "column": "Symptom", "emptyValues": ["—"] },
     "serial_number": { "column": "SN" },
     "product_model": { "column": "Product Model" }
   }

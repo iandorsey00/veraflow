@@ -287,6 +287,89 @@ test("semantic grids scope to the named section, reject duplicate columns and di
   );
 });
 
+test("MAXHUB profiles use the chosen model column and leave placeholder symptoms unresolved", async ({
+  page,
+}) => {
+  await openForm(
+    page,
+    "troubleshooting.veraflow",
+    await fixture("troubleshooting-demo.veraflow"),
+  );
+  await importProfile(
+    page,
+    "maxhub.vfsp",
+    await fixture("maxhub-access-order-detail.vfsp"),
+  );
+  await map(page, primaryMapping);
+  await paste(
+    page,
+    "wrapped",
+    `
+    <h2>Access Details (1)</h2>
+    <table>
+      <tr><th>Detail #</th><th>SN</th><th>Sales Model</th><th>Product Model</th><th>Symptom</th></tr>
+      <tr><td>DEMO-01</td><td>001234</td><td>SALES-01</td><td></td><td> &mdash; </td></tr>
+    </table>`,
+  );
+  await testPaste(page);
+  const preview = extraction(page).locator("#extract-record-preview");
+  await expect(preview.getByText("Unresolved", { exact: true })).toHaveCount(2);
+  await expect(preview).toContainText("001234");
+  await expect(preview).not.toContainText("SALES-01");
+  await find(page);
+  await expect(
+    review(page).getByRole("group", { name: "Serial number", exact: true }),
+  ).toBeVisible();
+  await expect(
+    review(page).getByRole("group", { name: "Issue", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    review(page).getByRole("group", { name: "Model number", exact: true }),
+  ).toHaveCount(0);
+  await review(page)
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+
+  await page.getByRole("button", { name: "Extract from source…" }).click();
+  await importProfile(
+    page,
+    "maxhub-sales.vfsp",
+    await fixture("maxhub-access-order-detail-sales-model.vfsp"),
+  );
+  await map(page, {
+    sales_model: "Model number",
+    issue: "Issue",
+    serial_number: "Serial number",
+  });
+  await paste(
+    page,
+    "wrapped",
+    `
+    <h2>Access Details (2)</h2>
+    <table>
+      <tr><th>Detail #</th><th>SN</th><th>Sales Model</th><th>Product Model</th><th>Symptom</th></tr>
+      <tr><td>DEMO-01</td><td>001234</td><td>SALES-01</td><td></td><td> &mdash; </td></tr>
+      <tr><td>DEMO-02</td><td>001235</td><td>SALES-02</td><td>PRODUCT-02</td><td>Flickers</td></tr>
+    </table>`,
+  );
+  await testPaste(page);
+  await extraction(page).getByLabel("Source record").selectOption("1");
+  await expect(preview).toContainText("SALES-02");
+  await expect(preview).not.toContainText("PRODUCT-02");
+  await extraction(page).getByLabel("Source record").selectOption("0");
+  await expect(preview).toContainText("SALES-01");
+  await expect(preview.getByText("Unresolved", { exact: true })).toHaveCount(1);
+  await find(page);
+  await apply(page);
+  await expect(page.getByLabel("Model number", { exact: true })).toHaveValue(
+    "SALES-01",
+  );
+  await expect(page.getByLabel("Serial number", { exact: true })).toHaveValue(
+    "001234",
+  );
+  await expect(page.getByLabel("Issue", { exact: true })).toHaveValue("");
+});
+
 test("text records preview malformed rows and bindings survive reopen with missing targets flagged", async ({
   page,
 }) => {
