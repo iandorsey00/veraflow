@@ -2,6 +2,12 @@
 
 Public release workflows also attach `VeraFlow_VSCode.vsix` and include it in `SHA256SUMS.txt`. The updater feed continues to reference the desktop packages.
 
+## 0.36.0 source-profiles acceptance
+
+Use the isolated [test builds](windows-testing.md). Run the synthetic table and text-record tests, then reopen a form and verify that its last-used profile and field mapping return. Confirm that external candidate import and ordinary labeled text still reach review. Check the installed icon in the macOS Finder and Dock and in the Windows taskbar and installer. Keep any real source text and acceptance evidence out of the repository.
+
+To roll back before promotion, keep the current updater feed on the previous desktop build. For an installed copy, quit VeraFlow and reinstall the [0.35.0 preview](https://github.com/iandorsey00/veraflow/releases/tag/v0.35.0). Save in-progress forms before replacing the app.
+
 ## 0.35.0 operational readiness and staged exports
 
 Test the [fictional staged handoff](mobile-guided-entry.md) with a packaged Desktop app. Confirm that required checks block preparation, then save one labeled stage and copy values on the phone. Use the [operating guide](workflow-operations.md) to verify the source CLI and a local workflow worker. A live provider check requires authorization.

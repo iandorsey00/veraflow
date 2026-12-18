@@ -252,6 +252,11 @@ export const en = {
   profileSaveMapping: "Save mapping",
   profileSkipField: "Leave unmapped",
   profileTestPaste: "Test paste",
+  profilePastePreview: "Paste preview",
+  profilePasteHelp:
+    "Paste directly from the source to include any table structure.",
+  profilePasteNeeded: "Paste or open a source first.",
+  profileUnmapped: "Unmapped",
   profileMappingSaved: "Mapping saved for this form.",
   profileMappingNeeded: "Configure and save a mapping for this form.",
   profileMappingStale:

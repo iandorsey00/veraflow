@@ -1,5 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect x="60" y="60" width="392" height="392" rx="86" fill="#000"/>
-  <!-- Match VeraData's symbol stroke and height at about 3.7% and 63% of the visible tile. -->
-  <path d="M144 187.5h224m-48-48 48 48-48 48M368 324.5H144m48-48-48 48 48 48" fill="none" stroke="#fff" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="field" x2="1" y2="1" color-interpolation="sRGB">
+      <stop stop-color="#275892"/>
+      <stop offset="1" stop-color="#10284F"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0.14" cy="0.12" r="0.77">
+      <stop stop-color="#41CAF7" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#41CAF7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="record" x2="1" y2="1">
+      <stop stop-color="#A5EAFF" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#2999F8" stop-opacity=".07"/>
+    </linearGradient>
+    <linearGradient id="outgoing" x1="0" x2="1">
+      <stop stop-color="#A2F2FF"/>
+      <stop offset="1" stop-color="#28D1FF"/>
+    </linearGradient>
+    <linearGradient id="incoming" x1="0" x2="1">
+      <stop stop-color="#FFB054"/>
+      <stop offset="1" stop-color="#FFE3B7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#field)"/>
+  <rect width="512" height="512" rx="112" fill="url(#light)"/>
+  <rect x="2" y="2" width="508" height="508" rx="110" fill="none" stroke="#B6E8FF" stroke-opacity=".24" stroke-width="4"/>
+  <!-- The offset cards represent records passing in opposite directions. -->
+  <g fill="url(#record)" stroke="#9DDCFF" stroke-opacity=".33" stroke-width="4">
+    <rect x="99" y="99" width="261" height="160" rx="43"/>
+    <rect x="152" y="253" width="261" height="160" rx="43"/>
+  </g>
+  <g fill="#D1F3FF" opacity=".55">
+    <rect x="131" y="130" width="46" height="9" rx="4.5"/>
+    <rect x="187" y="130" width="16" height="9" rx="4.5"/>
+    <rect x="333" y="372" width="47" height="9" rx="4.5"/>
+    <rect x="307" y="372" width="16" height="9" rx="4.5"/>
+  </g>
+  <g fill="none" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#07182C" stroke-opacity=".34" transform="translate(0 8)">
+      <path d="M140 190h232m-47-47 47 47-47 47"/>
+      <path d="M372 322H140m47-47-47 47 47 47"/>
+    </g>
+    <path d="M140 190h232m-47-47 47 47-47 47" stroke="url(#outgoing)"/>
+    <path d="M372 322H140m47-47-47 47 47 47" stroke="url(#incoming)"/>
+  </g>
 </svg>

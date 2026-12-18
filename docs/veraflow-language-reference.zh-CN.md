@@ -231,7 +231,7 @@ VeraFlow 支持手动输入、选中文字采集、带标签的文本、CSV 以�
 
 ### 可复用的来源配置
 
-`.vfsp` 文件描述重复出现的来源布局。打开表单后，选择 **从来源提取… → 导入 .vfsp…**。选中配置，打开 **配置字段映射**，为需要提取的每个来源键选择表单字段。**测试粘贴** 可查看匹配的结构、各条记录、原文引文及无法确定的字段。**保存映射** 会在当前安装中为该配置和表单保存所选字段 ID。其他表单可使用不同的映射。目标字段消失或同 ID 的配置被替换时，请检查并重新保存映射。表单复制到新路径后可使用独立的映射。
+`.vfsp` 文件描述重复出现的来源布局。打开表单后，选择 **从来源提取… → 导入 .vfsp…**。选中配置，打开 **配置字段映射**，为需要提取的每个来源键选择表单字段。**测试粘贴** 可查看匹配的结构、各条记录、原文引文及无法确定的字段。**保存映射** 会在当前安装中为该配置和表单保存所选字段 ID。再次打开提取窗口时，会加载该表单上次使用的来源配置或带标签文本模式。其他表单可使用不同的映射。目标字段消失或同 ID 的配置被替换时，请检查并重新保存映射。表单复制到新路径后可使用独立的映射。
 
 使用 [MAXHUB Access Order Detail 配置](../examples/source/profiles/maxhub-access-order-detail.vfsp)时，将 `issue` 映射至 `Issue`，将 `serial_number` 映射至 `Serial number`，将 `product_model` 映射至 `Model number`。打开[故障排查演示表单](../examples/source/profiles/troubleshooting-demo.veraflow)，在浏览器打开[模拟工单页面](../examples/source/profiles/access-order-detail-demo.html)，复制表格及其标题。直接粘贴到提取窗口即可一并读取剪贴板提供的 HTML。**使用剪贴板** 只读取纯文本。点击 **查找候选值**。若粘贴内容包含多条记录，请选取其中一条，再审阅并将候选值应用到当前工作记录。如果流程使用销售型号，请导入 [MAXHUB Sales Model 配置](../examples/source/profiles/maxhub-access-order-detail-sales-model.vfsp)，并将 `sales_model` 映射至 `Model number`，将 `serial_number` 映射至 `Serial number`。填写 Issue 时请参考工单的 **Problem description**，并检查客户填写的描述是否需要改写。
 

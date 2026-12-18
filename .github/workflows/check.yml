@@ -72,7 +72,26 @@ jobs:
           npx playwright install webkit
           npm run test:ui -- --workers=2 destination-builder.spec pdf-destination.spec visual-pdf.spec
           npm run test:ui -- multipage-destination.spec -g "visual multipage"
-      - run: npm run desktop:build -- --no-bundle
+      - if: runner.os == 'Windows'
+        run: npm run desktop:build -- --no-bundle
+      - name: Build and verify macOS test bundle icon
+        if: runner.os == 'macOS'
+        env:
+          VITE_TEST_BUILD: "1"
+          VITE_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          npm run desktop:build -- --bundles app --features test-build --config src-tauri/tauri.test.conf.json
+          app="src-tauri/target/release/bundle/macos/VeraFlow Test.app"
+          icon=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")
+          cmp src-tauri/icons/icon.icns "$app/Contents/Resources/${icon%.icns}.icns"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/VeraFlow-Mac-Test.zip"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS' && github.ref_type == 'branch'
+        with:
+          name: VeraFlow-Mac-Test-${{ github.sha }}
+          path: ${{ runner.temp }}/VeraFlow-Mac-Test.zip
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build isolated Windows test installer
         if: runner.os == 'Windows' && github.ref_type == 'branch'
@@ -91,6 +110,8 @@ jobs:
           $short = $env:GITHUB_SHA.Substring(0, 8)
           $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
           if ($installers.Count -ne 1) { throw 'Expected one isolated test installer' }
+          node scripts/check-windows-icons.mjs src-tauri/target/release/veraflow-test.exe $installers[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item $installers[0].FullName "windows-test/VeraFlow-Test-$short-setup.exe"
           "Commit: $env:GITHUB_SHA`nSeparate test library. No public updates. Publisher unsigned." | Set-Content windows-test/BUILD.txt
           Get-FileHash "windows-test/VeraFlow-Test-$short-setup.exe" -Algorithm SHA256 | Format-List | Out-File windows-test/SHA256.txt

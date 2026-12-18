@@ -1,9 +1,9 @@
 {
   "name": "veraflow-language",
   "displayName": "VeraFlow",
-  "description": "Language support for VeraFlow templates",
+  "description": "Language support for VeraFlow templates and source profiles",
   "publisher": "iandorsey00",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,6 +29,12 @@
           ".vf"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "json",
+        "extensions": [
+          ".vfsp"
+        ]
       }
     ],
     "grammars": [
@@ -46,6 +52,12 @@
         "language": "veraflow",
         "path": "./snippets/veraflow.json"
       }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "*.vfsp",
+        "url": "./schemas/source-profile.schema.json"
+      }
     ]
   },
   "files": [
@@ -53,6 +65,7 @@
     "README.zh-CN.md",
     "language-configuration.json",
     "snippets/**",
-    "syntaxes/**"
+    "syntaxes/**",
+    "schemas/**"
   ]
 }

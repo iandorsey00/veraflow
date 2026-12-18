@@ -1,0 +1,229 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VeraFlow Source Profile",
+  "description": "A reusable source layout for VeraFlow Desktop.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "id", "name", "source", "fields"],
+  "properties": {
+    "format": {
+      "const": "veraflow-source-profile"
+    },
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "description": "Stable profile ID. Use a distinct ID for a different source layout.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/id"
+        }
+      ]
+    },
+    "name": {
+      "description": "Name shown in Extract from source.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/text"
+        }
+      ]
+    },
+    "source": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/tableSource"
+        },
+        {
+          "$ref": "#/definitions/textSource"
+        }
+      ]
+    },
+    "fields": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "html-table"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "fields": {
+            "$ref": "#/definitions/tableFields"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "text-records"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "fields": {
+            "$ref": "#/definitions/textFields"
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "id": {
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 250,
+      "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+    },
+    "tableSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sectionHeading",
+        "requiredHeaders",
+        "recordKeyColumn"
+      ],
+      "properties": {
+        "kind": {
+          "const": "html-table"
+        },
+        "sectionHeading": {
+          "description": "Heading of the section containing the table or semantic grid.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "requiredHeaders": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "description": "Headers that identify the table. VeraFlow compares them without case or redundant whitespace."
+        },
+        "recordKeyColumn": {
+          "description": "Header of the column used to identify rows in the preview.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        }
+      }
+    },
+    "textSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sectionStart",
+        "sectionEnd",
+        "recordStartPrefix",
+        "recordLineCount"
+      ],
+      "properties": {
+        "kind": {
+          "const": "text-records"
+        },
+        "sectionStart": {
+          "$ref": "#/definitions/text"
+        },
+        "sectionEnd": {
+          "$ref": "#/definitions/text"
+        },
+        "recordStartPrefix": {
+          "description": "Literal prefix of the first line in each record.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/text"
+            }
+          ]
+        },
+        "recordLineCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Number of lines in a record, including its start line and empty slots."
+        }
+      }
+    },
+    "tableFields": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 100,
+      "propertyNames": {
+        "$ref": "#/definitions/id"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["column"],
+        "properties": {
+          "column": {
+            "description": "One of the required headers.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/text"
+              }
+            ]
+          },
+          "emptyValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/text"
+            },
+            "description": "Cell values that represent an unanswered field after trimming."
+          }
+        }
+      }
+    },
+    "textFields": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 100,
+      "propertyNames": {
+        "$ref": "#/definitions/id"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lineOffset"],
+        "properties": {
+          "lineOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999,
+            "description": "Zero-based line number within the record. Must be lower than recordLineCount."
+          }
+        }
+      }
+    }
+  }
+}

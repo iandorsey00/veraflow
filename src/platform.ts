@@ -292,9 +292,14 @@ export const platform = {
       const input = document.createElement("input");
       input.type = "file";
       input.webkitdirectory = true;
-      input.oncancel = () => resolve(null);
+      input.hidden = true;
+      input.oncancel = () => {
+        input.remove();
+        resolve(null);
+      };
       input.onchange = () => {
         const files = Array.from(input.files ?? []);
+        input.remove();
         if (!files.length) return resolve(null);
         const templates = files
           .filter(
@@ -325,6 +330,7 @@ export const platform = {
         };
         resolve(listing);
       };
+      document.body.append(input);
       input.click();
     });
   },

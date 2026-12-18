@@ -96,13 +96,20 @@ test("rich paste requires choosing one row and persists separate mappings for tw
     tableId,
   );
   await paste(page, "Clipboard text with no surviving columns", html);
-  await testPaste(page);
   await expect(
     extraction(page).getByText(/text\/plain, text\/html/),
   ).toBeVisible();
   await expect(
     extraction(page).getByText("HTML table · Access Details (2)"),
   ).toBeVisible();
+  await find(page);
+  await expect(alert(page)).toHaveText(
+    "Configure and save a mapping for this form.",
+  );
+  await map(page, primaryMapping);
+  await find(page);
+  await expect(alert(page)).toHaveText("Select a source record.");
+  await expect(extraction(page).getByLabel("Source record")).toBeFocused();
   await extraction(page).getByLabel("Source record").selectOption("0");
   await expect(
     extraction(page).locator("#extract-record-preview"),
@@ -113,14 +120,22 @@ test("rich paste requires choosing one row and persists separate mappings for tw
   await expect(
     extraction(page).locator("#extract-record-preview"),
   ).not.toContainText("SALES-01");
-  await map(page, primaryMapping);
   await testPaste(page);
-  await find(page);
-  await expect(alert(page)).toHaveText("Select a source record.");
+  await expect(extraction(page).getByLabel("Source record")).toHaveValue("0");
+  await expect(
+    extraction(page).getByRole("region", { name: "Paste preview" }),
+  ).toContainText("Model number");
   await extraction(page).getByLabel("Source record").selectOption("1");
+  await page.setViewportSize({ width: 360, height: 700 });
   await expect(
     extraction(page).locator("#extract-record-preview"),
   ).toContainText("Unresolved");
+  expect(
+    await extraction(page).evaluate(
+      (dialog) => dialog.scrollWidth <= dialog.clientWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1040, height: 740 });
   await find(page);
   await expect(review(page)).toBeVisible();
   await apply(page);
@@ -194,7 +209,9 @@ test("rich paste requires choosing one row and persists separate mappings for tw
   );
 
   await openForm(page, "troubleshooting.veraflow", form);
-  await extraction(page).getByLabel("Source profile").selectOption(tableId);
+  await expect(extraction(page).getByLabel("Source profile")).toHaveValue(
+    tableId,
+  );
   await expect(
     extraction(page).getByText("Mapping saved for this form."),
   ).toBeVisible();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.0
+
+- Add reusable `.vfsp` profiles for pasted tables and repeated text records, with local mappings saved separately for each form. Choose a record and review candidates before applying them.
+- Bring the paste field forward, preview rich clipboard records as soon as they arrive, and reopen the last-used profile with its mapping.
+- Refresh the desktop and browser icons. Add `.vfsp` editing and schema validation in the VS Code extension. [Release notes / 发行说明](docs/binary-release-notes.md)
+
 ## 0.35.0
 
 - Add **Save for iPhone…** to the prepared Desktop output screen. Write one stage as labeled plain text in destination order.
