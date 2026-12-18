@@ -1,0 +1,577 @@
+import { defaultPreferences, type Session } from "../../src/core/model";
+import {
+  activateFormStep,
+  activeSourceFields,
+  applyRecordChanges,
+  currentFormStep,
+  fieldRequiresVerification,
+  formAttention,
+  guidedItems,
+  noteStepPrepared,
+  noteStepTransfer,
+  prepareSections,
+  prepareWorkflow,
+  sectionText,
+  spreadsheetRow,
+  startSession,
+  verify,
+} from "../../src/core/session";
+import {
+  planRecordValues,
+  prefilledContent,
+  readRecordInput,
+  recordFormSource,
+  recordValues,
+  selectedSourceOutput,
+  sourceFilename,
+} from "../../src/core/source-record";
+import {
+  forgetSource,
+  parseSource,
+  sourceOutput,
+  sourceParts,
+  SourceSyntaxError,
+} from "../../src/core/source";
+import {
+  candidateFields,
+  candidateFromEvidence,
+  extractCandidates,
+  extractionFields,
+  importCandidateFile,
+  type Candidate,
+} from "../../src/core/candidates";
+import {
+  previewStructuredProfile,
+  readSourceProfile,
+  type ProfileTables,
+} from "../../src/core/source-profile";
+import {
+  csvRecord,
+  csvRecords,
+  delimitedRow,
+  planCSVAppend,
+  spreadsheetText,
+  type CSVRecords,
+} from "../../src/core/csv";
+import { normalizeText } from "../../src/core/form";
+import { en } from "../../src/locales/en";
+import { zh } from "../../src/locales/zh-CN";
+
+declare function hostReadTables(html: string, heading: string): string;
+
+type Values = [string, string | null][];
+type Request =
+  | {
+      action:
+        | "close"
+        | "save"
+        | "export-record"
+        | "prepare-output"
+        | "extraction-fields"
+        | "spreadsheet";
+    }
+  | { action: "inspect"; content: string }
+  | { action: "open"; content: string; name: string; csv?: string }
+  | { action: "open-json" | "open-csv"; text: string; name: string }
+  | { action: "new-form"; fields: string[]; name: string }
+  | { action: "edit"; values: Values }
+  | { action: "verify"; field: string; value: string }
+  | { action: "output"; id: string }
+  | { action: "transfer"; id?: string }
+  | { action: "step"; offset: -1 | 1 }
+  | { action: "csv-row"; index: number }
+  | { action: "plan-append"; text: string }
+  | { action: "snippet"; id: string; selection?: string; clipboard?: string }
+  | { action: "profile"; definition: string }
+  | { action: "labeled"; text: string }
+  | { action: "candidate-file"; definition: string; text?: string }
+  | { action: "record-file"; text: string }
+  | { action: "profile-paste"; definition: string; text: string; html?: string }
+  | { action: "profile-row"; index: number; mapping: [string, string][] }
+  | { action: "validate-candidates" | "apply"; values: Values };
+
+function availableOutputs(s: Session) {
+  const step = currentFormStep(s);
+  const source = parseSource(s.template.content);
+  return step
+    ? step.outputs.map((id) => sourceOutput(source, id))
+    : source.outputs;
+}
+
+export function createBridge(chinese = false) {
+  const words = chinese ? zh : en;
+  const message = (key: string) =>
+    Object.hasOwn(words, key) ? words[key as keyof typeof en] : key;
+  let session: Session | undefined;
+  let csv: { data: CSVRecords; index: number } | undefined;
+  let records: ReturnType<typeof previewStructuredProfile>["records"] = [];
+  let extraction: ReadonlyMap<string, Candidate> = new Map();
+
+  function snapshot(s: Session) {
+    const source = parseSource(s.template.content);
+    const step = currentFormStep(s);
+    const active = activeSourceFields(s)!;
+    const attention = new Map(
+      formAttention(s).map((entry) => [entry.index, entry.check]),
+    );
+    const output = availableOutputs(s).find(({ id }) => id === s.outputId);
+    return {
+      title: s.template.name,
+      instructions: source.instructions,
+      workflow: csv ? "csv" : (source.workflow ?? "form"),
+      snippets: source.snippets,
+      readOnly: s.readOnlySource ?? false,
+      fields: s.fields.flatMap((field, index) => {
+        if (
+          !active.has(field.name) ||
+          (step && !step.fields.includes(field.name))
+        )
+          return [];
+        const control = s.controls?.get(field.name);
+        return [
+          {
+            id: field.name,
+            label: control?.label ?? field.name,
+            instructions: control?.instructions,
+            kind: control?.kind ?? "text",
+            multiline: control?.multiline ?? false,
+            optional: control?.optional ?? false,
+            options: Array.from(control?.options ?? [], ([id, label]) => ({
+              id,
+              label: control?.optionLabels?.get(id) ?? label,
+            })),
+            value: field.value,
+            status: field.status,
+            needsValue: attention.get(index) === false,
+            needsCheck:
+              !s.readOnlySource &&
+              !!field.value?.trim() &&
+              field.status !== "verified" &&
+              fieldRequiresVerification(s, field),
+          },
+        ];
+      }),
+      outputs: availableOutputs(s).map(({ id, label }) => ({ id, label })),
+      outputId: output?.id,
+      outputInstructions: output?.instructions,
+      items:
+        output && !source.snippets
+          ? guidedItems(s).map((item) => ({
+              ...item,
+              statusLabel: message(
+                {
+                  prepared: "guidedPrepared",
+                  verified: "guidedVerified",
+                  missing: "guidedMissing",
+                  optional: "guidedOptional",
+                  unverified: "guidedUnverified",
+                  invalid: "guidedInvalid",
+                  stepBlocked: "guidedStepBlocked",
+                }[item.status],
+              ),
+            }))
+          : [],
+      step: step
+        ? {
+            title: step.title,
+            index: s.stepIndex ?? 0,
+            count: source.steps!.length,
+            ready: attention.size === 0,
+          }
+        : undefined,
+      csv: csv ? { index: csv.index, count: csv.data.rows.length } : undefined,
+    };
+  }
+
+  function loadCsvRow(s: Session, data: CSVRecords, index: number) {
+    const values = csvRecord(data, index);
+    const parsed = parseSource(s.template.content);
+    s.sourceContext = {
+      ...s.sourceContext,
+      csv: { row: index + 1, rows: data.rows.length, file: parsed.csv?.file },
+    };
+    s.fields = startSession(s.template).fields.map((field) => {
+      const value = values.has(field.name)
+        ? normalizeText(s.controls?.get(field.name), values.get(field.name)!)
+        : field.value;
+      return {
+        name: field.name,
+        value,
+        status: value === null ? "empty" : "captured",
+        recordInput: value === null ? undefined : true,
+      };
+    });
+    s.readOnlySource = true;
+  }
+
+  function open(content: string, name: string, csvText?: string) {
+    const parsed = parseSource(content);
+    const title = name
+      .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
+      .slice(0, 250)
+      .trim();
+    const s = startSession({
+      id: "windows-file",
+      name: parsed.title ?? (title || (chinese ? "核流表单" : "VeraFlow form")),
+      content,
+      folder: "",
+      fieldOrder: [],
+      placeholderStyle: "source",
+      verificationEnabled:
+        parsed.workflow === "csv" || csvText !== undefined
+          ? false
+          : defaultPreferences.verificationDefault,
+      comparison: defaultPreferences.comparison,
+    });
+    s.unifiedForm = true;
+    prepareWorkflow(s, true);
+    if (!parsed.steps)
+      s.outputId = parsed.defaultOutput ?? parsed.outputs[0]?.id;
+    let nextCsv: typeof csv;
+    if (parsed.workflow === "csv" || csvText !== undefined) {
+      if (csvText === undefined) throw Error("invalidCSV");
+      const data = csvRecords(csvText);
+      loadCsvRow(s, data, 0);
+      nextCsv = { data, index: 0 };
+    }
+    const previousCsv = csv;
+    csv = nextCsv;
+    try {
+      const form = snapshot(s);
+      session = s;
+      records = [];
+      extraction = new Map();
+      return { form };
+    } catch (error) {
+      csv = previousCsv;
+      throw error;
+    }
+  }
+
+  function review(s: Session, candidates: ReadonlyMap<string, Candidate>) {
+    const rows = s.fields.flatMap((field) => {
+      const entry = candidates.get(field.name);
+      if (!entry || entry.status === "not_found") return [];
+      return [
+        {
+          id: field.name,
+          label: s.controls?.get(field.name)?.label ?? field.name,
+          current: field.value,
+          ...entry,
+        },
+      ];
+    });
+    extraction = candidates;
+    return { candidates: rows };
+  }
+
+  function execute(request: Request) {
+    switch (request.action) {
+      case "inspect": {
+        const source = parseSource(request.content);
+        return {
+          source: {
+            workflow: source.workflow,
+            csv: source.csv?.file,
+            append: source.append?.file,
+          },
+        };
+      }
+      case "open":
+        return open(request.content, request.name, request.csv);
+      case "open-json":
+        return open(
+          recordFormSource(request.name, readRecordInput(request.text), ""),
+          request.name,
+        );
+      case "open-csv": {
+        const data = csvRecords(request.text);
+        const content = recordFormSource(request.name, csvRecord(data, 0), "");
+        return open(content, request.name, request.text);
+      }
+      case "new-form":
+        return open(
+          recordFormSource(
+            request.name,
+            new Map(request.fields.map((name) => [name, null])),
+            "",
+          ),
+          request.name,
+        );
+      case "close":
+        session = undefined;
+        csv = undefined;
+        records = [];
+        extraction = new Map();
+        forgetSource();
+        return {};
+      case "profile": {
+        const profile = readSourceProfile(request.definition);
+        return {
+          profile: {
+            id: profile.id,
+            name: profile.name,
+            keys: Object.keys(profile.fields),
+          },
+        };
+      }
+    }
+
+    if (!session) throw Error("invalidSource");
+    const s = session;
+    switch (request.action) {
+      case "edit":
+      case "validate-candidates":
+      case "apply": {
+        const values = new Map(request.values);
+        if (
+          request.action !== "edit" &&
+          [...values.keys()].some((id) => !extraction.has(id))
+        )
+          throw Error("invalidCandidateFile");
+        const changes = planRecordValues(s, values);
+        if (request.action === "validate-candidates") return {};
+        applyRecordChanges(s, changes, {
+          source: request.action === "edit" ? "manual" : "candidate",
+        });
+        if (request.action === "apply") extraction = new Map();
+        return { form: snapshot(s), changed: changes.length > 0 };
+      }
+      case "verify": {
+        const index = s.fields.findIndex(({ name }) => name === request.field);
+        if (s.readOnlySource || index < 0 || !s.fields[index].value?.trim())
+          throw Error("noValue");
+        const mode = s.mode;
+        s.active = index;
+        s.mode = "verify";
+        try {
+          const matched = verify(s, request.value, false);
+          return { form: snapshot(s), matched, changed: true };
+        } finally {
+          s.mode = mode;
+        }
+      }
+      case "output":
+        if (!availableOutputs(s).some(({ id }) => id === request.id))
+          throw Error("invalidSource");
+        s.outputId = request.id;
+        return { form: snapshot(s) };
+      case "prepare-output": {
+        if (!s.outputId) throw Error("missingValue");
+        const output = selectedSourceOutput(s);
+        const parts = prepareSections(s);
+        noteStepPrepared(s);
+        const phone = parts.filter(({ text }) => text.trim());
+        return {
+          output: {
+            id: output.id,
+            label: output.label,
+            sections: parts,
+            clipboardText: parts
+              .map(({ text }) => text)
+              .join(output.delivery.separator),
+            textFile: {
+              text: sectionText(parts),
+              filename: parseSource(s.template.content).filename
+                ? sourceFilename(s, "txt")
+                : "veraflow-output.txt",
+            },
+            iphoneFile: phone.length
+              ? {
+                  text: sectionText(phone, { labelSingle: true }),
+                  filename: `veraflow-${output.id.slice(0, 60)}-iphone.txt`,
+                }
+              : undefined,
+          },
+        };
+      }
+      case "transfer":
+        noteStepTransfer(s, request.id);
+        return {};
+      case "step": {
+        const next = (s.stepIndex ?? 0) + request.offset;
+        if (!parseSource(s.template.content).steps?.[next])
+          throw Error("invalidSource");
+        if (request.offset > 0) {
+          const attention = formAttention(s);
+          if (attention.some(({ check }) => !check)) throw Error("incomplete");
+          if (attention.length) throw Error("unverified");
+        }
+        activateFormStep(s, next);
+        return { form: snapshot(s) };
+      }
+      case "save":
+        return {
+          content: prefilledContent(s),
+          filename: sourceFilename(s, "veraflow"),
+        };
+      case "export-record":
+        return {
+          content:
+            JSON.stringify(Object.fromEntries(recordValues(s)), null, 2) + "\n",
+          filename: sourceFilename(s, "json"),
+        };
+      case "csv-row":
+        if (
+          !csv ||
+          !Number.isInteger(request.index) ||
+          !csv.data.rows[request.index]
+        )
+          throw Error("invalidCSV");
+        loadCsvRow(s, csv.data, request.index);
+        csv.index = request.index;
+        return { form: snapshot(s) };
+      case "spreadsheet":
+        return {
+          content: delimitedRow(
+            [...spreadsheetRow(s).values()].map(spreadsheetText),
+            "\t",
+          ),
+        };
+      case "plan-append": {
+        const data = csvRecords(request.text, true);
+        const values = new Map(
+          [...spreadsheetRow(s, data.headers)].map(([name, value]) => [
+            name,
+            spreadsheetText(value),
+          ]),
+        );
+        const plan = planCSVAppend(
+          request.text,
+          data,
+          values,
+          parseSource(s.template.content).append?.duplicateKey,
+        );
+        return { append: { ...plan, headers: data.headers } };
+      }
+      case "snippet": {
+        const source = parseSource(s.template.content);
+        if (
+          !source.snippets ||
+          !source.outputs.some(({ id }) => id === request.id)
+        )
+          throw Error("invalidSource");
+        const context = {
+          timestamp: new Date(),
+          templateName: s.template.name,
+          selection: request.selection,
+          clipboard: request.clipboard,
+          selectionOrClipboard: request.selection ?? request.clipboard,
+        };
+        const tokens = sourceParts(
+          source,
+          new Map(),
+          undefined,
+          request.id,
+          context,
+        )[0].parts;
+        const required = tokens
+          .filter((token) => token.missing)
+          .map((token) => token.text);
+        return required.length
+          ? { required }
+          : { content: tokens.map((token) => token.text).join("") };
+      }
+      case "extraction-fields":
+        return { content: JSON.stringify(extractionFields(s), null, 2) + "\n" };
+      case "labeled":
+        return review(s, extractCandidates(candidateFields(s), request.text));
+      case "candidate-file":
+        return review(
+          s,
+          importCandidateFile(
+            candidateFields(s),
+            request.definition,
+            request.text,
+          ),
+        );
+      case "record-file":
+        return review(
+          s,
+          new Map(
+            [...readRecordInput(request.text)].map(([id, value]) => {
+              if (!s.fields.some((field) => field.name === id))
+                throw Error("recordUnknownField:" + id);
+              return [
+                id,
+                {
+                  status: "found",
+                  alternatives:
+                    value === null
+                      ? []
+                      : [
+                          {
+                            value,
+                            origin: "direct",
+                            evidence: [{ quote: value }],
+                          },
+                        ],
+                  clear: value === null,
+                } satisfies Candidate & { clear: boolean },
+              ];
+            }),
+          ),
+        );
+      case "profile-paste": {
+        records = [];
+        const profile = readSourceProfile(request.definition);
+        const preview = previewStructuredProfile(
+          profile,
+          request,
+          (html, heading) =>
+            JSON.parse(hostReadTables(html, heading)) as ProfileTables,
+        );
+        records = preview.records;
+        return {
+          preview: {
+            method: preview.method,
+            section: preview.section,
+            issue: preview.issue && message(preview.issue),
+            records: records.map((record) => ({
+              ...record,
+              issue: record.issue && message(record.issue),
+              cells: Object.fromEntries(record.cells),
+            })),
+          },
+        };
+      }
+      case "profile-row": {
+        const record = records[request.index];
+        if (!record || record.issue)
+          throw Error(record?.issue ?? "profileSelectRecord");
+        const candidates = new Map<string, Candidate>();
+        for (const [key, id] of request.mapping) {
+          if (
+            !s.fields.some((field) => field.name === id) ||
+            candidates.has(id)
+          )
+            throw Error("profileInvalidMapping");
+          candidates.set(
+            id,
+            candidateFromEvidence(s.controls?.get(id), record.cells.get(key)),
+          );
+        }
+        return review(s, candidates);
+      }
+    }
+  }
+
+  return (input: string) => {
+    try {
+      return JSON.stringify(execute(JSON.parse(input)));
+    } catch (error) {
+      const key = error instanceof Error ? error.message : "invalidSource";
+      const separator = key.indexOf(":");
+      return JSON.stringify({
+        error:
+          error instanceof SourceSyntaxError
+            ? [error.line && `${words.sourceLine} ${error.line}`, error.detail]
+                .filter(Boolean)
+                .join(" · ")
+            : separator < 0
+              ? message(key)
+              : `${message(key.slice(0, separator))} · ${key.slice(separator + 1)}`,
+      });
+    }
+  };
+}

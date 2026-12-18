@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VeraFlow.Windows</AssemblyName>
+    <ApplicationIcon>../../../src-tauri/icons/icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>VeraFlow for Windows</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Engine/VeraFlow.Engine.csproj" />
+    <Resource Include="../../../src-tauri/icons/icon.ico" Link="VeraFlow.ico" />
+  </ItemGroup>
+</Project>

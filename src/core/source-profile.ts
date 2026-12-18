@@ -217,6 +217,8 @@ type Row = {
 };
 type Grid = { rows: Row[]; section?: string };
 
+export type ProfileTables = { grids: Grid[]; scoped: boolean };
+
 function headingMatches(value: string, expected: string) {
   const heading = normalized(value);
   const name = normalized(expected);
@@ -505,6 +507,18 @@ export function previewProfile(
   paste: ProfilePaste,
   doc?: Document,
 ): ProfilePreview {
+  return previewStructuredProfile(
+    profile,
+    paste,
+    doc ? (html, heading) => htmlGrids(html, heading, doc) : undefined,
+  );
+}
+
+export function previewStructuredProfile(
+  profile: SourceProfile,
+  paste: ProfilePaste,
+  readTables?: (html: string, heading: string) => ProfileTables,
+): ProfilePreview {
   if (!validProfilePaste(paste)) throw Error("profilePasteLimit");
   // Source and field rules are validated together at import.
   if (profile.source.kind === "text-records")
@@ -515,10 +529,9 @@ export function previewProfile(
     );
   const source = profile.source;
   const fields = profile.fields as Record<string, TableRule>;
-  const rich =
-    paste.html && doc
-      ? htmlGrids(paste.html, source.sectionHeading, doc)
-      : undefined;
+  const rich = paste.html
+    ? readTables?.(paste.html, source.sectionHeading)
+    : undefined;
   const html = rich && tablePreview(source, fields, rich.grids, "html");
   if (html) return html;
   const plain = textGrid(paste.text, source.sectionHeading);

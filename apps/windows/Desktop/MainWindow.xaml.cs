@@ -1,0 +1,756 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using VeraFlow.Windows.Engine;
+using static VeraFlow.Windows.Desktop.Ui;
+
+namespace VeraFlow.Windows.Desktop;
+
+public partial class MainWindow : Window
+{
+    private sealed record Editor(Control Control, Func<string?> Value, TextBlock State);
+    private readonly LocalSettings settings;
+    private readonly FormEngine engine = new(Chinese);
+    private readonly Dictionary<string, Editor> editors = new(StringComparer.Ordinal);
+    private readonly bool smoke;
+    private FormSnapshot? form;
+    private PreparedOutput? output;
+    private string? path;
+    private bool dirty;
+    private bool updating;
+    private bool closingConfirmed;
+    private int guidedIndex;
+
+    public MainWindow(bool smoke = false)
+    {
+        this.smoke = smoke;
+        InitializeComponent();
+        string? loadError = null;
+        try { settings = smoke ? new() : LocalSettings.Load(); }
+        catch (Exception error)
+        {
+            settings = new();
+            loadError = error.Message;
+        }
+        Translate();
+        RecentList.ItemsSource = settings.Recent.ToArray();
+        RecentsMenu.IsChecked = settings.ShowRecent;
+        Render();
+        if (loadError is not null) Feedback(loadError);
+        Shortcut(Key.O, ModifierKeys.Control, PickForm);
+        Shortcut(Key.S, ModifierKeys.Control, () => SaveCopy());
+        Shortcut(Key.W, ModifierKeys.Control, CloseForm);
+        Shortcut(Key.Enter, ModifierKeys.Control, PrimaryAction);
+        Shortcut(Key.E, ModifierKeys.Control | ModifierKeys.Shift, Extract);
+        Loaded += (_, _) => { if (form is null) OpenWelcome.Focus(); };
+    }
+
+    private void Translate()
+    {
+        FileMenu.Header = T("_File", "文件");
+        OpenMenu.Header = T("_Open Form…", "打开表单…");
+        NewMenu.Header = T("_New Form…", "新建表单…");
+        OpenJsonMenu.Header = T("Open _JSON / JSON5…", "打开 JSON / JSON5…");
+        SaveMenu.Header = T("_Save Copy…", "保存副本…");
+        CloseMenu.Header = T("_Close Form", "关闭表单");
+        DesktopMenu.Header = T("Open in VeraFlow Desktop…", "在核流桌面版中打开…");
+        ToolsMenu.Header = T("_Tools", "工具");
+        ExtractMenu.Header = T("_Extract from source…", "从来源提取…");
+        ExportMenu.Header = T("Save record as _JSON…", "将记录保存为 JSON…");
+        SpreadsheetMenu.Header = T("Copy _spreadsheet row", "复制电子表格行");
+        AppendMenu.Header = T("_Append to CSV…", "追加到 CSV…");
+        ViewMenu.Header = T("_View", "视图");
+        RecentsMenu.Header = RecentHeading.Text = T("Recently opened forms", "最近打开的表单");
+        AutomationProperties.SetName(RecentList, RecentHeading.Text);
+        ClearRecentsMenu.Header = T("Clear recent forms…", "清除最近打开的表单…");
+        OpenSidebar.Content = OpenWelcome.Content = T("Open Form…", "打开表单…");
+        WelcomeTitle.Text = T("Open a form", "打开表单");
+        WelcomeHelp.Text = T("Open a VeraFlow file or return to a recent form.", "打开核流文件，或返回最近使用的表单。");
+        NewWelcome.Content = T("New Form…", "新建表单…");
+        ExtractButton.Content = T("Extract from source…", "从来源提取…");
+        SaveButton.Content = T("Save Copy…", "保存副本…");
+        AutomationProperties.SetName(OutputPicker, T("Output", "输出"));
+        ReviewTab.Header = T("Review", "审阅");
+        OutputTab.Header = T("Output", "输出");
+        GuidedTab.Header = T("Guided Entry", "引导式填写");
+        Previous.Content = T("Previous", "上一步");
+        Next.Content = T("Next", "下一步");
+    }
+
+    private void Shortcut(Key key, ModifierKeys modifiers, Action action)
+    {
+        var command = new RoutedCommand();
+        CommandBindings.Add(new CommandBinding(command, (_, _) => Run(action)));
+        InputBindings.Add(new KeyBinding(command, key, modifiers));
+    }
+
+    private void Run(Action action)
+    {
+        try { action(); }
+        catch (Exception error) { Feedback(error.Message); }
+    }
+
+    private void Feedback(string message) => Status.Text = message;
+
+    internal void OpenPath(string path) => Run(() => LoadPath(path));
+
+    private void LoadPath(string requestedPath)
+    {
+        if (!CanLeave()) return;
+        var target = Path.GetFullPath(requestedPath);
+        var extension = Path.GetExtension(target);
+        var name = Path.GetFileNameWithoutExtension(target);
+        EngineReply reply;
+        if (extension.Equals(".csv", StringComparison.OrdinalIgnoreCase))
+            reply = engine.Send(new { action = "open-csv", name, text = Files.Read(target, Files.CsvLimit) });
+        else if (extension.Equals(".json", StringComparison.OrdinalIgnoreCase) || extension.Equals(".json5", StringComparison.OrdinalIgnoreCase))
+            reply = engine.Send(new { action = "open-json", name, text = Files.Read(target, 1024 * 1024) });
+        else
+        {
+            if (!extension.Equals(".vf", StringComparison.OrdinalIgnoreCase) &&
+                !extension.Equals(".veraflow", StringComparison.OrdinalIgnoreCase))
+                throw new FormException(T("Choose a .veraflow, .vf, .csv, .json, or .json5 file.", "请选择 .veraflow、.vf、.csv、.json 或 .json5 文件。"));
+            var content = Files.Read(target);
+            var info = engine.Send(new { action = "inspect", content }).Source!;
+            string? csv = null;
+            if (info.Workflow == "csv")
+            {
+                var selectedCsv = ConfirmedLinkedCsv(target, info.Csv);
+                if (selectedCsv is null) return;
+                csv = Files.Read(selectedCsv, Files.CsvLimit);
+            }
+            reply = engine.Send(new { action = "open", name, content, csv });
+        }
+        ShowForm(reply.Form!, target);
+    }
+
+    private string? ConfirmedLinkedCsv(string formPath, string? attached)
+    {
+        if (attached is not null)
+        {
+            var directory = Path.GetDirectoryName(formPath)!;
+            var linked = Path.GetFullPath(Path.Combine(directory, attached));
+            var relative = Path.GetRelativePath(directory, linked);
+            if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && Path.GetExtension(linked).Equals(".csv", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(linked) && MessageBox.Show(this,
+                    T("Read the linked CSV file?", "读取关联的 CSV 文件？") + "\n" + linked,
+                    Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                return linked;
+        }
+        var picker = new OpenFileDialog { Filter = "CSV (*.csv)|*.csv" };
+        return picker.ShowDialog(this) == true ? picker.FileName : null;
+    }
+
+    private void PickForm()
+    {
+        var picker = new OpenFileDialog
+        {
+            Filter = T("Supported files", "支持的文件") + "|*.veraflow;*.vf;*.csv;*.json;*.json5|VeraFlow (*.veraflow;*.vf)|*.veraflow;*.vf|CSV (*.csv)|*.csv|JSON (*.json;*.json5)|*.json;*.json5"
+        };
+        if (picker.ShowDialog(this) == true) LoadPath(picker.FileName);
+    }
+
+    private void ShowForm(FormSnapshot snapshot, string? sourcePath, bool newForm = false)
+    {
+        path = sourcePath;
+        form = snapshot;
+        output = null;
+        guidedIndex = 0;
+        dirty = newForm;
+        editors.Clear();
+        Render();
+        if (sourcePath is not null)
+        {
+            settings.Remember(sourcePath);
+            SaveSettings();
+        }
+        Tabs.SelectedItem = ReviewTab;
+        Feedback("");
+        editors.Values.FirstOrDefault()?.Control.Focus();
+    }
+
+    private bool HasPendingEdits() => dirty || form is not null &&
+        form.Fields.Any(field => editors.TryGetValue(field.Id, out var editor) && field.Value != editor.Value());
+
+    private bool CanLeave()
+    {
+        if (!HasPendingEdits()) return true;
+        var dialog = new StackPanel { Margin = new Thickness(20) };
+        dialog.Children.Add(Text(T("Save a copy before closing this form?", "关闭表单前保存副本？")));
+        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        dialog.Children.Add(buttons);
+        var window = Dialog(this, Title, dialog, 460);
+        var save = false;
+        var discard = false;
+        buttons.Children.Add(Button(T("Save Copy…", "保存副本…"), () => { save = true; window.DialogResult = true; }));
+        buttons.Children.Add(Button(T("Discard changes", "放弃更改"), () => { discard = true; window.DialogResult = true; }));
+        buttons.Children.Add(new Button { Content = Cancel, IsCancel = true });
+        return window.ShowDialog() == true && (discard || save && SaveCopy());
+    }
+
+    private void CloseForm()
+    {
+        if (form is null || !CanLeave()) return;
+        engine.Send(new { action = "close" });
+        form = null;
+        path = null;
+        dirty = false;
+        output = null;
+        editors.Clear();
+        Feedback("");
+        Render();
+        OpenWelcome.Focus();
+    }
+
+    private bool SaveCopy()
+    {
+        if (form is null || form.Snippets) return false;
+        CommitEditors();
+        var result = engine.Send(new { action = "save" });
+        var picker = new SaveFileDialog { Filter = "VeraFlow (*.veraflow)|*.veraflow", FileName = result.Filename, DefaultExt = ".veraflow" };
+        if (picker.ShowDialog(this) != true || picker.FileName is not { Length: > 0 } selectedPath) return false;
+        if (path is not null && StringComparer.OrdinalIgnoreCase.Equals(Path.GetFullPath(selectedPath), path))
+            throw new IOException(T("Choose a different file for the copy.", "请选择不同的文件保存副本。"));
+        Files.Write(selectedPath, result.Content!);
+        var oldIdentity = path is null ? null : LocalSettings.Identity(path);
+        path = Path.GetFullPath(selectedPath);
+        var identity = LocalSettings.Identity(path);
+        if (oldIdentity is not null)
+        {
+            foreach (var profile in settings.Profiles.Values)
+                if (profile.Forms.TryGetValue(oldIdentity, out var binding))
+                    profile.Forms[identity] = new(binding);
+            if (settings.SelectedProfiles.TryGetValue(oldIdentity, out var selected))
+                settings.SelectedProfiles[identity] = selected;
+        }
+        settings.Remember(path);
+        dirty = false;
+        SaveSettings();
+        Feedback(T("Saved a prefilled copy.", "已保存预填副本。"));
+        return true;
+    }
+
+    private void SaveSettings()
+    {
+        updating = true;
+        try
+        {
+            RecentList.ItemsSource = settings.Recent.ToArray();
+            if (!smoke) settings.Save();
+        }
+        catch (Exception error) { Feedback(error.Message); }
+        finally { updating = false; }
+    }
+
+    private void NewClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        var response = Ask(this, T("New Form", "新建表单"),
+            T("Field names, one per line", "每行输入一个字段名称"), T("Create", "创建"), true);
+        if (response is null) return;
+        var names = response.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToArray();
+        if (names.Length is < 1 or > 1000 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+            throw new FormException(T("Enter unique field names.", "请输入不重复的字段名称。"));
+        if (!CanLeave()) return;
+        ShowForm(engine.Send(new { action = "new-form", fields = names, name = T("Untitled form", "未命名表单") }).Form!, null, true);
+    });
+
+    private void Render(bool rebuildFields = true)
+    {
+        updating = true;
+        try
+        {
+            Welcome.Visibility = form is null ? Visibility.Visible : Visibility.Collapsed;
+            Workspace.Visibility = form is null ? Visibility.Collapsed : Visibility.Visible;
+            SaveMenu.IsEnabled = form is { Snippets: false };
+            CloseMenu.IsEnabled = form is not null;
+            ToolsMenu.IsEnabled = form is { Snippets: false };
+            if (form is null) return;
+            FormTitle.Text = form.Title;
+            FormInstructions.Text = form.Instructions ?? "";
+            FormInstructions.Visibility = string.IsNullOrWhiteSpace(form.Instructions) ? Visibility.Collapsed : Visibility.Visible;
+            ExtractButton.Visibility = form.ReadOnly || form.Snippets ? Visibility.Collapsed : Visibility.Visible;
+            ExtractMenu.IsEnabled = !form.ReadOnly;
+            SaveButton.Visibility = form.Snippets ? Visibility.Collapsed : Visibility.Visible;
+            OutputPicker.Visibility = !form.Snippets && form.Outputs.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            OutputPicker.ItemsSource = form.Outputs;
+            OutputPicker.SelectedItem = form.Outputs.FirstOrDefault(choice => choice.Id == form.OutputId);
+            OutputTab.Visibility = GuidedTab.Visibility = form.Snippets ? Visibility.Collapsed : Visibility.Visible;
+            AppendMenu.IsEnabled = !form.ReadOnly;
+            var index = form.Csv?.Index ?? form.Step?.Index;
+            var count = form.Csv?.Count ?? form.Step?.Count;
+            Navigation.Visibility = index is null ? Visibility.Collapsed : Visibility.Visible;
+            if (index is { } i)
+            {
+                Position.Text = form.Step is { } step ? $"{step.Title}  ·  {i + 1} / {count}"
+                    : $"{T("CSV row", "CSV 行")} {i + 1} / {count}";
+                Previous.IsEnabled = i > 0;
+                Next.IsEnabled = i + 1 < count;
+            }
+            if (rebuildFields) BuildFields();
+            else UpdateFieldStates();
+            RenderOutput();
+            RenderGuided();
+        }
+        finally { updating = false; }
+        ResizeRail();
+    }
+
+    private void BuildFields()
+    {
+        FieldsPanel.Children.Clear();
+        editors.Clear();
+        if (form is null) return;
+        if (form.Snippets)
+        {
+            FieldsPanel.Children.Add(Text(T("Choose a snippet to copy.", "选择要复制的片段。"), true));
+            foreach (var snippet in form.Outputs)
+                FieldsPanel.Children.Add(Button(snippet.Label, () => Run(() => CopySnippet(snippet.Id))));
+            return;
+        }
+        if (form.Fields.Length == 0)
+            FieldsPanel.Children.Add(Text(T("This step has no fields to fill.", "此步骤无须填写字段。"), true));
+        foreach (var field in form.Fields)
+        {
+            var row = new StackPanel { Margin = new Thickness(0, 0, 0, 13) };
+            var (control, value) = BuildEditor(field);
+            if (form.ReadOnly)
+            {
+                if (control is TextBox text) text.IsReadOnly = true;
+                else control.IsEnabled = false;
+            }
+            Label(row, field.Label, control);
+            if (!string.IsNullOrWhiteSpace(field.Instructions))
+            {
+                row.Children.Add(Text(field.Instructions, true));
+                AutomationProperties.SetHelpText(control, field.Instructions);
+            }
+            row.Children.Add(control);
+            var footer = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            var state = Text(FieldState(field), true);
+            state.Margin = new Thickness(0, 4, 12, 3);
+            AutomationProperties.SetLiveSetting(state, AutomationLiveSetting.Polite);
+            footer.Children.Add(state);
+            if (!form.ReadOnly)
+            {
+                var verifyButton = Button(T("Verify…", "核对…"), () => Run(() => Verify(field.Id)));
+                AutomationProperties.SetName(verifyButton, $"{T("Verify", "核对")} {field.Label}");
+                footer.Children.Add(verifyButton);
+            }
+            row.Children.Add(footer);
+            FieldsPanel.Children.Add(row);
+            editors.Add(field.Id, new(control, value, state));
+            control.LostKeyboardFocus += (_, _) =>
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    if (!updating && editors.TryGetValue(field.Id, out var current) && current.Control == control)
+                        Run(() => CommitEditors());
+                }));
+            };
+        }
+    }
+
+    private static (Control Control, Func<string?> Value) BuildEditor(Field field)
+    {
+        switch (field.Options.Length > 0 ? "choice" : field.Kind)
+        {
+            case "choice":
+                var choices = field.Options.ToList();
+                if (field.Optional || field.Value is null)
+                    choices.Insert(0, new("", T("Choose…", "请选择…")));
+                var combo = new ComboBox { ItemsSource = choices, DisplayMemberPath = "Label", MinHeight = 30,
+                    SelectedItem = choices.FirstOrDefault(choice => choice.Id == (field.Value ?? "")) };
+                return (combo, () => combo.SelectedItem is Choice { Id.Length: > 0 } choice ? choice.Id : null);
+            case "boolean":
+                var check = new CheckBox { IsThreeState = field.Optional || field.Value is null,
+                    IsChecked = field.Value == null ? null : field.Value == "true",
+                    Content = T("Yes", "是") };
+                return (check, () => check.IsChecked is { } state ? state ? "true" : "false" : null);
+            default:
+                var box = Box(field.Value ?? "", field.Multiline || field.Kind == "textarea");
+                return (box, () => box.Text.Length > 0 ? box.Text : field.Value == "" ? "" : null);
+        }
+    }
+
+    private static string FieldState(Field field) =>
+        field.Status == "verified" ? T("Verified", "已核对") :
+        field.Status == "mismatch" ? T("Values differ", "值不一致") :
+        field.NeedsValue ? T("Required", "必填") :
+        field.NeedsCheck ? T("Needs verification", "待核对") : "";
+
+    private void UpdateFieldStates()
+    {
+        foreach (var field in form!.Fields)
+            if (editors.TryGetValue(field.Id, out var editor))
+                editor.State.Text = FieldState(field);
+    }
+
+    private void CommitEditors()
+    {
+        if (form is not { ReadOnly: false, Snippets: false }) return;
+        var changes = form.Fields
+            .Where(field => editors.TryGetValue(field.Id, out var editor) && editor.Value() != field.Value)
+            .Select(field => new string?[] { field.Id, editors[field.Id].Value() })
+            .ToArray();
+        if (changes.Length == 0) return;
+        var next = engine.Send(new { action = "edit", values = changes });
+        output = null;
+        var currentFocus = editors.FirstOrDefault(entry => entry.Value.Control.IsKeyboardFocusWithin).Key;
+        var rebuild = !next.Form!.Fields.Select(field => field.Id).SequenceEqual(form.Fields.Select(field => field.Id));
+        form = next.Form;
+        dirty |= next.Changed == true;
+        Render(rebuild);
+        if (rebuild && currentFocus is not null && editors.TryGetValue(currentFocus, out var editor))
+            editor.Control.Focus();
+    }
+
+    private void Verify(string id)
+    {
+        CommitEditors();
+        var field = form!.Fields.FirstOrDefault(item => item.Id == id);
+        if (string.IsNullOrWhiteSpace(field?.Value))
+            throw new FormException(T("Enter a value before comparing it.", "请先填写内容，再进行核对。"));
+        var value = Ask(this, T("Verify field", "核对字段"), field.Label,
+            T("Compare value", "比较值"), field.Multiline);
+        if (value is null) return;
+        var reply = engine.Send(new { action = "verify", field = id, value });
+        form = reply.Form;
+        dirty = true;
+        output = null;
+        Feedback(reply.Matched == true ? T("Verified.", "核对通过。") : T("The two values differ.", "两次输入的值不一致。"));
+        Render(false);
+    }
+
+    private void Extract()
+    {
+        if (form is not { ReadOnly: false, Snippets: false }) return;
+        CommitEditors();
+        var identity = path is null ? null : LocalSettings.Identity(path);
+        var extracted = new SourceDialog(this, engine, settings, identity).Show();
+        if (extracted is null) return;
+        var result = engine.Send(new { action = "apply", values = extracted });
+        form = result.Form;
+        dirty |= result.Changed == true;
+        output = null;
+        Render();
+        Feedback(T("Applied reviewed values.", "已应用审阅后的值。"));
+    }
+
+    private void Navigate(int offset)
+    {
+        if (form is null) return;
+        CommitEditors();
+        var reply = form.Csv is { } csv
+            ? engine.Send(new { action = "csv-row", index = csv.Index + offset })
+            : engine.Send(new { action = "step", offset });
+        form = reply.Form;
+        output = null;
+        guidedIndex = 0;
+        Render();
+        Feedback("");
+        if (Tabs.SelectedItem == ReviewTab) editors.Values.FirstOrDefault()?.Control.Focus();
+    }
+
+    private void OutputChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updating || form is null || OutputPicker.SelectedItem is not Choice choice || choice.Id == form.OutputId) return;
+        var previous = form.OutputId;
+        try
+        {
+            CommitEditors();
+            form = engine.Send(new { action = "output", id = choice.Id }).Form;
+            output = null;
+            guidedIndex = 0;
+            Render(false);
+        }
+        catch (Exception error)
+        {
+            updating = true;
+            OutputPicker.SelectedItem = form?.Outputs.FirstOrDefault(item => item.Id == previous);
+            updating = false;
+            Feedback(error.Message);
+        }
+    }
+
+    private void TabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updating || e.Source != Tabs || form is null) return;
+        Run(() => { CommitEditors(); RenderOutput(); RenderGuided(); });
+    }
+
+    private void RenderOutput()
+    {
+        OutputPanel.Children.Clear();
+        if (form is null) return;
+        if (!string.IsNullOrWhiteSpace(form.OutputInstructions)) OutputPanel.Children.Add(Text(form.OutputInstructions, true));
+        if (form.OutputId is null)
+        {
+            OutputPanel.Children.Add(Text(T("This step has no output.", "此步骤没有输出。"), true));
+            return;
+        }
+        var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        actions.Children.Add(Button(T("Prepare Output", "准备输出"), () => Run(Prepare)));
+        OutputPanel.Children.Add(actions);
+        if (output is not { } ready)
+        {
+            OutputPanel.Children.Add(Text(T("Prepare the selected output after checking the form.", "核对表单后，准备所选输出。"), true));
+            return;
+        }
+        actions.Children.Add(Button(T("Copy Entire Output", "复制全部输出"), () => Run(() => CopyOutput(ready, null))));
+        actions.Children.Add(Button(T("Save Output as Text…", "以文本保存输出…"), () => Run(() => SaveOutput(ready, ready.TextFile))));
+        if (ready.IphoneFile is { } phone)
+            actions.Children.Add(Button(T("Save for iPhone…", "保存供 iPhone 使用…"), () => Run(() => SaveOutput(ready, phone))));
+        foreach (var part in ready.Sections)
+        {
+            var row = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+            row.Children.Add(Heading(part.Label));
+            var preview = Box(part.Text, true);
+            preview.IsReadOnly = true;
+            preview.MinHeight = 44;
+            preview.MaxHeight = 240;
+            AutomationProperties.SetName(preview, part.Label);
+            row.Children.Add(preview);
+            var copy = Button(Copy, () => Run(() => CopyOutput(ready, part)));
+            copy.HorizontalAlignment = HorizontalAlignment.Left;
+            copy.IsEnabled = !string.IsNullOrWhiteSpace(part.Text);
+            AutomationProperties.SetName(copy, $"{Copy} {part.Label}");
+            row.Children.Add(copy);
+            OutputPanel.Children.Add(row);
+        }
+    }
+
+    private void Prepare()
+    {
+        CommitEditors();
+        if (form?.OutputId is null) return;
+        output = engine.Send(new { action = "prepare-output" }).Output;
+        Tabs.SelectedItem = OutputTab;
+        RenderOutput();
+        Feedback(T("Output prepared.", "输出已准备。"));
+    }
+
+    private void CopyOutput(PreparedOutput ready, OutputSection? section)
+    {
+        CommitEditors();
+        if (ready != output) throw new FormException(T("Prepare the updated output first.", "请先准备更新后的输出。"));
+        CopyText(section?.Text ?? ready.ClipboardText);
+        engine.Send(new { action = "transfer", id = section?.Id });
+    }
+
+    private void SaveOutput(PreparedOutput ready, OutputFile file)
+    {
+        CommitEditors();
+        if (ready != output) throw new FormException(T("Prepare the updated output first.", "请先准备更新后的输出。"));
+        if (WriteExport(file.Filename, file.Text, "Text (*.txt)|*.txt")) engine.Send(new { action = "transfer" });
+    }
+
+    private void RenderGuided()
+    {
+        GuidedPanel.Children.Clear();
+        if (form?.Items is not { Length: > 0 } items)
+        {
+            GuidedPanel.Children.Add(Text(T("No applicable answers for this output.", "此输出没有适用回答。"), true));
+            return;
+        }
+        guidedIndex = Math.Clamp(guidedIndex, 0, items.Length - 1);
+        var item = items[guidedIndex];
+        GuidedPanel.Children.Add(Text($"{guidedIndex + 1} / {items.Length}", true));
+        GuidedPanel.Children.Add(Heading(item.Label));
+        GuidedPanel.Children.Add(Text(item.Manual ? T("Enter or select this manually.", "请手动输入或选择。") : item.StatusLabel, true));
+        if (!string.IsNullOrEmpty(item.Text) && (item.CanCopy || (item.Manual && (item.Status is "prepared" or "verified"))))
+            GuidedPanel.Children.Add(Text(item.Text));
+        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var previous = Button(T("Previous", "上一项"), () => ChangeGuided(-1));
+        previous.IsEnabled = guidedIndex > 0;
+        actions.Children.Add(previous);
+        var copy = Button(T("Copy & advance", "复制并继续"), () => Run(CopyGuided));
+        copy.IsEnabled = item.CanCopy;
+        actions.Children.Add(copy);
+        var next = Button(T("Next", "下一项"), () => ChangeGuided(1));
+        next.IsEnabled = guidedIndex + 1 < items.Length;
+        actions.Children.Add(next);
+        GuidedPanel.Children.Add(actions);
+    }
+
+    private void ChangeGuided(int offset) { guidedIndex += offset; RenderGuided(); }
+
+    private void CopyGuided()
+    {
+        CommitEditors();
+        if (form?.Items.ElementAtOrDefault(guidedIndex) is not { CanCopy: true, Text: { } text }) return;
+        CopyText(text);
+        ChangeGuided(1);
+    }
+
+    private void CopyText(string text)
+    {
+        Clipboard.SetText(text, TextDataFormat.UnicodeText);
+        Feedback(T("Copied to clipboard.", "已复制到剪贴板。"));
+    }
+
+    private void CopySnippet(string id)
+    {
+        string? selection = null;
+        string? clipboard = null;
+        var result = engine.Send(new { action = "snippet", id });
+        if (result.Required is { Length: > 0 } required)
+        {
+            if (required.Contains("{{@selection}}") || required.Contains("{{@selection-or-clipboard}}"))
+            {
+                selection = Ask(this, T("Snippet input", "片段输入"), T("Paste the selected text", "粘贴选中的文本"), T("Copy Snippet", "复制片段"), true,
+                    required.Contains("{{@selection-or-clipboard}}") ? Clipboard.GetText() : "");
+                if (selection is null) return;
+            }
+            if (required.Contains("{{@clipboard}}"))
+            {
+                clipboard = Ask(this, T("Snippet input", "片段输入"), T("Confirm clipboard text", "确认剪贴板文本"), T("Copy Snippet", "复制片段"), true, Clipboard.GetText());
+                if (clipboard is null) return;
+            }
+            result = engine.Send(new { action = "snippet", id, selection, clipboard });
+        }
+        if (result.Content is { Length: > 0 } text) CopyText(text);
+    }
+
+    private bool WriteExport(string name, string text, string filter)
+    {
+        var picker = new SaveFileDialog { FileName = name, Filter = filter };
+        if (picker.ShowDialog(this) != true) return false;
+        Files.Write(picker.FileName, text);
+        Feedback(T("File saved.", "文件已保存。"));
+        return true;
+    }
+
+    private void Append()
+    {
+        CommitEditors();
+        var dialog = new OpenFileDialog { Filter = "CSV (*.csv)|*.csv" };
+        if (dialog.ShowDialog(this) != true) return;
+        var csv = Files.Read(dialog.FileName, Files.CsvLimit);
+        var append = engine.Send(new { action = "plan-append", text = csv }).Append!;
+        var text = string.Join("\n", append.Headers.Zip(append.Cells, (header, cell) => $"{header}  ·  {cell}"));
+        if (append.Duplicate > 0) text = T("The key already exists in row ", "此键已存在于第 ") + append.Duplicate + "\n\n" + text;
+        if (MessageBox.Show(this, $"{T("Append row", "追加行")} {append.Row}?\n\n{text}", Path.GetFileName(dialog.FileName),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        Files.Append(dialog.FileName, csv, append.Suffix);
+        Feedback($"{T("Appended row", "已追加行")} {append.Row}.");
+    }
+
+    private void PrimaryAction()
+    {
+        if (Tabs.SelectedItem == GuidedTab) CopyGuided();
+        else Prepare();
+    }
+
+    private void ResizeRail()
+    {
+        if (settings is null || Rail is null) return;
+        var show = settings.ShowRecent && (ActualWidth >= 760 || form is null);
+        Rail.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        RailWidth.Width = new GridLength(show ? (ActualWidth < 760 ? 181 : 230) : 0);
+    }
+
+    private void OnResize(object sender, SizeChangedEventArgs e) => ResizeRail();
+    private void OnDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) OpenPath(files[0]);
+    }
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (closingConfirmed || smoke) return;
+        try { e.Cancel = !CanLeave(); closingConfirmed = !e.Cancel; }
+        catch (Exception error) { e.Cancel = true; Feedback(error.Message); }
+    }
+    private void OpenClick(object sender, RoutedEventArgs e) => Run(PickForm);
+    private void SaveClick(object sender, RoutedEventArgs e) => Run(() => SaveCopy());
+    private void CloseClick(object sender, RoutedEventArgs e) => Run(CloseForm);
+    private void ExtractClick(object sender, RoutedEventArgs e) => Run(Extract);
+    private void PreviousClick(object sender, RoutedEventArgs e) => Run(() => Navigate(-1));
+    private void NextClick(object sender, RoutedEventArgs e) => Run(() => Navigate(1));
+    private void AppendClick(object sender, RoutedEventArgs e) => Run(Append);
+    private void RecentSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && RecentList.SelectedItem is RecentForm recent)
+        {
+            RecentList.SelectedItem = null;
+            OpenPath(recent.Path);
+        }
+    }
+    private void JsonClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        var picker = new OpenFileDialog { Filter = "JSON / JSON5 (*.json;*.json5)|*.json;*.json5" };
+        if (picker.ShowDialog(this) == true) LoadPath(picker.FileName);
+    });
+    private void ExportClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        CommitEditors();
+        var result = engine.Send(new { action = "export-record" });
+        WriteExport(result.Filename!, result.Content!, "JSON (*.json)|*.json");
+    });
+    private void SpreadsheetClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        CommitEditors();
+        CopyText(engine.Send(new { action = "spreadsheet" }).Content!);
+    });
+    private void RecentsClick(object sender, RoutedEventArgs e)
+    {
+        settings.ShowRecent = RecentsMenu.IsChecked;
+        ResizeRail();
+        SaveSettings();
+    }
+    private void ClearRecentsClick(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, T("Clear the list of recently opened forms?", "清除最近打开的表单列表？"), Title,
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        settings.Recent.Clear();
+        SaveSettings();
+    }
+
+    private void DesktopClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        var executable = new[] { Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }
+            .Select(folder => Path.Combine(Environment.GetFolderPath(folder), "VeraFlow", "veraflow.exe"))
+            .FirstOrDefault(File.Exists);
+        if (executable is null)
+        {
+            var picker = new OpenFileDialog { Filter = "VeraFlow (veraflow.exe)|veraflow.exe", Title = T("Locate the installed VeraFlow Desktop app", "选择已安装的核流桌面版") };
+            if (picker.ShowDialog(this) != true) return;
+            executable = picker.FileName;
+        }
+        var launch = new ProcessStartInfo(executable) { UseShellExecute = false };
+        if (path is not null) launch.ArgumentList.Add(path);
+        Process.Start(launch);
+    });
+
+    internal void Smoke(string source)
+    {
+        LoadPath(source);
+        if (form is null || editors.Count == 0) throw new InvalidOperationException("The window did not render the form.");
+        var directory = Path.GetDirectoryName(Path.GetFullPath(source))!;
+        new SourceDialog(this, engine, settings, null).SmokePaste(
+            Files.Read(Path.Combine(directory, "maxhub-access-order-detail-sales-model.vfsp")),
+            Files.Read(Path.Combine(directory, "access-order-detail-demo.html")));
+        foreach (var editor in editors.Values)
+            if (editor.Control is TextBox box) box.Text = "Synthetic device issue";
+        CommitEditors();
+        if (!form.Fields.Any(field => field.Value == "Synthetic device issue"))
+            throw new InvalidOperationException("The native editor did not apply the edit.");
+        if (!IsLoaded || Workspace.Visibility != Visibility.Visible || !Tabs.IsVisible)
+            throw new InvalidOperationException("The native window did not load.");
+        foreach (var field in form.Fields.Where(field => field.NeedsCheck))
+            form = engine.Send(new { action = "verify", field = field.Id, value = field.Value }).Form!;
+        Prepare();
+        if (Icon is null || output is null || Tabs.SelectedItem != OutputTab ||
+            !output.ClipboardText.Contains("Synthetic device issue") || OutputPanel.Children.Count == 0)
+            throw new InvalidOperationException("The icon or prepared native output did not render.");
+        Tabs.SelectedItem = GuidedTab;
+        if (GuidedPanel.Children.Count == 0)
+            throw new InvalidOperationException("Guided Entry did not render.");
+    }
+}

@@ -89,6 +89,8 @@ Windows 默认输出快捷键为 **Ctrl+Alt+X**，macOS 为 **Cmd+Opt+X**。其�
 
 已保存的表单、准备好的结果和预填文件以明文保存。可在启动页清除最近打开的表单，也可在设置中调整或清空最近输出。升级前请退出应用并备份 `library.json`。macOS 数据目录是 `~/Library/Application Support/com.veraflow.desktop/`，Windows 是 `%APPDATA%\com.veraflow.desktop\`。
 
+如需试用以文件为中心的 Windows 原生预览版，请参阅 [Windows 版 VeraFlow](apps/windows/README.md)。
+
 从源码运行需要 Node.js 22.12+、稳定版 Rust 和 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)：
 
 ```sh

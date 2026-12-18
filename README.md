@@ -103,4 +103,6 @@ npm run desktop
 
 Use `npm run dev` for a browser-only preview without native transfer, menu-bar integration, or persistent storage. For isolated **VeraFlow Test** installers, see the [preview guide](docs/source-preview.md) and the `preview-source.*` builds on [Releases](https://github.com/iandorsey00/veraflow/releases). Test builds keep a separate library. [Windows test instructions](docs/windows-testing.md) explain how to try CI artifacts.
 
+For the file-first native Windows preview, see [VeraFlow for Windows](apps/windows/README.md).
+
 VeraFlow © 2026 Ian Dorsey. Open source under the [MIT license](LICENSE). [View the repository on GitHub](https://github.com/iandorsey00/veraflow).
