@@ -326,6 +326,7 @@ export function createBridge(chinese = false) {
         const source = parseSource(request.content);
         return {
           source: {
+            title: source.title,
             workflow: source.workflow,
             csv: source.csv?.file,
             append: source.append?.file,

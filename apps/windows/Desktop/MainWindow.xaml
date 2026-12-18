@@ -49,7 +49,7 @@
       ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recently opened forms">
       <ListBox.ItemTemplate>
        <DataTemplate>
-        <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" Padding="2,5"/>
+        <TextBlock Text="{Binding DisplayName}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" Padding="2,5"/>
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
@@ -86,9 +86,22 @@
      </DockPanel>
      <TabControl x:Name="Tabs" SelectionChanged="TabChanged">
       <TabItem x:Name="ReviewTab" Header="Review">
-       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="FieldsPanel" MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch"/>
-       </ScrollViewer>
+       <Grid>
+        <Grid.RowDefinitions>
+         <RowDefinition Height="*"/>
+         <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+         <StackPanel x:Name="FieldsPanel" MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch"/>
+        </ScrollViewer>
+        <Border x:Name="ReviewOutputActions" Grid.Row="1" Padding="15,10" BorderThickness="0,1,0,0"
+         BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Visibility="Collapsed">
+         <WrapPanel HorizontalAlignment="Right">
+          <Button x:Name="PreviewOutputButton" Click="ReviewPreviewClick" Margin="0,0,8,0">Preview Output</Button>
+          <Button x:Name="CopyOutputButton" Click="ReviewCopyClick" Style="{DynamicResource AccentButtonStyle}">Copy Output</Button>
+         </WrapPanel>
+        </Border>
+       </Grid>
       </TabItem>
       <TabItem x:Name="OutputTab" Header="Output">
        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

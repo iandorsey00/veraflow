@@ -88,7 +88,7 @@ public sealed record FormSnapshot(
     string Title, string? Instructions, string Workflow, bool Snippets, bool ReadOnly,
     Field[] Fields, Choice[] Outputs, string? OutputId, string? OutputInstructions,
     GuidedItem[] Items, FormStep? Step, CsvPosition? Csv);
-public sealed record SourceInfo(string? Workflow, string? Csv, string? Append);
+public sealed record SourceInfo(string? Title, string? Workflow, string? Csv, string? Append);
 public sealed record OutputFile(string Text, string Filename);
 public sealed record OutputSection(string Id, string Label, string Text);
 public sealed record PreparedOutput(

@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -14,7 +15,7 @@ namespace VeraFlow.Windows.Desktop;
 
 public partial class MainWindow : Window
 {
-    private sealed record Editor(Control Control, Func<string?> Value, TextBlock State);
+    private sealed record Editor(Control Control, Func<string?> Value, TextBlock State, Button? Verify);
     private readonly LocalSettings settings;
     private readonly FormEngine engine = new(Chinese);
     private readonly Dictionary<string, Editor> editors = new(StringComparer.Ordinal);
@@ -26,6 +27,7 @@ public partial class MainWindow : Window
     private bool updating;
     private bool closingConfirmed;
     private int guidedIndex;
+    private string? smokeClipboard;
 
     public MainWindow(bool smoke = false)
     {
@@ -48,7 +50,11 @@ public partial class MainWindow : Window
         Shortcut(Key.W, ModifierKeys.Control, CloseForm);
         Shortcut(Key.Enter, ModifierKeys.Control, PrimaryAction);
         Shortcut(Key.E, ModifierKeys.Control | ModifierKeys.Shift, Extract);
-        Loaded += (_, _) => { if (form is null) OpenWelcome.Focus(); };
+        Loaded += async (_, _) =>
+        {
+            if (form is null) OpenWelcome.Focus();
+            if (!smoke) await RestoreRecentTitles();
+        };
     }
 
     private void Translate()
@@ -82,6 +88,10 @@ public partial class MainWindow : Window
         ReviewTab.Header = T("Review", "审阅");
         OutputTab.Header = T("Output", "输出");
         GuidedTab.Header = T("Guided Entry", "引导式填写");
+        PreviewOutputButton.Content = T("Preview Output", "预览输出");
+        CopyOutputButton.Content = T("Copy Output", "复制输出");
+        CopyOutputButton.ToolTip = T("Copy the selected output (Ctrl+Enter)", "复制所选输出（Ctrl+Enter）");
+        AutomationProperties.SetAcceleratorKey(CopyOutputButton, "Ctrl+Enter");
         Previous.Content = T("Previous", "上一步");
         Next.Content = T("Next", "下一步");
     }
@@ -171,7 +181,7 @@ public partial class MainWindow : Window
         Render();
         if (sourcePath is not null)
         {
-            settings.Remember(sourcePath);
+            settings.Remember(sourcePath, snapshot.Title);
             SaveSettings();
         }
         Tabs.SelectedItem = ReviewTab;
@@ -243,7 +253,7 @@ public partial class MainWindow : Window
             if (settings.SelectedProfiles.TryGetValue(oldIdentity, out var selected))
                 settings.SelectedProfiles[identity] = selected;
         }
-        settings.Remember(path);
+        settings.Remember(path, form?.Title);
         dirty = false;
         SaveSettings();
     }
@@ -258,6 +268,30 @@ public partial class MainWindow : Window
         }
         catch (Exception error) { Feedback(error.Message); }
         finally { updating = false; }
+    }
+
+    private async Task RestoreRecentTitles()
+    {
+        var missing = settings.Recent.Where(document => document.Title is null).ToArray();
+        if (missing.Length == 0) return;
+        var chinese = Chinese;
+        var titles = await Task.Run(() =>
+        {
+            var reader = new FormEngine(chinese);
+            return missing.Select(document => (document.Path, Title: document.ReadLocalTitle(reader)))
+                .Where(document => document.Title is not null)
+                .ToDictionary(document => document.Path, document => document.Title, StringComparer.OrdinalIgnoreCase);
+        });
+        if (!IsLoaded) return;
+        var changed = false;
+        for (var i = 0; i < settings.Recent.Count; i++)
+        {
+            var document = settings.Recent[i];
+            if (document.Title is not null || !titles.TryGetValue(document.Path, out var title)) continue;
+            settings.Recent[i] = document with { Title = title };
+            changed = true;
+        }
+        if (changed) SaveSettings();
     }
 
     private void NewClick(object sender, RoutedEventArgs e) => Run(() =>
@@ -294,6 +328,8 @@ public partial class MainWindow : Window
             OutputPicker.ItemsSource = form.Outputs;
             OutputPicker.SelectedItem = form.Outputs.FirstOrDefault(choice => choice.Id == form.OutputId);
             OutputTab.Visibility = GuidedTab.Visibility = form.Snippets ? Visibility.Collapsed : Visibility.Visible;
+            ReviewOutputActions.Visibility = form is { Snippets: false, OutputId: not null }
+                ? Visibility.Visible : Visibility.Collapsed;
             AppendMenu.IsEnabled = !form.ReadOnly;
             CollectionMenu.IsEnabled = ResponseMenu.IsEnabled = RequestsMenu.IsEnabled = !form.ReadOnly;
             var index = form.Csv?.Index ?? form.Step?.Index;
@@ -349,15 +385,16 @@ public partial class MainWindow : Window
             state.Margin = new Thickness(0, 4, 12, 3);
             AutomationProperties.SetLiveSetting(state, AutomationLiveSetting.Polite);
             footer.Children.Add(state);
+            Button? verifyButton = null;
             if (!form.ReadOnly)
             {
-                var verifyButton = Button(T("Verify…", "核对…"), () => Run(() => Verify(field.Id)));
+                verifyButton = Button(T("Verify…", "核对…"), () => Run(() => Verify(field.Id)));
                 AutomationProperties.SetName(verifyButton, $"{T("Verify", "核对")} {field.Label}");
                 footer.Children.Add(verifyButton);
             }
             row.Children.Add(footer);
             FieldsPanel.Children.Add(row);
-            editors.Add(field.Id, new(control, value, state));
+            editors.Add(field.Id, new(control, value, state, verifyButton));
             control.LostKeyboardFocus += (_, _) =>
             {
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -508,7 +545,7 @@ public partial class MainWindow : Window
             return;
         }
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        actions.Children.Add(Button(T("Prepare Output", "准备输出"), () => Run(Prepare)));
+        actions.Children.Add(Button(T("Prepare Output", "准备输出"), () => Run(PrepareOnOutputTab)));
         OutputPanel.Children.Add(actions);
         if (output is not { } ready)
         {
@@ -538,20 +575,62 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Prepare()
+    private PreparedOutput? PrepareOutput()
     {
         CommitEditors();
-        if (form?.OutputId is null) return;
+        if (form is not { Snippets: false, OutputId: not null }) return null;
         output = engine.Send(new { action = "prepare-output" }).Output;
-        Tabs.SelectedItem = OutputTab;
+        return output;
+    }
+
+    private void PrepareOnOutputTab()
+    {
+        if (PrepareOutput() is null) return;
         RenderOutput();
         Feedback(T("Output prepared.", "输出已准备。"));
+    }
+
+    private void CompleteFromReview(bool preview)
+    {
+        PreparedOutput? prepared;
+        try
+        {
+            prepared = PrepareOutput();
+        }
+        catch (FormException)
+        {
+            // Leave the form in place and help the user reach an outstanding field.
+            var field = form?.Fields.FirstOrDefault(candidate => candidate.NeedsValue)
+                ?? form?.Fields.FirstOrDefault(candidate => candidate.NeedsCheck);
+            if (field is not null && editors.TryGetValue(field.Id, out var editor))
+            {
+                var target = field.NeedsCheck ? (Control?)editor.Verify ?? editor.Control : editor.Control;
+                target.BringIntoView();
+                target.Focus();
+            }
+            throw;
+        }
+
+        if (prepared is null) return;
+        if (preview)
+        {
+            Tabs.SelectedItem = OutputTab;
+            OutputTab.Focus();
+            Feedback(T("Output prepared.", "输出已准备。"));
+            return;
+        }
+        TransferOutput(prepared, null);
     }
 
     private void CopyOutput(PreparedOutput ready, OutputSection? section)
     {
         CommitEditors();
         if (ready != output) throw new FormException(T("Prepare the updated output first.", "请先准备更新后的输出。"));
+        TransferOutput(ready, section);
+    }
+
+    private void TransferOutput(PreparedOutput ready, OutputSection? section)
+    {
         CopyText(section?.Text ?? ready.ClipboardText);
         engine.Send(new { action = "transfer", id = section?.Id });
     }
@@ -603,7 +682,8 @@ public partial class MainWindow : Window
 
     private void CopyText(string text)
     {
-        Clipboard.SetText(text, TextDataFormat.UnicodeText);
+        if (smoke) smokeClipboard = text;
+        else Clipboard.SetText(text, TextDataFormat.UnicodeText);
         Feedback(T("Copied to clipboard.", "已复制到剪贴板。"));
     }
 
@@ -741,8 +821,12 @@ public partial class MainWindow : Window
     private void PrimaryAction()
     {
         if (Tabs.SelectedItem == GuidedTab) CopyGuided();
-        else Prepare();
+        else if (Tabs.SelectedItem == ReviewTab) CompleteFromReview(preview: false);
+        else PrepareOnOutputTab();
     }
+
+    private void ReviewCopyClick(object sender, RoutedEventArgs e) => Run(() => CompleteFromReview(preview: false));
+    private void ReviewPreviewClick(object sender, RoutedEventArgs e) => Run(() => CompleteFromReview(preview: true));
 
     private void ResizeRail()
     {
@@ -828,10 +912,17 @@ public partial class MainWindow : Window
     {
         LoadPath(source);
         if (form is null || editors.Count == 0) throw new InvalidOperationException("The window did not render the form.");
+        var recent = RecentList.Items.OfType<RecentForm>().First();
+        if (recent.DisplayName != "Troubleshooting demo" || new RecentForm(source).ReadLocalTitle(engine) != recent.DisplayName)
+            throw new InvalidOperationException("The sidebar should use the declared title for new and existing recent files.");
         var directory = Path.GetDirectoryName(Path.GetFullPath(source))!;
         new SourceDialog(this, engine, settings, null).SmokePaste(
             Files.Read(Path.Combine(directory, "maxhub-access-order-detail-sales-model.vfsp")),
             Files.Read(Path.Combine(directory, "access-order-detail-demo.html")));
+        CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (smokeClipboard is not null || Tabs.SelectedItem != ReviewTab || Status.Text.Length == 0)
+            throw new InvalidOperationException("Copy Output should stay on Review when a required value is missing.");
+
         foreach (var editor in editors.Values)
             if (editor.Control is TextBox box) box.Text = "Synthetic device issue";
         CommitEditors();
@@ -841,9 +932,23 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("The native window did not load.");
         foreach (var field in form.Fields.Where(field => field.NeedsCheck))
             form = engine.Send(new { action = "verify", field = field.Id, value = field.Value }).Form!;
-        Prepare();
-        if (Icon is null || output is null || Tabs.SelectedItem != OutputTab ||
-            !output.ClipboardText.Contains("Synthetic device issue") || OutputPanel.Children.Count == 0)
+
+        CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (!ReviewOutputActions.IsVisible || Tabs.SelectedItem != ReviewTab ||
+            smokeClipboard?.Contains("Synthetic device issue") != true)
+            throw new InvalidOperationException("Copy Output should copy the completed form directly from Review.");
+
+        ((TextBox)editors.Values.First(editor => editor.Control is TextBox).Control).Text = "Updated synthetic issue";
+        var copyShortcut = InputBindings.OfType<KeyBinding>().Single(binding =>
+            binding.Key == Key.Enter && binding.Modifiers == ModifierKeys.Control);
+        ((RoutedCommand)copyShortcut.Command).Execute(null, this);
+        if (Tabs.SelectedItem != ReviewTab || smokeClipboard?.Contains("Updated synthetic issue") != true)
+            throw new InvalidOperationException("The Review shortcut should copy current edits without switching tabs.");
+
+        var previousClipboard = smokeClipboard;
+        PreviewOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (Icon is null || output is null || Tabs.SelectedItem != OutputTab || previousClipboard != smokeClipboard ||
+            !output.ClipboardText.Contains("Updated synthetic issue") || OutputPanel.Children.Count == 0)
             throw new InvalidOperationException("The icon or prepared native output did not render.");
         Tabs.SelectedItem = GuidedTab;
         if (GuidedPanel.Children.Count == 0)

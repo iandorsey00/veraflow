@@ -2,12 +2,35 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using VeraFlow.Windows.Engine;
 
 namespace VeraFlow.Windows.Desktop;
 
-internal sealed record RecentForm(string Path)
+internal sealed record RecentForm(string Path, string? Title = null)
 {
-    public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
+    [JsonIgnore]
+    public string DisplayName => string.IsNullOrWhiteSpace(Title)
+        ? System.IO.Path.GetFileNameWithoutExtension(Path)
+        : Title;
+
+    public string? ReadLocalTitle(FormEngine engine)
+    {
+        try
+        {
+            if (System.IO.Path.GetExtension(Path).ToLowerInvariant() is not (".veraflow" or ".vf") ||
+                System.IO.Path.GetPathRoot(Path) is not { } root ||
+                new DriveInfo(root).DriveType != DriveType.Fixed)
+                return null;
+
+            var content = Files.Read(Path);
+            return engine.Send(new { action = "inspect", content }).Source?.Title ?? DisplayName;
+        }
+        catch (Exception error) when (error is FormException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 }
 
 internal sealed class StoredProfile
@@ -40,10 +63,10 @@ internal sealed class LocalSettings
         Files.Write(SettingsPath, JsonSerializer.Serialize(this));
     }
 
-    public void Remember(string path)
+    public void Remember(string path, string? title)
     {
         Recent.RemoveAll(document => StringComparer.OrdinalIgnoreCase.Equals(document.Path, path));
-        Recent.Insert(0, new(path));
+        Recent.Insert(0, new(path, title));
         if (Recent.Count > 12) Recent.RemoveRange(12, Recent.Count - 12);
     }
 
