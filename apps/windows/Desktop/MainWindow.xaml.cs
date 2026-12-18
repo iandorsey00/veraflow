@@ -911,6 +911,7 @@ public partial class MainWindow : Window
     internal void Smoke(string source)
     {
         LoadPath(source);
+        UpdateLayout();
         if (form is null || editors.Count == 0) throw new InvalidOperationException("The window did not render the form.");
         var recent = RecentList.Items.OfType<RecentForm>().First();
         if (recent.DisplayName != "Troubleshooting demo" || new RecentForm(source).ReadLocalTitle(engine) != recent.DisplayName)
@@ -934,9 +935,12 @@ public partial class MainWindow : Window
             form = engine.Send(new { action = "verify", field = field.Id, value = field.Value }).Form!;
 
         CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        if (!ReviewOutputActions.IsVisible || Tabs.SelectedItem != ReviewTab ||
-            smokeClipboard?.Contains("Synthetic device issue") != true)
-            throw new InvalidOperationException("Copy Output should copy the completed form directly from Review.");
+        if (!ReviewOutputActions.IsVisible)
+            throw new InvalidOperationException("Review did not show its output actions.");
+        if (Tabs.SelectedItem != ReviewTab)
+            throw new InvalidOperationException("Copy Output navigated away from Review.");
+        if (smokeClipboard?.Contains("Synthetic device issue") != true)
+            throw new InvalidOperationException($"Copy Output did not copy the synthetic record. Status: {Status.Text}");
 
         ((TextBox)editors.Values.First(editor => editor.Control is TextBox).Control).Text = "Updated synthetic issue";
         var copyShortcut = InputBindings.OfType<KeyBinding>().Single(binding =>
