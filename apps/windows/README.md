@@ -7,10 +7,10 @@ The native Windows preview shares VeraFlow’s source language and record engine
 Download the x64 ZIP from the [native Windows preview release](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0). Extract the entire ZIP and run **VeraFlow.Windows.exe**. This is an unsigned, self-contained preview for x64 Windows. Keep the files from the ZIP together. An installed copy of VeraFlow Desktop can run alongside it.
 
 - Open `.veraflow`, `.vf`, `.csv`, `.json`, or `.json5` with **Ctrl+O** or by dropping a file into the window. Use **Ctrl+S** to save a prefilled copy.
-- Fill and verify a record under **Review**, then select **Copy Output** or press **Ctrl+Enter** to copy the current output. Choose **Preview Output** to inspect or copy individual sections and save text for iPhone. Use **Guided Entry** to transfer answers one at a time.
+- Fill and verify a record under **Review**, then select **Copy Output** or press **Ctrl+Enter** to copy the current output. **Preview Output** opens a preview below the fields, with section copying and text exports. Use **Guided Entry** to transfer answers one at a time.
 - Use **Tools** to save record JSON, copy a spreadsheet row, or preview an append to CSV. Open a form with linked CSV data to step through its records. Open a snippets file to use its actions.
 - Use **Tools → Collect missing information** to export only the selected questions as JSON. Keep the working copy locally. Reopen it to review an incoming collection response or close an open request.
-- The sidebar shows each recent form’s declared title, or its filename when it has no title. Hover over an entry to see its path. Use **View** to hide or clear the list. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
+- Find recent forms in the welcome sidebar or through **Open Recent** while a form is open. Entries use the declared title or filename, and show the path on hover. Use **View** to hide the welcome list or clear recents. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
 
 ### Test source extraction
 

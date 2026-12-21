@@ -27,7 +27,7 @@
     <MenuItem x:Name="RequestsMenu" Header="Manage open requests…" Click="RequestsClick"/>
    </MenuItem>
    <MenuItem x:Name="ViewMenu" Header="_View">
-    <MenuItem x:Name="RecentsMenu" Header="Recently opened forms" IsCheckable="True" IsChecked="True" Click="RecentsClick"/>
+    <MenuItem x:Name="RecentsMenu" Header="Show recent forms on welcome screen" IsCheckable="True" IsChecked="True" Click="RecentsClick"/>
     <MenuItem x:Name="ClearRecentsMenu" Header="Clear recent forms…" Click="ClearRecentsClick"/>
    </MenuItem>
   </Menu>
@@ -71,6 +71,8 @@
       <TextBlock x:Name="FormTitle" Style="{StaticResource PageTitle}"/>
       <TextBlock x:Name="FormInstructions" Style="{StaticResource Caption}" Margin="0,5,0,3"/>
       <WrapPanel Margin="0,7,0,0">
+       <Button x:Name="OpenButton" Click="OpenClick" Margin="0,0,7,5">Open Form…</Button>
+       <Button x:Name="OpenRecentButton" Click="OpenRecentClick" Margin="0,0,7,5">Open Recent</Button>
        <Button x:Name="ExtractButton" Click="ExtractClick" Margin="0,0,7,5">Extract from source…</Button>
        <Button x:Name="SaveButton" Click="SaveClick" Margin="0,0,7,5">Save Copy…</Button>
        <ComboBox x:Name="OutputPicker" DisplayMemberPath="Label" SelectionChanged="OutputChanged"
@@ -92,7 +94,10 @@
          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-         <StackPanel x:Name="FieldsPanel" MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch"/>
+         <StackPanel MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch">
+          <StackPanel x:Name="FieldsPanel"/>
+          <StackPanel x:Name="ReviewPreviewPanel" Margin="0,10,0,0" Visibility="Collapsed"/>
+         </StackPanel>
         </ScrollViewer>
         <Border x:Name="ReviewOutputActions" Grid.Row="1" Padding="15,10" BorderThickness="0,1,0,0"
          BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Visibility="Collapsed">

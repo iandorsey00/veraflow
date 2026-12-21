@@ -19,9 +19,11 @@ public partial class MainWindow : Window
     private readonly LocalSettings settings;
     private readonly FormEngine engine = new(Chinese);
     private readonly Dictionary<string, Editor> editors = new(StringComparer.Ordinal);
+    private readonly ContextMenu recentMenu = new() { Placement = PlacementMode.Bottom };
     private readonly bool smoke;
     private FormSnapshot? form;
     private PreparedOutput? output;
+    private bool showsReviewPreview;
     private string? path;
     private bool dirty;
     private bool updating;
@@ -42,6 +44,8 @@ public partial class MainWindow : Window
         }
         Translate();
         RecentList.ItemsSource = settings.Recent.ToArray();
+        OpenRecentButton.ContextMenu = recentMenu;
+        OpenRecentButton.ContextMenuOpening += (_, _) => PopulateRecentMenu();
         RecentsMenu.IsChecked = settings.ShowRecent;
         Render();
         if (loadError is not null) Feedback(loadError);
@@ -75,10 +79,12 @@ public partial class MainWindow : Window
         ResponseMenu.Header = T("Import collection _response…", "导入收集回复…");
         RequestsMenu.Header = T("Manage open requests…", "管理开放请求…");
         ViewMenu.Header = T("_View", "视图");
-        RecentsMenu.Header = RecentHeading.Text = T("Recently opened forms", "最近打开的表单");
+        RecentsMenu.Header = T("Show recent forms on welcome screen", "在欢迎页面显示最近打开的表单");
+        RecentHeading.Text = T("Recently opened forms", "最近打开的表单");
         AutomationProperties.SetName(RecentList, RecentHeading.Text);
         ClearRecentsMenu.Header = T("Clear recent forms…", "清除最近打开的表单…");
-        OpenSidebar.Content = OpenWelcome.Content = T("Open Form…", "打开表单…");
+        OpenSidebar.Content = OpenWelcome.Content = OpenButton.Content = T("Open Form…", "打开表单…");
+        OpenRecentButton.Content = T("Open Recent", "打开最近使用的表单");
         WelcomeTitle.Text = T("Open a form", "打开表单");
         WelcomeHelp.Text = T("Open a VeraFlow file or return to a recent form.", "打开核流文件，或返回最近使用的表单。");
         NewWelcome.Content = T("New Form…", "新建表单…");
@@ -175,6 +181,7 @@ public partial class MainWindow : Window
         path = sourcePath;
         form = snapshot;
         output = null;
+        showsReviewPreview = false;
         guidedIndex = 0;
         dirty = newForm;
         editors.Clear();
@@ -266,6 +273,7 @@ public partial class MainWindow : Window
         try
         {
             RecentList.ItemsSource = settings.Recent.ToArray();
+            OpenRecentButton.IsEnabled = settings.Recent.Count > 0;
             if (!smoke) settings.Save();
         }
         catch (Exception error) { Feedback(error.Message); }
@@ -347,6 +355,7 @@ public partial class MainWindow : Window
             if (rebuildFields) BuildFields();
             else UpdateFieldStates();
             RenderOutput();
+            RenderReviewPreview();
             RenderGuided();
         }
         finally { updating = false; }
@@ -397,6 +406,18 @@ public partial class MainWindow : Window
             row.Children.Add(footer);
             FieldsPanel.Children.Add(row);
             editors.Add(field.Id, new(control, value, state, verifyButton));
+            void InvalidatePreview()
+            {
+                if (output is null || updating) return;
+                output = null;
+                RenderReviewPreview();
+            }
+            switch (control)
+            {
+                case TextBox text: text.TextChanged += (_, _) => InvalidatePreview(); break;
+                case ComboBox choices: choices.SelectionChanged += (_, _) => InvalidatePreview(); break;
+                case CheckBox check: check.Click += (_, _) => InvalidatePreview(); break;
+            }
             control.LostKeyboardFocus += (_, _) =>
             {
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -503,6 +524,7 @@ public partial class MainWindow : Window
             : engine.Send(new { action = "step", offset });
         form = reply.Form;
         output = null;
+        showsReviewPreview = false;
         guidedIndex = 0;
         Render();
         Feedback("");
@@ -518,6 +540,7 @@ public partial class MainWindow : Window
             CommitEditors();
             form = engine.Send(new { action = "output", id = choice.Id }).Form;
             output = null;
+            showsReviewPreview = false;
             guidedIndex = 0;
             Render(false);
         }
@@ -536,25 +559,38 @@ public partial class MainWindow : Window
         Run(() => { CommitEditors(); RenderOutput(); RenderGuided(); });
     }
 
-    private void RenderOutput()
+    private void RenderOutput() => RenderOutput(OutputPanel, inReview: false);
+
+    private void RenderReviewPreview()
     {
-        OutputPanel.Children.Clear();
+        PreviewOutputButton.Content = showsReviewPreview ? T("Hide Preview", "隐藏预览") : T("Preview Output", "预览输出");
+        ReviewPreviewPanel.Visibility = showsReviewPreview && form?.OutputId is not null
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (ReviewPreviewPanel.Visibility == Visibility.Visible) RenderOutput(ReviewPreviewPanel, inReview: true);
+        else ReviewPreviewPanel.Children.Clear();
+    }
+
+    private void RenderOutput(StackPanel panel, bool inReview)
+    {
+        panel.Children.Clear();
         if (form is null) return;
-        if (!string.IsNullOrWhiteSpace(form.OutputInstructions)) OutputPanel.Children.Add(Text(form.OutputInstructions, true));
+        if (inReview) panel.Children.Add(Heading(T("Output Preview", "输出预览")));
+        if (!string.IsNullOrWhiteSpace(form.OutputInstructions)) panel.Children.Add(Text(form.OutputInstructions, true));
         if (form.OutputId is null)
         {
-            OutputPanel.Children.Add(Text(T("This step has no output.", "此步骤没有输出。"), true));
+            panel.Children.Add(Text(T("This step has no output.", "此步骤没有输出。"), true));
             return;
         }
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        actions.Children.Add(Button(T("Prepare Output", "准备输出"), () => Run(PrepareOnOutputTab)));
-        OutputPanel.Children.Add(actions);
+        if (!inReview) actions.Children.Add(Button(T("Prepare Output", "准备输出"), () => Run(PrepareOnOutputTab)));
+        panel.Children.Add(actions);
         if (output is not { } ready)
         {
-            OutputPanel.Children.Add(Text(T("Prepare the selected output after checking the form.", "核对表单后，准备所选输出。"), true));
+            if (inReview) actions.Children.Add(Button(T("Refresh Preview", "刷新预览"), () => Run(() => CompleteFromReview(preview: true))));
+            else panel.Children.Add(Text(T("Prepare the selected output after checking the form.", "核对表单后，准备所选输出。"), true));
             return;
         }
-        actions.Children.Add(Button(T("Copy Entire Output", "复制全部输出"), () => Run(() => CopyOutput(ready, null))));
+        if (!inReview) actions.Children.Add(Button(T("Copy Entire Output", "复制全部输出"), () => Run(() => CopyOutput(ready, null))));
         actions.Children.Add(Button(T("Save Output as Text…", "以文本保存输出…"), () => Run(() => SaveOutput(ready, ready.TextFile))));
         if (ready.IphoneFile is { } phone)
             actions.Children.Add(Button(T("Save for iPhone…", "保存供 iPhone 使用…"), () => Run(() => SaveOutput(ready, phone))));
@@ -573,7 +609,7 @@ public partial class MainWindow : Window
             copy.IsEnabled = !string.IsNullOrWhiteSpace(part.Text);
             AutomationProperties.SetName(copy, $"{Copy} {part.Label}");
             row.Children.Add(copy);
-            OutputPanel.Children.Add(row);
+            panel.Children.Add(row);
         }
     }
 
@@ -616,11 +652,17 @@ public partial class MainWindow : Window
         if (prepared is null) return;
         if (preview)
         {
-            Tabs.SelectedItem = OutputTab;
-            OutputTab.Focus();
+            showsReviewPreview = true;
+            RenderReviewPreview();
+            var heading = (FrameworkElement)ReviewPreviewPanel.Children[0];
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (heading.IsVisible) heading.BringIntoView();
+            }));
             Feedback(T("Output prepared.", "输出已准备。"));
             return;
         }
+        if (showsReviewPreview) RenderReviewPreview();
         TransferOutput(prepared, null);
     }
 
@@ -828,12 +870,20 @@ public partial class MainWindow : Window
     }
 
     private void ReviewCopyClick(object sender, RoutedEventArgs e) => Run(() => CompleteFromReview(preview: false));
-    private void ReviewPreviewClick(object sender, RoutedEventArgs e) => Run(() => CompleteFromReview(preview: true));
+    private void ReviewPreviewClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        if (!showsReviewPreview) CompleteFromReview(preview: true);
+        else
+        {
+            showsReviewPreview = false;
+            RenderReviewPreview();
+        }
+    });
 
     private void ResizeRail()
     {
         if (settings is null || Rail is null) return;
-        var show = settings.ShowRecent && (ActualWidth >= 760 || form is null);
+        var show = settings.ShowRecent && form is null;
         Rail.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         RailWidth.Width = new GridLength(show ? (ActualWidth < 760 ? 181 : 230) : 0);
     }
@@ -850,6 +900,25 @@ public partial class MainWindow : Window
         catch (Exception error) { e.Cancel = true; Feedback(error.Message); }
     }
     private void OpenClick(object sender, RoutedEventArgs e) => Run(PickForm);
+    private void OpenRecentClick(object sender, RoutedEventArgs e)
+    {
+        PopulateRecentMenu();
+        recentMenu.PlacementTarget = OpenRecentButton;
+        recentMenu.IsOpen = true;
+    }
+
+    private void PopulateRecentMenu()
+    {
+        recentMenu.Items.Clear();
+        foreach (var recent in settings.Recent)
+        {
+            var title = new TextBlock { Text = recent.DisplayName, MaxWidth = 340, TextTrimming = TextTrimming.CharacterEllipsis };
+            var item = new MenuItem { Header = title, ToolTip = recent.Path };
+            AutomationProperties.SetName(item, recent.DisplayName);
+            item.Click += (_, _) => OpenPath(recent.Path);
+            recentMenu.Items.Add(item);
+        }
+    }
     private void SaveClick(object sender, RoutedEventArgs e) => Run(() => SaveCopy());
     private void CloseClick(object sender, RoutedEventArgs e) => Run(CloseForm);
     private void ExtractClick(object sender, RoutedEventArgs e) => Run(Extract);
@@ -917,7 +986,12 @@ public partial class MainWindow : Window
         if (form is null || editors.Count == 0) throw new InvalidOperationException("The window did not render the form.");
         var recent = RecentList.Items.OfType<RecentForm>().First();
         if (recent.DisplayName != "Troubleshooting demo" || new RecentForm(source).ReadLocalTitle(engine) != recent.DisplayName)
-            throw new InvalidOperationException("The sidebar should use the declared title for new and existing recent files.");
+            throw new InvalidOperationException("Recent forms should use their declared titles.");
+        OpenRecentButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (Rail.IsVisible || !recentMenu.IsOpen ||
+            recentMenu.Items.OfType<MenuItem>().SingleOrDefault()?.Header is not TextBlock { Text: "Troubleshooting demo" })
+            throw new InvalidOperationException("Open Recent should show the title in a popup while the form is open.");
+        recentMenu.IsOpen = false;
         var directory = Path.GetDirectoryName(Path.GetFullPath(source))!;
         new SourceDialog(this, engine, settings, null).SmokePaste(
             Files.Read(Path.Combine(directory, "maxhub-access-order-detail-sales-model.vfsp")),
@@ -953,9 +1027,22 @@ public partial class MainWindow : Window
 
         var previousClipboard = smokeClipboard;
         PreviewOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        if (Icon is null || output is null || Tabs.SelectedItem != OutputTab || previousClipboard != smokeClipboard ||
-            !output.ClipboardText.Contains("Updated synthetic issue") || OutputPanel.Children.Count == 0)
-            throw new InvalidOperationException("The icon or prepared native output did not render.");
+        if (Tabs.SelectedItem != ReviewTab || ReviewPreviewPanel.Visibility != Visibility.Visible ||
+            previousClipboard != smokeClipboard || output?.ClipboardText.Contains("Updated synthetic issue") != true ||
+            ReviewPreviewPanel.Children.Count < 3)
+            throw new InvalidOperationException("Preview Output should render inline without copying or changing tabs.");
+        ((TextBox)editors.Values.First(editor => editor.Control is TextBox).Control).Text = "Another synthetic issue";
+        if (output is not null || ReviewPreviewPanel.Children.OfType<WrapPanel>().Single().Children.Count != 1)
+            throw new InvalidOperationException("Editing a value should invalidate the inline preview.");
+        PreviewOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (ReviewPreviewPanel.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("Hide Preview should collapse the inline output.");
+
+        Tabs.SelectedItem = OutputTab;
+        PrepareOnOutputTab();
+        if (Icon is null || output?.ClipboardText.Contains("Another synthetic issue") != true ||
+            OutputPanel.Children.Count < 2)
+            throw new InvalidOperationException("The icon or dedicated Output view did not render.");
         Tabs.SelectedItem = GuidedTab;
         if (GuidedPanel.Children.Count == 0)
             throw new InvalidOperationException("Guided Entry did not render.");
