@@ -2,6 +2,12 @@
 "VeraFlow Swift" = "VeraFlow 核流 Swift";
 "Forms" = "表单";
 "Open Form…" = "打开表单…";
+"Open Recent" = "打开最近使用的表单";
+"Preview Output" = "预览输出";
+"Output Preview" = "输出预览";
+"Hide Preview" = "隐藏预览";
+"Refresh Preview" = "刷新预览";
+"Copy Output" = "复制输出";
 "Close Form" = "关闭表单";
 "Open a VeraFlow form to review its fields and prepare answers." = "打开 VeraFlow 表单，核对字段并准备答复。";
 "Recently opened forms" = "最近打开的表单";

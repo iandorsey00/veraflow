@@ -16,6 +16,7 @@ final class FormModel: ObservableObject {
     @Published private(set) var preparedOutput: PreparedOutput?
     @Published private(set) var document: URL?
     @Published private(set) var recent: [URL]
+    @Published private var recentTitles: [String: String]
     @Published private(set) var dirty = false
     @Published private(set) var drafts: [String: FieldDraft] = [:]
     @Published var verifying: FormField?
@@ -24,6 +25,7 @@ final class FormModel: ObservableObject {
 
     private let preferences: UserDefaults
     private static let recentKey = "recentFormPaths"
+    private static let recentTitleKey = "recentFormTitles"
     private static let recentLimit = 12
     private var engine: FormEngine?
 
@@ -39,6 +41,8 @@ final class FormModel: ObservableObject {
             if files.count == Self.recentLimit { break }
         }
         recent = files
+        let titles = preferences.dictionary(forKey: Self.recentTitleKey) as? [String: String] ?? [:]
+        recentTitles = titles.filter { seen.contains($0.key) }
     }
 
     private static func canonicalFile(_ url: URL) -> URL {
@@ -52,9 +56,17 @@ final class FormModel: ObservableObject {
         return try engine.request(action, parameters)
     }
 
-    private func remember(_ url: URL) {
+    func recentTitle(for url: URL) -> String {
+        recentTitles[url.path] ?? url.deletingPathExtension().lastPathComponent
+    }
+
+    private func remember(_ url: URL, title: String?) {
         recent = Array(([url] + recent.filter { $0.path != url.path }).prefix(Self.recentLimit))
+        recentTitles[url.path] = title
+        let paths = Set(recent.map(\.path))
+        recentTitles = recentTitles.filter { paths.contains($0.key) }
         preferences.set(recent.map(\.path), forKey: Self.recentKey)
+        preferences.set(recentTitles, forKey: Self.recentTitleKey)
     }
 
     func chooseForm() {
@@ -92,7 +104,7 @@ final class FormModel: ObservableObject {
             dirty = false
             drafts = [:]
             notice = nil
-            remember(file)
+            remember(file, title: form?.title)
         } catch { problem = error.localizedDescription }
     }
 
@@ -110,7 +122,9 @@ final class FormModel: ObservableObject {
 
     func clearRecent() {
         recent = []
+        recentTitles = [:]
         preferences.removeObject(forKey: Self.recentKey)
+        preferences.removeObject(forKey: Self.recentTitleKey)
     }
 
     func selectOutput(_ id: String) {
@@ -161,6 +175,11 @@ final class FormModel: ObservableObject {
             try copyToClipboard(text, to: clipboard)
             notice = String(localized: "Copied to clipboard · \(label)")
         } catch { problem = error.localizedDescription }
+    }
+
+    func copyCurrentOutput(to clipboard: NSPasteboard = .general) {
+        prepareOutput()
+        copyOutput(to: clipboard)
     }
 
     func saveOutput(forIPhone: Bool) {
@@ -246,7 +265,7 @@ final class FormModel: ObservableObject {
             let saved = Self.canonicalFile(file)
             document = saved
             dirty = false
-            remember(saved)
+            remember(saved, title: form?.title)
             notice = String(localized: "Saved a prefilled copy.")
             return true
         } catch {

@@ -61,6 +61,7 @@ struct FormModelTests {
 
         let model = FormModel(preferences: preferences)
         #expect(model.recent.map(\.lastPathComponent) == ["sample.vf", "other.vf"])
+        #expect(model.recentTitle(for: form) == "sample")
     }
 
     @Test func preparedOutputRequiresCurrentVerifiedAnswers() throws {
@@ -72,7 +73,13 @@ struct FormModelTests {
         let preferences = try #require(UserDefaults(suiteName: suiteName))
         defer { preferences.removePersistentDomain(forName: suiteName) }
         let model = FormModel(preferences: preferences, engine: engine)
-        model.open(URL(fileURLWithPath: fixturePath))
+        let fixture = URL(fileURLWithPath: fixturePath)
+        model.open(fixture)
+        let title = try #require(model.form?.title)
+        let savedRecents = FormModel(preferences: preferences)
+        let recent = try #require(savedRecents.recent.first)
+        #expect(savedRecents.recentTitle(for: recent) == title)
+        #expect(title != fixture.deletingPathExtension().lastPathComponent)
 
         model.prepareOutput()
         let output = try #require(model.preparedOutput)
@@ -104,14 +111,16 @@ struct FormModelTests {
         model.problem = nil
 
         model.draftValue("Casey 林", for: name)
-        model.prepareOutput()
+        model.copyCurrentOutput(to: clipboard)
         #expect(model.preparedOutput == nil)
         #expect(model.problem != nil)
+        #expect(clipboard.string(forType: .string) == output.clipboardText)
         model.problem = nil
 
         let edited = try #require(model.form?.fields.first { $0.id == "name" })
         try model.verify(edited, candidate: "Casey 林")
-        model.prepareOutput()
+        model.copyCurrentOutput(to: clipboard)
         #expect(model.preparedOutput?.sections.first?.text == "Casey 林")
+        #expect(clipboard.string(forType: .string)?.contains("Casey 林") == true)
     }
 }

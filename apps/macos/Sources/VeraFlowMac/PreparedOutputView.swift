@@ -4,10 +4,13 @@ import SwiftUI
 struct PreparedOutputView: View {
     @ObservedObject var model: FormModel
     let form: FormSnapshot
+    var inReview = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let label = form.outputs.first(where: { $0.id == form.outputId })?.label {
+            if inReview {
+                Text("Output Preview").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            } else if let label = form.outputs.first(where: { $0.id == form.outputId })?.label {
                 Text(label).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             }
             if let instructions = form.outputInstructions {
@@ -20,18 +23,24 @@ struct PreparedOutputView: View {
                     sectionRow(section)
                 }
             } else {
-                Button("Prepare Output", action: model.prepareOutput)
-                    .buttonStyle(.borderedProminent)
+                if inReview {
+                    Button("Refresh Preview", action: model.prepareOutput)
+                } else {
+                    Button("Prepare Output", action: model.prepareOutput)
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
     }
 
     private func actions(_ output: PreparedOutput) -> some View {
         HStack {
-            Button("Copy Entire Output") { model.copyOutput() }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!output.hasText)
+            if !inReview {
+                Button("Copy Entire Output") { model.copyOutput() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!output.hasText)
+            }
             Menu("Save Output…") {
                 Button("Save Output as Text…") { model.saveOutput(forIPhone: false) }
                 Button("Save for iPhone…") { model.saveOutput(forIPhone: true) }

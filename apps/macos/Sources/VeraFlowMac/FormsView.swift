@@ -9,22 +9,26 @@ struct FormsView: View {
     private enum Page: Hashable {
         case review, output, guided
     }
+    private enum ReviewAnchor: Hashable {
+        case output
+    }
 
     @ObservedObject var model: FormModel
     @ViewState private var page: Page = .review
+    @ViewState private var showsPreview = false
     @FocusState private var focusedField: String?
 
     private var paneBackground: Color { Color(nsColor: .controlBackgroundColor) }
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 190, ideal: 235, max: 310)
-        } detail: {
-            Group {
-                if let form = model.form {
-                    document(form)
-                } else {
+        Group {
+            if let form = model.form {
+                document(form)
+            } else {
+                NavigationSplitView {
+                    sidebar
+                        .navigationSplitViewColumnWidth(min: 190, ideal: 235, max: 310)
+                } detail: {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Forms").font(.system(size: 32, weight: .semibold))
                         Text("Open a VeraFlow form to review its fields and prepare answers.")
@@ -36,17 +40,20 @@ struct FormsView: View {
                     .padding(28)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+                .navigationSplitViewStyle(.balanced)
             }
-            .background(paneBackground)
         }
-        .navigationSplitViewStyle(.balanced)
+        .background(paneBackground)
         .buttonStyle(.bordered)
         .onChange(of: model.document) { _ in
             page = .review
+            showsPreview = false
         }
         .onChange(of: model.form?.outputId) { outputID in
+            showsPreview = false
             if outputID == nil { page = .review }
         }
+        .onChange(of: model.form?.step?.index) { _ in showsPreview = false }
         .sheet(item: $model.verifying) { field in
             FieldVerification(field: field) { try model.verify(field, candidate: $0) }
         }
@@ -77,7 +84,7 @@ struct FormsView: View {
                         let selected = file == model.document
                         Button { model.open(file) } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(file.deletingPathExtension().lastPathComponent)
+                                Text(model.recentTitle(for: file))
                                     .lineLimit(2)
                                 Text(file.deletingLastPathComponent().lastPathComponent)
                                     .font(.caption)
@@ -89,6 +96,7 @@ struct FormsView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help(file.path)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .listRowBackground(
                             RoundedRectangle(cornerRadius: 8)
@@ -134,6 +142,16 @@ struct FormsView: View {
                         Text(instructions).foregroundStyle(.secondary)
                     }
                     HStack {
+                        Button("Open Form…", action: model.chooseForm)
+                        Menu("Open Recent") {
+                            ForEach(model.recent, id: \.self) { file in
+                                Button { model.open(file) } label: {
+                                    Text(model.recentTitle(for: file))
+                                }
+                                .help(file.path)
+                            }
+                        }
+                        .disabled(model.recent.isEmpty)
                         Button("Save Copy…") { model.saveCopy() }
                         Button("Close Form", action: model.closeForm)
                     }
@@ -189,6 +207,11 @@ struct FormsView: View {
                         if form.fields.isEmpty {
                             Text("No fields to review.").foregroundStyle(.secondary)
                         }
+                        if showsPreview && form.outputId != nil {
+                            Divider()
+                            PreparedOutputView(model: model, form: form, inReview: true)
+                                .id(ReviewAnchor.output)
+                        }
                     }
                 }
                 .padding(28)
@@ -201,23 +224,51 @@ struct FormsView: View {
                 }
                 if let next { scroll.scrollTo(next) }
             }
+            .onChange(of: showsPreview) { visible in
+                if visible { scroll.scrollTo(ReviewAnchor.output, anchor: .top) }
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.notice != nil || model.dirty || !model.drafts.isEmpty {
-                VStack(spacing: 0) {
+            let reviewActions = page == .review && form.outputId != nil
+            let hasEdits = model.dirty || !model.drafts.isEmpty
+            if reviewActions || model.notice != nil || hasEdits {
+                VStack(spacing: 8) {
                     Divider()
-                    HStack {
-                        if let notice = model.notice { Text(notice) }
-                        Spacer()
-                        if model.dirty || !model.drafts.isEmpty { Text("Unsaved changes") }
+                    if reviewActions {
+                        HStack {
+                            Spacer()
+                            Button(action: togglePreview) {
+                                if showsPreview { Text("Hide Preview") }
+                                else { Text("Preview Output") }
+                            }
+                            Button("Copy Output") { model.copyCurrentOutput() }
+                                .buttonStyle(.borderedProminent)
+                                .keyboardShortcut(.return, modifiers: .command)
+                        }
                     }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 10)
+                    if model.notice != nil || hasEdits {
+                        HStack {
+                            if let notice = model.notice { Text(notice) }
+                            Spacer()
+                            if hasEdits { Text("Unsaved changes") }
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 10)
                 .background(paneBackground)
             }
+        }
+    }
+
+    private func togglePreview() {
+        if showsPreview {
+            showsPreview = false
+        } else {
+            model.prepareOutput()
+            showsPreview = model.preparedOutput != nil
         }
     }
 

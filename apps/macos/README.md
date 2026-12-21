@@ -1,8 +1,8 @@
 # VeraFlow Swift for macOS
 
-The native preview uses the VeraData control styles for file-based forms. Open a form from Finder or the file picker, or reopen it through **Recently opened forms**. In **Review**, type directly into the fields and move between them with Tab and Shift-Tab. Use the arrow keys on a focused choice field, or open its menu with the pointer. Use the checkmark beside an answer for independent verification. **Output** prepares rendered text, and **Guided Entry** presents the answers in destination order. Save responses and verification to a new prefilled form with **Save Copy…**.
+The native preview uses the VeraData control styles for file-based forms. Open a form from Finder or the file picker. Find previous forms on the welcome screen or in **Open Recent** while a form is open. In **Review**, type directly into the fields and move between them with Tab and Shift-Tab. Use the arrow keys on a focused choice field, or open its menu with the pointer. Use the checkmark beside an answer for independent verification. **Guided Entry** presents the answers in destination order. Save responses and verification to a new prefilled form with **Save Copy…**.
 
-SwiftUI draws the app. A bundled JavaScriptCore engine uses VeraFlow's shared TypeScript parser, record handling, verification and Guided Entry rules. The running app loads the engine locally in its own process. The recent list stores file paths. Saving a copy writes the working record on request.
+SwiftUI draws the app. A bundled JavaScriptCore engine uses VeraFlow's shared TypeScript parser, record handling, verification and Guided Entry rules. The recent list stores file paths and declared titles locally. Forms without a cached title use the filename until they are reopened. Saving a copy writes the working record on request.
 
 ## Build and run
 
@@ -19,17 +19,17 @@ The package runner builds the shared engine and assembles an ad hoc signed appli
 
 ## Prepare and save an output
 
-Select the named output for the current step, open **Output**, and choose **Prepare Output**. Resolve any missing values or verification checks in **Review**. Changes to answers, verification, the selected output, or the step clear the prepared text.
+Select the named output for the current step. In **Review**, use **Preview Output** to see the rendered sections below the fields, or **Copy Output** (Command-Return) to copy the current result. Resolve any missing values or verification checks in **Review**. Editing an answer clears the prepared text until you refresh the preview. The **Output** tab also has **Prepare Output** for a dedicated view.
 
 Copy a section on its own, or choose **Copy Entire Output** to join sections with the form's configured separator. Under **Save Output…**, choose **Save Output as Text…** for standard UTF-8 text or **Save for iPhone…** for UTF-8 text with a label on every nonempty section, including single-section outputs. Transfer the file through AirDrop or a private folder you can access on your phone.
 
 ## Review the native workflow
 
-1. Open `examples/source/guided-entry/renter-prepared.vf` with **Open Form…**. Check that the recent sidebar, field labels and existing verification are visible. The renter data is fictional.
+1. Open `examples/source/guided-entry/renter-prepared.vf` with **Open Form…**. Confirm that **Open Recent** shows the form title and that the fields show their existing verification. The renter data is fictional.
 2. Edit the name and press Tab to move to the email field. Use Shift-Tab to go back. Open **Guided Entry** and confirm that the edited name requires verification. In **Review**, compare the name with a deliberately different value, then with the independently confirmed value.
 3. In **Guided Entry**, copy and advance through the first three answers. Paste into a local text editor to check Unicode and leading zeros. Confirm that Lease duration and the contact checkpoint present manual instructions. Check Command-Return, keyboard traversal and dark mode.
 4. **Save Copy…** to a new filename. Close the form and reopen the copy from the sidebar. Confirm that the updated answer and its successful verification persist. Open the original and confirm its existing answers are still there.
 5. Open `examples/source/housing-application.vf` to check step navigation. Use the system's Simplified Chinese app language to review the localized controls.
-6. Reopen the fictional renter form and prepare **Output**. Check that the first sections are Full name, Phone, and Email. Copy one section and then the entire output into a local text editor. Save both text formats, then edit the name and check that preparation requires verification again. In `examples/source/mobile-workshop.vf`, prepare the on-site equipment output and check that its iPhone export includes the label **Borrow a laptop?**.
+6. Reopen the fictional renter form and choose **Preview Output** from **Review**. Check that the first sections are Full name, Phone, and Email, and that Review stays selected. Copy one section and then the entire output into a local text editor. Save both text formats, then edit the name and check that preparation requires verification again. In `examples/source/mobile-workshop.vf`, prepare the on-site equipment output and check that its iPhone export includes the label **Borrow a laptop?**.
 
 CSV and append workflows, snippet collections, browser automation, and the legacy library remain available in VeraFlow Desktop. Use the native preview for file-based forms and manual Guided Entry.
