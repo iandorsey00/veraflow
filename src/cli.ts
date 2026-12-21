@@ -1,9 +1,9 @@
 import { createReadStream } from "node:fs";
 import { link, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse, resolve } from "node:path";
-import { version } from "../package.json";
 import {
   CliError,
+  cliVersion,
   diagnostic,
   formatVersion,
   helpCatalog,
@@ -11,7 +11,6 @@ import {
   outputFormats,
   parseCommand,
 } from "./cli-options";
-import { savePdf } from "./cli-pdf";
 import { compareSourceText } from "./core/batch";
 import {
   candidateFields,
@@ -75,6 +74,8 @@ import {
   readReviewedRecord,
   validatedRecord,
 } from "./core/interoperability";
+
+declare const __VERAFLOW_CLI_PREVIEW_VERSION__: string;
 
 type Form = Awaited<ReturnType<typeof readForm>>;
 
@@ -361,8 +362,8 @@ async function main(args: string[]) {
     operands: [first, second, third],
   } = parseCommand(args);
   if (values.version) {
-    if (values.json) json({ version });
-    else console.log(version);
+    if (values.json) json({ version: cliVersion });
+    else console.log(cliVersion);
     return;
   }
   if (values.help || !name) {
@@ -370,24 +371,26 @@ async function main(args: string[]) {
     else console.log(helpText(name));
     return;
   }
-  if (name === "workflow-doctor") {
-    const { formatWorkflowDoctor, workflowDoctor } =
-      await import("./workflow/doctor");
-    const report = await workflowDoctor(values.state, values.live === true);
-    if (values.json) json(report);
-    else console.log(formatWorkflowDoctor(report));
-    return;
-  }
-  if (name.startsWith("workflow-")) {
-    const { runWorkflowCommand } = await import("./workflow/cli");
-    await runWorkflowCommand(
-      name,
-      [first, second, third],
-      values,
-      readText,
-      json,
-    );
-    return;
+  if (typeof __VERAFLOW_CLI_PREVIEW_VERSION__ === "undefined") {
+    if (name === "workflow-doctor") {
+      const { formatWorkflowDoctor, workflowDoctor } =
+        await import("./workflow/doctor");
+      const report = await workflowDoctor(values.state, values.live === true);
+      if (values.json) json(report);
+      else console.log(formatWorkflowDoctor(report));
+      return;
+    }
+    if (name.startsWith("workflow-")) {
+      const { runWorkflowCommand } = await import("./workflow/cli");
+      await runWorkflowCommand(
+        name,
+        [first, second, third],
+        values,
+        readText,
+        json,
+      );
+      return;
+    }
   }
   switch (name) {
     case "inspect":
@@ -689,7 +692,11 @@ async function main(args: string[]) {
         second === undefined ? undefined : first,
       );
       const outputs = renderedOutputs(session, form.source, ids);
-      if (destination !== undefined) {
+      if (
+        typeof __VERAFLOW_CLI_PREVIEW_VERSION__ === "undefined" &&
+        destination !== undefined
+      ) {
+        const { savePdf } = await import("./cli-pdf");
         await savePdf(
           sectionText(outputs[0].sections),
           destination,

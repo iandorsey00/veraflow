@@ -3,6 +3,13 @@ import { version } from "../package.json";
 import { SourceSyntaxError } from "./core/source";
 import { en } from "./locales/en";
 
+declare const __VERAFLOW_CLI_PREVIEW_VERSION__: string;
+export const previewVersion =
+  typeof __VERAFLOW_CLI_PREVIEW_VERSION__ === "string"
+    ? __VERAFLOW_CLI_PREVIEW_VERSION__
+    : undefined;
+export const cliVersion = previewVersion ?? version;
+
 const options = {
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "V" },
@@ -355,6 +362,10 @@ export class CliError extends Error {
   }
 }
 
+function needsSourceCheckout(name: string) {
+  return name === "pdf" || name.startsWith("workflow-");
+}
+
 export function parseCommand(args: string[]) {
   const { positionals, values } = parseArgs({
     args,
@@ -366,6 +377,11 @@ export function parseCommand(args: string[]) {
     throw new CliError(
       "unknownCommand",
       `Unknown command ${JSON.stringify(command)}. See --help.`,
+    );
+  if (previewVersion && command && needsSourceCheckout(command))
+    throw new CliError(
+      "sourceCheckoutRequired",
+      "Use the VeraFlow source CLI for PDF conversion and workflow commands.",
     );
   const name = command as keyof typeof commands | undefined;
   const definition: Command | undefined = name ? commands[name] : undefined;
@@ -418,34 +434,42 @@ function usage(name: keyof typeof commands) {
   ].join(" ");
 }
 
+function helpCommands(name?: keyof typeof commands) {
+  if (name) return [name];
+  return (Object.keys(commands) as (keyof typeof commands)[]).filter(
+    (command) => !previewVersion || !needsSourceCheckout(command),
+  );
+}
+
 export function helpText(name?: keyof typeof commands) {
-  const all = name
-    ? [name]
-    : (Object.keys(commands) as (keyof typeof commands)[]);
-  return `VeraFlow ${version}
+  const label = previewVersion ? "VeraFlow CLI preview" : "VeraFlow";
+  const extendedHelp = previewVersion
+    ? "Use the VeraFlow source CLI for PDF conversion and workflow commands."
+    : `pdf reads from stdin only with --output and requires --force for replacement.
+Workflow commands use a local state directory. Set --state to use a separate workspace.
+Use only trusted forms and data with PDF conversion.`;
+  return `${label} ${cliVersion}
 
 Usage
-${all.map((key) => `  ${usage(key)}\n    ${commands[key].description}`).join("\n")}
+${helpCommands(name)
+  .map((key) => `  ${usage(key)}\n    ${commands[key].description}`)
+  .join("\n")}
 
 Use - for one data input to read UTF-8 from stdin. Form files are read from disk.
 Use --help --json for a command catalog and --json-errors for JSON on stderr.
 Use --version to print the installed version.
 Multi-output forms need --output-id unless they declare a default or you use --all.
 render defaults to text. Use --format json for named sections or --all.
-pdf reads from stdin only with --output and requires --force for replacement.
-Workflow commands use a local state directory. Set --state to use a separate workspace.
-Use only trusted forms and data with PDF conversion.`;
+${extendedHelp}`;
 }
 
 export function helpCatalog(name?: keyof typeof commands) {
-  const all = name
-    ? [name]
-    : (Object.keys(commands) as (keyof typeof commands)[]);
   return {
     format: "veraflow-cli",
     version: formatVersion,
-    appVersion: version,
-    commands: all.map((key) => {
+    appVersion: cliVersion,
+    ...(previewVersion && { engineVersion: version }),
+    commands: helpCommands(name).map((key) => {
       const command: Command = commands[key];
       return {
         name: key,

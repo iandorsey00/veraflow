@@ -1,0 +1,89 @@
+name: Standalone CLI
+on:
+  push:
+    paths:
+      - "apps/cli/**"
+      - "scripts/build-cli-preview.mjs"
+      - "scripts/test-cli-preview.mjs"
+      - "src/cli*.ts"
+      - "src/core/**"
+      - "src/locales/**"
+      - "package*.json"
+      - "LICENSE"
+      - ".github/workflows/standalone-cli.yml"
+  pull_request:
+    paths:
+      - "apps/cli/**"
+      - "scripts/build-cli-preview.mjs"
+      - "scripts/test-cli-preview.mjs"
+      - "src/cli*.ts"
+      - "src/core/**"
+      - "src/locales/**"
+      - "package*.json"
+      - "LICENSE"
+      - ".github/workflows/standalone-cli.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows-x64
+          - runner: macos-latest
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x64
+          - runner: ubuntu-latest
+            target: linux-x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: apps/cli/package.json
+          cache: npm
+      - run: npm ci
+      - name: Build the standalone executable
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          actual=$(node -p '(({win32:"windows",darwin:"macos"})[process.platform] ?? process.platform) + "-" + process.arch')
+          test "$actual" = "$TARGET"
+          node scripts/build-cli-preview.mjs
+      - name: Verify the archived executable
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./apps/cli/package.json").version')
+          stem="VeraFlow-CLI-v$version-$TARGET"
+          mkdir -p artifacts extracted
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export VERAFLOW_ARCHIVE="artifacts/$stem.zip"
+            pwsh -NoProfile -Command 'Compress-Archive -Path apps/cli/.build/package/* -DestinationPath $env:VERAFLOW_ARCHIVE; Expand-Archive -LiteralPath $env:VERAFLOW_ARCHIVE -DestinationPath extracted'
+            node scripts/test-cli-preview.mjs extracted/veraflow.exe
+          else
+            export VERAFLOW_ARCHIVE="artifacts/$stem.tar.gz"
+            tar -czf "$VERAFLOW_ARCHIVE" -C apps/cli/.build/package .
+            tar -xzf "$VERAFLOW_ARCHIVE" -C extracted
+            node scripts/test-cli-preview.mjs extracted/veraflow
+          fi
+          node -e 'const f=process.env.VERAFLOW_ARCHIVE; const digest=require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(f)).digest("hex"); console.log(digest + "  " + require("node:path").basename(f))' > artifacts/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-CLI-${{ matrix.target }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
