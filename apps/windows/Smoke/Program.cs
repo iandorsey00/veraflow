@@ -32,9 +32,17 @@ const string formSource = """
     {{/section}}
     """;
 Open(formSource);
+var incompletePreview = Send(new { action = "preview-output" });
+Check(incompletePreview.Output is null &&
+    incompletePreview.OutputPreview?.Sections[0].Tokens.Single() is { Text: "{{ID}}", Missing: true } &&
+    incompletePreview.OutputPreview.Sections[1].Tokens.All(token => !token.Missing),
+    "The draft preview should mark required placeholders and leave blank optional fields alone.");
 Send(new { action = "edit", values = Values(("ID", "001234")) });
 Reject(new { action = "prepare-output" }, "An unverified identifier passed output preparation.");
-Reject(new { action = "preview-output" }, "An unverified identifier appeared in the preview.");
+var uncheckedPreview = Send(new { action = "preview-output" });
+Check(uncheckedPreview.Output is null &&
+    uncheckedPreview.OutputPreview?.Sections[0].Tokens.Single() is { Text: "001234", Missing: false },
+    "An unverified answer should be visible as a draft while prepared output remains blocked.");
 Check(Send(new { action = "verify", field = "ID", value = "001234" }).Matched == true, "Verification failed.");
 var prepared = Send(new { action = "prepare-output" }).Output!;
 Check(Send(new { action = "preview-output" }).Output!.ClipboardText == prepared.ClipboardText,

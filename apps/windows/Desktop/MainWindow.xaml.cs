@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -25,6 +26,7 @@ public partial class MainWindow : Window
     private readonly bool smoke;
     private FormSnapshot? form;
     private PreparedOutput? output;
+    private OutputPreview? outputPreview;
     private bool? reviewPreviewPreference;
     private bool previewNeedsCommit;
     private string? previewProblem;
@@ -183,6 +185,7 @@ public partial class MainWindow : Window
         path = sourcePath;
         form = snapshot;
         output = null;
+        outputPreview = null;
         reviewPreviewPreference = null;
         previewNeedsCommit = false;
         guidedIndex = 0;
@@ -228,6 +231,7 @@ public partial class MainWindow : Window
         path = null;
         dirty = false;
         output = null;
+        outputPreview = null;
         previewNeedsCommit = false;
         editors.Clear();
         Feedback("");
@@ -576,7 +580,11 @@ public partial class MainWindow : Window
         });
     }
 
-    private void RenderOutput() => RenderOutput(OutputPanel, inReview: false);
+    private void RenderOutput()
+    {
+        if (Tabs.SelectedItem == OutputTab) RefreshOutputPreview();
+        RenderOutput(OutputPanel, inReview: false);
+    }
 
     private void RenderReviewPreview()
     {
@@ -594,13 +602,28 @@ public partial class MainWindow : Window
             ReviewPreviewPanel.Children.Clear();
             return;
         }
+        if (Tabs.SelectedItem == ReviewTab) RefreshOutputPreview();
+        RenderOutput(ReviewPreviewPanel, inReview: true);
+    }
+
+    private void RefreshOutputPreview()
+    {
+        if (form is not { Snippets: false, OutputId: not null } || previewNeedsCommit) return;
         previewProblem = null;
-        if (output is null && !previewNeedsCommit)
+        if (output is null)
         {
-            try { output = engine.Send(new { action = "preview-output" }).Output; }
+            outputPreview = null;
+            try
+            {
+                var reply = engine.Send(new { action = "preview-output" });
+                output = reply.Output;
+                outputPreview = reply.OutputPreview;
+            }
             catch (FormException error) { previewProblem = error.Message; }
         }
-        RenderOutput(ReviewPreviewPanel, inReview: true);
+        if (output is { } ready)
+            outputPreview = new(ready.Sections.Select(section =>
+                new OutputPreviewSection(section.Label, [new(section.Text, false)])).ToArray());
     }
 
     private void RenderOutput(StackPanel panel, bool inReview)
@@ -616,19 +639,15 @@ public partial class MainWindow : Window
         }
         if (output is not { } ready)
         {
-            if (inReview)
-            {
-                var state = previewNeedsCommit ? T("Finish editing the field to refresh the preview.", "完成字段编辑以刷新预览。")
-                    : previewProblem ?? T("Fill in the form to see its output.", "填写表单以查看输出。");
-                var hint = Text(state, true);
-                AutomationProperties.SetLiveSetting(hint, AutomationLiveSetting.Polite);
-                panel.Children.Add(hint);
-            }
-            else
-            {
+            var state = previewNeedsCommit ? T("Finish editing the field to refresh the preview.", "完成字段编辑以刷新预览。")
+                : outputPreview?.Notice ?? previewProblem ?? T("Fill in the form to see its output.", "填写表单以查看输出。");
+            var hint = Text(state, true);
+            AutomationProperties.SetLiveSetting(hint, AutomationLiveSetting.Polite);
+            panel.Children.Add(hint);
+            if (!inReview)
                 panel.Children.Add(Button(T("Prepare Output", "准备输出"), () => Run(PrepareOnOutputTab)));
-                panel.Children.Add(Text(T("Prepare the selected output after checking the form.", "核对表单后，准备所选输出。"), true));
-            }
+            if (outputPreview is { } draft)
+                RenderOutputPlaceholders(panel, draft);
             return;
         }
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
@@ -654,6 +673,28 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(copy, $"{Copy} {part.Label}");
             row.Children.Add(copy);
             panel.Children.Add(row);
+        }
+    }
+
+    private static void RenderOutputPlaceholders(StackPanel panel, OutputPreview draft)
+    {
+        foreach (var section in draft.Sections)
+        {
+            panel.Children.Add(Heading(section.Label));
+            var text = Text("");
+            text.Margin = new Thickness(0, 0, 0, 14);
+            foreach (var token in section.Tokens)
+            {
+                var run = new Run(token.Text);
+                if (token.Missing)
+                {
+                    run.SetResourceReference(TextElement.BackgroundProperty, SystemColors.InfoBrushKey);
+                    run.SetResourceReference(TextElement.ForegroundProperty, SystemColors.InfoTextBrushKey);
+                    run.FontWeight = FontWeights.SemiBold;
+                }
+                text.Inlines.Add(run);
+            }
+            panel.Children.Add(text);
         }
     }
 
@@ -1021,8 +1062,10 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Open Recent should show the title in a popup while the form is open.");
         recentMenu.IsOpen = false;
         if (!ReviewPreviewHost.IsVisible || Grid.GetColumn(ReviewPreviewHost) != 1 ||
-            PreviewColumn.ActualWidth <= 0 || output is not null)
-            throw new InvalidOperationException("A wide Review should show an empty preview beside an incomplete form.");
+            PreviewColumn.ActualWidth <= 0 || output is not null ||
+            !ReviewPreviewPanel.Children.OfType<TextBlock>().SelectMany(text => text.Inlines.OfType<Run>())
+                .Any(run => run.Text == "{{Issue}}" && run.FontWeight == FontWeights.SemiBold))
+            throw new InvalidOperationException("A wide Review should show a highlighted placeholder beside the incomplete form.");
         var directory = Path.GetDirectoryName(Path.GetFullPath(source))!;
         new SourceDialog(this, engine, settings, null).SmokePaste(
             Files.Read(Path.Combine(directory, "maxhub-access-order-detail-sales-model.vfsp")),
@@ -1030,6 +1073,11 @@ public partial class MainWindow : Window
         CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         if (smokeClipboard is not null || Tabs.SelectedItem != ReviewTab || Status.Text.Length == 0)
             throw new InvalidOperationException("Copy Output should stay on Review when a required value is missing.");
+        ((TextBox)editors["Issue"].Control).Text = "Synthetic device issue";
+        CommitEditors();
+        if (output is not null || outputPreview?.Sections.SelectMany(section => section.Tokens)
+            .Count(token => token.Missing) != 2 || ReviewPreviewPanel.Children.OfType<WrapPanel>().Any())
+            throw new InvalidOperationException("A partially completed form should show its remaining placeholders without export actions.");
 
         foreach (var editor in editors.Values)
             if (editor.Control is TextBox box) box.Text = "Synthetic device issue";
@@ -1062,8 +1110,9 @@ public partial class MainWindow : Window
             ReviewPreviewPanel.Children.Count < 3)
             throw new InvalidOperationException("The preview should render the updated output in Review.");
         ((TextBox)editors.Values.First(editor => editor.Control is TextBox).Control).Text = "Another synthetic issue";
-        if (output is not null || ReviewPreviewPanel.Children.OfType<WrapPanel>().Any())
-            throw new InvalidOperationException("Editing a value should clear the stale preview.");
+        if (output is not null || ReviewPreviewPanel.Children.OfType<WrapPanel>().Any() ||
+            ReviewPreviewPanel.Children.Count < 3)
+            throw new InvalidOperationException("An edit should keep the draft visible and pause the export actions.");
         CommitEditors();
         if (output?.ClipboardText.Contains("Another synthetic issue") != true ||
             smokeClipboard?.Contains("Updated synthetic issue") != true)

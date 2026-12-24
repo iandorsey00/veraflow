@@ -21,6 +21,7 @@ import {
   noteStepTransfer,
   prepareSections,
   prepareWorkflow,
+  previewSections,
   sectionText,
   spreadsheetRow,
   startSession,
@@ -419,7 +420,22 @@ export function createBridge(chinese = false) {
       case "prepare-output": {
         if (!s.outputId) throw Error("missingValue");
         const output = selectedSourceOutput(s);
-        const parts = prepareSections(s);
+        let parts: ReturnType<typeof prepareSections>;
+        try {
+          parts = prepareSections(s);
+        } catch (error) {
+          if (request.action !== "preview-output" || !(error instanceof Error))
+            throw error;
+          return {
+            outputPreview: {
+              notice: message(error.message),
+              sections: previewSections(s.template, s).map((part) => ({
+                label: "label" in part ? part.label : part.key,
+                tokens: part.parts,
+              })),
+            },
+          };
+        }
         if (request.action === "prepare-output") noteStepPrepared(s);
         const phone = parts.filter(({ text }) => text.trim());
         return {

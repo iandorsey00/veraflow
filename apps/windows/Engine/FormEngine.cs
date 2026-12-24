@@ -91,6 +91,9 @@ public sealed record FormSnapshot(
 public sealed record SourceInfo(string? Title, string? Workflow, string? Csv, string? Append);
 public sealed record OutputFile(string Text, string Filename);
 public sealed record OutputSection(string Id, string Label, string Text);
+public sealed record OutputPreviewToken(string Text, bool Missing);
+public sealed record OutputPreviewSection(string Label, OutputPreviewToken[] Tokens);
+public sealed record OutputPreview(OutputPreviewSection[] Sections, string? Notice = null);
 public sealed record PreparedOutput(
     string Id, string Label, OutputSection[] Sections, string ClipboardText, OutputFile TextFile, OutputFile? IphoneFile);
 public sealed record Profile(string Id, string Name, string[] Keys);
@@ -108,4 +111,4 @@ public sealed record EngineReply(
     PreparedOutput? Output, string? Content, string? Filename, Profile? Profile, SourcePreview? Preview,
     Candidate[]? Candidates, AppendPlan? Append, string[]? Required,
     CollectionQuestion[]? Questions, CollectionChange[]? CollectionChanges, CollectionRequest[]? CollectionRequests,
-    OutputFile? CollectionFile);
+    OutputFile? CollectionFile, OutputPreview? OutputPreview);
