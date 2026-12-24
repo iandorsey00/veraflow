@@ -46,7 +46,6 @@ internal sealed class LocalSettings
     public List<RecentForm> Recent { get; set; } = [];
     public Dictionary<string, StoredProfile> Profiles { get; set; } = new();
     public Dictionary<string, string> SelectedProfiles { get; set; } = new();
-    public bool ShowRecent { get; set; } = true;
     private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeraFlow", "WindowsPreview");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");

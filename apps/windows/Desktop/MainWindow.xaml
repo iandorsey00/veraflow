@@ -1,7 +1,7 @@
 <Window x:Class="VeraFlow.Windows.Desktop.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="VeraFlow" Width="1080" Height="750" MinWidth="540" MinHeight="460"
+ Title="VeraFlow for Windows" Width="1080" Height="750" MinWidth="540" MinHeight="460"
  Icon="/VeraFlow.ico" AllowDrop="True" Drop="OnDrop" Closing="OnClosing"
  SizeChanged="OnResize" UseLayoutRounding="True">
  <DockPanel>
@@ -27,41 +27,23 @@
     <MenuItem x:Name="RequestsMenu" Header="Manage open requests…" Click="RequestsClick"/>
    </MenuItem>
    <MenuItem x:Name="ViewMenu" Header="_View">
-    <MenuItem x:Name="RecentsMenu" Header="Show recent forms on welcome screen" IsCheckable="True" IsChecked="True" Click="RecentsClick"/>
     <MenuItem x:Name="ClearRecentsMenu" Header="Clear recent forms…" Click="ClearRecentsClick"/>
+   </MenuItem>
+   <MenuItem x:Name="HelpMenu" Header="_Help">
+    <MenuItem x:Name="AboutMenu" Header="_About VeraFlow…" Click="AboutClick"/>
    </MenuItem>
   </Menu>
   <StatusBar DockPanel.Dock="Bottom">
    <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
   </StatusBar>
-  <Grid>
-   <Grid.ColumnDefinitions>
-    <ColumnDefinition x:Name="RailWidth" Width="230"/>
-    <ColumnDefinition Width="*"/>
-   </Grid.ColumnDefinitions>
-   <Border x:Name="Rail" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
-    <DockPanel Margin="16,18">
-     <StackPanel DockPanel.Dock="Top">
-      <TextBlock x:Name="RecentHeading" Text="Recently opened forms" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,12"/>
-      <Button x:Name="OpenSidebar" Click="OpenClick" HorizontalAlignment="Left" Margin="0,0,0,12">Open Form…</Button>
-     </StackPanel>
-     <ListBox x:Name="RecentList" BorderThickness="0" SelectionChanged="RecentSelected"
-      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recently opened forms">
-      <ListBox.ItemTemplate>
-       <DataTemplate>
-        <TextBlock Text="{Binding DisplayName}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" Padding="2,5"/>
-       </DataTemplate>
-      </ListBox.ItemTemplate>
-     </ListBox>
-    </DockPanel>
-   </Border>
-   <Grid Grid.Column="1" Margin="24,18,24,0">
+   <Grid Margin="24,18,24,0">
     <Grid x:Name="Welcome">
      <StackPanel MaxWidth="530" VerticalAlignment="Center" HorizontalAlignment="Left">
       <TextBlock x:Name="WelcomeTitle" Text="Open a form" Style="{StaticResource PageTitle}"/>
       <TextBlock x:Name="WelcomeHelp" Text="Open a VeraFlow file or return to a recent form." Style="{StaticResource Caption}" Margin="0,7,0,16"/>
       <WrapPanel>
        <Button x:Name="OpenWelcome" Click="OpenClick" Margin="0,0,8,6">Open Form…</Button>
+       <Button x:Name="OpenRecentWelcome" Click="OpenRecentClick" Margin="0,0,8,6">Open Recent</Button>
        <Button x:Name="NewWelcome" Click="NewClick" Margin="0,0,0,6">New Form…</Button>
       </WrapPanel>
      </StackPanel>
@@ -93,16 +75,29 @@
          <RowDefinition Height="*"/>
          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-         <StackPanel MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch">
-          <StackPanel x:Name="FieldsPanel"/>
-          <StackPanel x:Name="ReviewPreviewPanel" Margin="0,10,0,0" Visibility="Collapsed"/>
-         </StackPanel>
-        </ScrollViewer>
+        <Grid>
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition x:Name="PreviewColumn" Width="0"/>
+         </Grid.ColumnDefinitions>
+         <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+          <RowDefinition x:Name="PreviewRow" Height="0"/>
+         </Grid.RowDefinitions>
+         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="FieldsPanel" MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch"/>
+         </ScrollViewer>
+         <Border x:Name="ReviewPreviewHost" Grid.Column="1" Visibility="Collapsed" BorderThickness="1,0,0,0"
+          BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+           <StackPanel x:Name="ReviewPreviewPanel" Margin="15,14"/>
+          </ScrollViewer>
+         </Border>
+        </Grid>
         <Border x:Name="ReviewOutputActions" Grid.Row="1" Padding="15,10" BorderThickness="0,1,0,0"
          BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" Visibility="Collapsed">
          <WrapPanel HorizontalAlignment="Right">
-          <Button x:Name="PreviewOutputButton" Click="ReviewPreviewClick" Margin="0,0,8,0">Preview Output</Button>
+          <Button x:Name="PreviewOutputButton" Click="ReviewPreviewClick" Margin="0,0,8,0">Show Preview</Button>
           <Button x:Name="CopyOutputButton" Click="ReviewCopyClick" Style="{DynamicResource AccentButtonStyle}">Copy Output</Button>
          </WrapPanel>
         </Border>
@@ -121,6 +116,5 @@
      </TabControl>
     </DockPanel>
    </Grid>
-  </Grid>
  </DockPanel>
 </Window>

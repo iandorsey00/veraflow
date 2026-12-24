@@ -34,8 +34,11 @@ const string formSource = """
 Open(formSource);
 Send(new { action = "edit", values = Values(("ID", "001234")) });
 Reject(new { action = "prepare-output" }, "An unverified identifier passed output preparation.");
+Reject(new { action = "preview-output" }, "An unverified identifier appeared in the preview.");
 Check(Send(new { action = "verify", field = "ID", value = "001234" }).Matched == true, "Verification failed.");
 var prepared = Send(new { action = "prepare-output" }).Output!;
+Check(Send(new { action = "preview-output" }).Output!.ClipboardText == prepared.ClipboardText,
+    "The preview differs from the prepared output.");
 Check(prepared.Sections[0].Text == "001234" && prepared.IphoneFile!.Text.Contains("Device identifier"), "Text output lost its value or label.");
 Check(Send(new { action = "save" }).Content is { } saved &&
     Open(saved).Fields.Single(item => item.Id == "ID").Status == "verified", "Saved copy lost the verified value.");

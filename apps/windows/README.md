@@ -1,16 +1,17 @@
 # VeraFlow for Windows
 
-The native Windows preview shares VeraFlow’s source language and record engine with the released Desktop app. The layout follows the Swift app’s file-first workflow. Use the **Recently opened forms** rail or open a file directly, then switch among **Review**, **Output**, and **Guided Entry**. The preview uses system light, dark, and contrast themes.
+The native Windows preview shares VeraFlow’s source language and record engine with the released Desktop app. Open a form directly or use **Open Recent**, then switch among **Review**, **Output**, and **Guided Entry**. The preview uses system light, dark, and contrast themes.
 
 ## Try the preview
 
-Download the x64 ZIP from the [native Windows preview release](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0). Extract the entire ZIP and run **VeraFlow.Windows.exe**. This is an unsigned, self-contained preview for x64 Windows. Keep the files from the ZIP together. An installed copy of VeraFlow Desktop can run alongside it.
+Download **VeraFlow-Native-Windows-x64** from the latest successful [native Windows branch build](https://github.com/iandorsey00/veraflow/actions/workflows/native-windows.yml?query=branch%3Acodex%2Fwindows-native) to try the layout described here. Extract the entire ZIP and run **VeraFlow.Windows.exe**. This is an unsigned, self-contained preview for x64 Windows. Keep the files from the ZIP together. An installed copy of VeraFlow Desktop can run alongside it. [Published v0.1.0 preview](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0)
 
 - Open `.veraflow`, `.vf`, `.csv`, `.json`, or `.json5` with **Ctrl+O** or by dropping a file into the window. Use **Ctrl+S** to save a prefilled copy.
-- Fill and verify a record under **Review**, then select **Copy Output** or press **Ctrl+Enter** to copy the current output. **Preview Output** opens a preview below the fields, with section copying and text exports. Use **Guided Entry** to transfer answers one at a time.
+- Fill and verify a record under **Review**. The preview pane appears beside the fields in a wide window and opens below them with **Show Preview** in a narrow window. It refreshes when you finish editing a field. Use **Copy Output** or **Ctrl+Enter** to copy the current output, or use the preview to copy sections and export text. **Guided Entry** transfers answers one at a time.
 - Use **Tools** to save record JSON, copy a spreadsheet row, or preview an append to CSV. Open a form with linked CSV data to step through its records. Open a snippets file to use its actions.
 - Use **Tools → Collect missing information** to export only the selected questions as JSON. Keep the working copy locally. Reopen it to review an incoming collection response or close an open request.
-- Find recent forms in the welcome sidebar or through **Open Recent** while a form is open. Entries use the declared title or filename, and show the path on hover. Use **View** to hide the welcome list or clear recents. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
+- **Open Recent** opens a popup from the welcome screen or an open form. Entries use the declared title or filename, and show the path on hover. Use **View → Clear recent forms…** to clear recents. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
+- Use **Help → About VeraFlow…** to check the preview version and build ID.
 
 ### Test source extraction
 

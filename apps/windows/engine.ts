@@ -77,6 +77,7 @@ type Request =
         | "save"
         | "export-record"
         | "prepare-output"
+        | "preview-output"
         | "extraction-fields"
         | "spreadsheet"
         | "collection-questions"
@@ -414,11 +415,12 @@ export function createBridge(chinese = false) {
           throw Error("invalidSource");
         s.outputId = request.id;
         return { form: snapshot(s) };
+      case "preview-output":
       case "prepare-output": {
         if (!s.outputId) throw Error("missingValue");
         const output = selectedSourceOutput(s);
         const parts = prepareSections(s);
-        noteStepPrepared(s);
+        if (request.action === "prepare-output") noteStepPrepared(s);
         const phone = parts.filter(({ text }) => text.trim());
         return {
           output: {
