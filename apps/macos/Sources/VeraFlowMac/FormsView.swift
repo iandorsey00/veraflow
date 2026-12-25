@@ -353,25 +353,38 @@ struct FormsView: View {
             set: { model.draftValue($0, for: field) }
         )
         if !field.options.isEmpty {
-            Picker(field.label, selection: Binding(
+            let selection = Binding(
                 get: { answer.wrappedValue },
                 set: { model.selectChoice($0, in: field) }
-            )) {
-                Text("Choose an answer").tag("")
-                ForEach(field.options) { choice in
-                    Text(displayValue(choice.id, field: field)).tag(choice.id)
+            )
+            let choices = ForEach(field.options) { choice in
+                Text(displayValue(choice.id, field: field)).tag(choice.id)
+            }
+            if field.kind == "radio" {
+                Picker(field.label, selection: selection) {
+                    choices
+                    Text("Unanswered").tag("")
                 }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                .focusable()
+                .focused($focusedField, equals: field.id)
+            } else {
+                Picker(field.label, selection: selection) {
+                    Text("Choose an answer").tag("")
+                    choices
+                }
+                .labelsHidden()
+                .focusable()
+                .focused($focusedField, equals: field.id)
+                .onMoveCommand { direction in
+                    guard direction == .up || direction == .down else { return }
+                    let ids = [""] + field.options.map(\.id)
+                    let index = (ids.firstIndex(of: answer.wrappedValue) ?? 0) + (direction == .up ? -1 : 1)
+                    if ids.indices.contains(index) { model.selectChoice(ids[index], in: field) }
+                }
+                .help("Use the Up and Down arrow keys to choose an answer.")
             }
-            .labelsHidden()
-            .focusable()
-            .focused($focusedField, equals: field.id)
-            .onMoveCommand { direction in
-                guard direction == .up || direction == .down else { return }
-                let choices = [""] + field.options.map(\.id)
-                let index = (choices.firstIndex(of: answer.wrappedValue) ?? 0) + (direction == .up ? -1 : 1)
-                if choices.indices.contains(index) { model.selectChoice(choices[index], in: field) }
-            }
-            .help("Use the Up and Down arrow keys to choose an answer.")
         } else if field.multiline {
             TextEditor(text: answer)
                 .font(.body)
