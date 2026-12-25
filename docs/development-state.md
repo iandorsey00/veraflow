@@ -33,3 +33,7 @@ See the [Guided Entry validation procedure](guided-entry.md#focused-acceptance).
 ## Phase 5.2 checkpoint
 
 Desktop and CLI 0.35.0 add a local readiness check and provider worker discovery, plus staged exports. Use **Save for iPhone…** for labeled text from a prepared stage, or render a saved form directly with the CLI. See [operating VeraFlow](workflow-operations.md) and [staged Guided Entry](mobile-guided-entry.md). Existing operational databases and OAuth scopes carry forward. Live authorization, physical iPhone handoff and packaged installer checks require independent acceptance.
+
+## Native macOS preview
+
+[VeraFlow Swift](../apps/macos/README.md) opens `.vf` and `.veraflow` forms in a SwiftUI window for review, independent verification, and Guided Entry. It bundles the shared form engine and runs it locally in JavaScriptCore. The preview keeps a separate recent list and saves responses and verification to a new file. It builds from source with Swift 6 and has a separate application identifier.

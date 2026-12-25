@@ -1,0 +1,55 @@
+name: Native macOS
+on:
+  push:
+    paths:
+      - "apps/macos/**"
+      - "scripts/build-macos-engine.mjs"
+      - "src/macos-bridge.ts"
+      - "src/core/**"
+      - "src/locales/**"
+      - "src-tauri/icons/icon.icns"
+      - "examples/source/**"
+      - "package-lock.json"
+      - ".github/workflows/native-macos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      VERAFLOW_MACOS_EXPECTED_SDK: "27.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the macOS development SDK
+        run: |
+          xcrun xcodebuild -version
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          printf 'macOS SDK %s\n' "$sdk"
+          test "$sdk" = "$VERAFLOW_MACOS_EXPECTED_SDK"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check the shared bridge and JavaScriptCore
+        run: |
+          node --import tsx --test tests/macos-bridge.test.ts
+          ./apps/macos/test.sh
+      - name: Build and verify the macOS preview bundle
+        run: |
+          ./apps/macos/build.sh
+          app="apps/macos/.build/VeraFlow Swift.app"
+          xcrun vtool -show-build "$app/Contents/MacOS/VeraFlowMac"
+          codesign --verify --strict "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-Native-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-Native-macOS
+          path: ${{ runner.temp }}/VeraFlow-Native-macOS.zip
+          if-no-files-found: error
+          retention-days: 14

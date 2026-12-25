@@ -1,0 +1,105 @@
+import Foundation
+
+struct FormSnapshot: Decodable {
+    let title: String
+    let instructions: String?
+    let fields: [FormField]
+    let outputs: [FormChoice]
+    let outputId: String?
+    let outputInstructions: String?
+    let items: [GuidedItem]
+    let step: FormStep?
+}
+
+struct FormChoice: Decodable, Identifiable {
+    let id: String
+    let label: String
+}
+
+struct FormField: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let instructions: String?
+    let kind: String
+    let multiline: Bool
+    let optional: Bool
+    let options: [FormChoice]
+    let value: String?
+    let status: String
+    let needsValue: Bool
+    let needsCheck: Bool
+}
+
+struct FormStep: Decodable {
+    let title: String
+    let index: Int
+    let count: Int
+    let ready: Bool
+}
+
+struct GuidedItem: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let status: String
+    let text: String?
+    let boolean: Bool?
+    let manual: Bool
+
+    var copyableText: String? {
+        guard !manual, status == "prepared" || status == "verified" else { return nil }
+        return text
+    }
+}
+
+struct PreparedOutput: Decodable {
+    let id: String
+    let label: String
+    let sections: [PreparedSection]
+    let clipboardText: String
+    let textFile: OutputFile
+    let iphoneFile: OutputFile?
+
+    var hasText: Bool { sections.contains(where: \.hasText) }
+}
+
+struct PreparedSection: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let text: String
+
+    var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+struct OutputFile: Decodable {
+    let text: String
+    let filename: String
+}
+
+struct OutputPreview: Decodable {
+    let id: String
+    let notice: String?
+    let sections: [OutputPreviewSection]
+}
+
+struct OutputPreviewSection: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let tokens: [OutputPreviewToken]
+}
+
+struct OutputPreviewToken: Decodable {
+    let text: String
+    let missing: Bool
+}
+
+struct EngineReply: Decodable {
+    let version: Int
+    let form: FormSnapshot?
+    let changed: Bool?
+    let matched: Bool?
+    let output: PreparedOutput?
+    let outputPreview: OutputPreview?
+    let content: String?
+    let filename: String?
+    let error: String?
+}
