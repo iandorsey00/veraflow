@@ -18,6 +18,8 @@ import {
 } from "../../src/core/desktop-library-migration";
 import { defaultPreferences, type Session } from "../../src/core/model";
 import {
+  createNativeAppRecord,
+  inspectNativeAppPackage,
   inspectNativeAppRecord,
   openNativeAppRecord,
 } from "../../src/core/native-app-record";
@@ -113,6 +115,8 @@ type Request =
         | "commit-draft";
     }
   | { action: "inspect"; content: string }
+  | { action: "inspect-app-package"; app: string }
+  | { action: "create-app-record"; app: string; workspace: string }
   | { action: "inspect-app-record"; app: string; record: string }
   | {
       action: "open-app-record";
@@ -419,6 +423,10 @@ export function createBridge(chinese = false) {
           },
         };
       }
+      case "inspect-app-package":
+        return {
+          appWorkspaces: inspectNativeAppPackage(request.app, digest).workspaces,
+        };
       case "inspect-app-record":
         return {
           appWorkspaces: inspectNativeAppRecord(
@@ -427,13 +435,17 @@ export function createBridge(chinese = false) {
             digest,
           ).workspaces,
         };
+      case "create-app-record":
       case "open-app-record": {
-        const linked = openNativeAppRecord(
-          request.app,
-          request.record,
-          request.workspace,
-          digest,
-        );
+        const linked =
+          request.action === "create-app-record"
+            ? createNativeAppRecord(request.app, request.workspace, digest)
+            : openNativeAppRecord(
+                request.app,
+                request.record,
+                request.workspace,
+                digest,
+              );
         selectAvailableAppOutput(linked.session, linked);
         return activate(linked.session, undefined, linked);
       }

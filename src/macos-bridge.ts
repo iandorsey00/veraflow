@@ -36,6 +36,8 @@ import {
   SourceSyntaxError,
 } from "./core/source";
 import {
+  createNativeAppRecord,
+  inspectNativeAppPackage,
   inspectNativeAppRecord,
   openNativeAppRecord,
 } from "./core/native-app-record";
@@ -56,6 +58,8 @@ type Request =
       id: string;
     }
   | { action: "open"; content: string; name: string }
+  | { action: "inspect-app-package"; app: string }
+  | { action: "create-app-record"; app: string; workspace: string }
   | { action: "inspect-app-record"; app: string; record: string }
   | {
       action: "open-app-record";
@@ -190,6 +194,7 @@ function preparedOutput(s: Session, allowed?: ReadonlySet<string>) {
 export function createBridge(
   chinese = false,
   digest?: (text: string) => string,
+  makeAppRecordId?: () => string,
 ) {
   const strings = chinese ? zh : en;
   let session: Session | undefined;
@@ -271,6 +276,12 @@ export function createBridge(
       forgetSource();
       return {};
     }
+    if (request.action === "inspect-app-package") {
+      if (!digest) throw Error("invalidAppPackage");
+      return {
+        appWorkspaces: inspectNativeAppPackage(request.app, digest).workspaces,
+      };
+    }
     if (request.action === "inspect-app-record") {
       if (!digest) throw Error("invalidAppPackage");
       return {
@@ -282,15 +293,29 @@ export function createBridge(
         ).workspaces,
       };
     }
-    if (request.action === "open-app-record") {
+    if (
+      request.action === "open-app-record" ||
+      request.action === "create-app-record"
+    ) {
       if (!digest) throw Error("invalidAppPackage");
-      const next = openNativeAppRecord(
-        request.app,
-        request.record,
-        request.workspace,
-        digest,
-        cloneJSON,
-      );
+      if (request.action === "create-app-record" && !makeAppRecordId)
+        throw Error("invalidAppRecord");
+      const next =
+        request.action === "create-app-record"
+          ? createNativeAppRecord(
+              request.app,
+              request.workspace,
+              digest,
+              makeAppRecordId,
+              cloneJSON,
+            )
+          : openNativeAppRecord(
+              request.app,
+              request.record,
+              request.workspace,
+              digest,
+              cloneJSON,
+            );
       selectAvailableOutput(next.session, next.outputIds);
       const form = snapshot(next.session, next);
       session = next.session;
