@@ -276,15 +276,17 @@ struct ManagedAppsView: View {
     private func recordRows(
         _ entries: [ManagedAppRecord], open: @escaping (ManagedAppRecord) -> Void
     ) -> some View {
-        VStack(spacing: 0) {
+        let ambiguous = model.ambiguousReferences
+        return VStack(spacing: 0) {
             ForEach(entries) { entry in
+                let title = model.displayTitle(for: entry, disambiguating: ambiguous)
                 if entry.id != entries.first?.id { Divider().padding(.leading, 52) }
                 Button { open(entry) } label: {
                     HStack(spacing: 12) {
                         WorkbenchIcon(name: "doc.text", tint: .secondary, size: 30)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(entry.title).font(.body.weight(.medium)).lineLimit(1)
-                            let detail = [entry.subtitle, entry.reference == entry.title ? nil : entry.reference]
+                            Text(title).font(.body.weight(.medium)).lineLimit(1)
+                            let detail = [entry.subtitle, entry.reference == title ? nil : entry.reference]
                                 .compactMap { $0 }.joined(separator: " · ")
                             if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
                         }
@@ -318,7 +320,7 @@ struct ManagedAppsView: View {
         }.count
         let record = model.record
         let reference = record?.reference
-        let title = reference != nil ? (record?.title ?? workspace.label) : workspace.label
+        let title = reference != nil ? (record.map { model.displayTitle(for: $0) } ?? workspace.label) : workspace.label
         let summary = reference != nil
             ? [workspace.label, record?.subtitle].compactMap { $0 }.joined(separator: " · ")
             : (record?.subtitle ?? design.summary)

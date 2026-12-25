@@ -77,9 +77,31 @@ final class ManagedAppsModel: ObservableObject {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return app.records.filter { record in
             workspace(record.workspaceID)?.record == destination.record &&
-                (query.isEmpty || [record.title, record.subtitle, record.reference]
+                (query.isEmpty || [record.title, record.subtitle, record.reference, record.reference.map(Self.abbreviate)]
                     .compactMap { $0 }.contains { $0.localizedStandardContains(query) })
         }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var ambiguousReferences: Set<String> {
+        var seen: Set<String> = []
+        var ambiguous: Set<String> = []
+        for reference in apps.flatMap(\.records).compactMap(\.reference) {
+            let short = Self.abbreviate(reference)
+            if !seen.insert(short).inserted { ambiguous.insert(short) }
+        }
+        return ambiguous
+    }
+
+    func displayTitle(for record: ManagedAppRecord, disambiguating ambiguous: Set<String>? = nil) -> String {
+        guard let reference = record.reference, record.title == reference else { return record.title }
+        let short = Self.abbreviate(reference)
+        return (ambiguous ?? ambiguousReferences).contains(short) ? reference : short
+    }
+
+    nonisolated private static func abbreviate(_ reference: String) -> String {
+        let parts = reference.split(separator: "-")
+        guard parts.count == 3 else { return reference }
+        return "\(parts[0])-\(parts[2])"
     }
 
     func choosePackage() -> Bool {
