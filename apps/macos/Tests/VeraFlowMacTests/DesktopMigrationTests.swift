@@ -25,14 +25,19 @@ struct DesktopMigrationTests {
         try sourceBytes.write(to: source)
         let snapshot = directory.appendingPathComponent("native", isDirectory: true)
             .appendingPathComponent("desktop-template-import.json")
+        let savedDispatchNote = directory.appendingPathComponent("dispatch-note.veraflow")
         let savedTemplate = directory.appendingPathComponent("packing-slip.veraflow")
+        let savedDraftText = directory.appendingPathComponent("dispatch-draft.txt")
+        let savedDispatchEmail = directory.appendingPathComponent("dispatch-email.veraflow")
+        let savedDockEmail = directory.appendingPathComponent("dock-email.veraflow")
         let savedRecord = directory.appendingPathComponent("dispatch-record.veraflow")
         let recordID = "VF-22222222-2222-4222-8222-222222222222"
+        let southRecordID = "VF-55555555-5555-4555-8555-555555555555"
         let gateNoteID = "VF-33333333-3333-4333-8333-333333333333"
         let handoffID = "VF-66666666-6666-4666-8666-666666666666"
         let gateNoteText = "Use the fictional North Depot gate."
         let handoffText = "Dispatch handoff — keep {{reference}} literal.\nUse bay 4."
-        var saveDestination = savedTemplate
+        var saveDestination = savedDispatchNote
 
         let model = FormModel(
             preferences: preferences,
@@ -56,20 +61,27 @@ struct DesktopMigrationTests {
         #expect(result.preferences.hideLivePreview == true)
         #expect(model.effectiveTheme == .dark)
         #expect(model.effectiveHideLivePreview)
-        #expect(result.skipped == 0)
-        #expect(Set(result.templates.map(\.id)) == Set([
+        #expect(result.skipped == 1)
+        #expect(result.templates.map(\.id) == [
             "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email",
-        ]))
+        ])
+        #expect(result.templates.map(\.name) == ["Packing slip", "Dispatch note", "Dispatch email", "Dock email"])
+        #expect(result.templates.allSatisfy { $0.folder == "Dispatch" })
+        let workspacePath = "Fulfillment / Dispatch workspace"
         #expect(result.records.count == 2)
         let importedRecord = try #require(result.records.first(where: { $0.id == recordID }))
         #expect(importedRecord.name == "North Depot shipment")
-        #expect(importedRecord.folder == "Fulfillment / Dispatch workspace")
+        #expect(importedRecord.folder == workspacePath)
+        let southRecord = try #require(result.records.first(where: { $0.id == southRecordID }))
+        #expect(southRecord.name == "South Annex shipment")
+        #expect(southRecord.folder == workspacePath)
         #expect(result.snippets.count == 2)
         let handoff = try #require(result.snippets.first(where: { $0.id == handoffID }))
         #expect(handoff.name == "Dispatch handoff")
-        #expect(handoff.folder == "Fulfillment / Dispatch workspace")
+        #expect(handoff.folder == workspacePath)
         let gateNote = try #require(result.snippets.first(where: { $0.id == gateNoteID }))
         #expect(gateNote.name == "Gate note")
+        #expect(gateNote.folder.isEmpty)
         #expect(model.form?.title == baselineTitle)
         #expect(model.recent == baselineRecents)
         let originalSnapshot = try Data(contentsOf: snapshot)
@@ -79,6 +91,7 @@ struct DesktopMigrationTests {
         #expect(!snapshotText.contains("disabled-bcc"))
         #expect(!snapshotText.contains("disabled-subject"))
         #expect(!snapshotText.contains("disabled-cc"))
+        #expect(!snapshotText.contains("exact-match-note"))
         let snapshotJSON = try #require(JSONSerialization.jsonObject(with: originalSnapshot) as? [String: Any])
         let displaySettings = try #require(snapshotJSON["preferences"] as? [String: Any])
         #expect(Set(displaySettings.keys) == Set(["theme", "hideLivePreview"]))
@@ -93,9 +106,10 @@ struct DesktopMigrationTests {
             engine: try FormEngine(engineURL: engineURL, chinese: false),
             desktopImportURL: snapshot
         ) { filename, type in
-            #expect(filename.hasSuffix(".veraflow"))
+            #expect(filename.hasSuffix(".\(saveDestination.pathExtension)"))
             // SwiftPM tests run outside the app bundle that declares the UTI conformance.
-            #expect(type.identifier == "com.veraflow.desktop.template")
+            let expectedType = saveDestination == savedDraftText ? "public.plain-text" : "com.veraflow.desktop.template"
+            #expect(type.identifier == expectedType)
             return saveDestination
         }
         #expect(reopened.hasDesktopImport)
@@ -116,8 +130,13 @@ struct DesktopMigrationTests {
         #expect(clipboard.string(forType: .string) == gateNoteText)
         #expect(reopened.form == nil)
         #expect(reopened.recent == baselineRecents)
-        reopened.openImportedDesktopItem(.template, id: "dispatch-note")
-        #expect(reopened.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
+        reopened.openImportedDesktopItem(.template, id: "exact-match-note")
+        #expect(reopened.problem != nil)
+        #expect(reopened.form == nil)
+        reopened.problem = nil
+
+        try renderImportedDispatchNote(reopened)
+        try #require(reopened.saveCopy())
         reopened.openImportedDesktopItem(.template, id: "legacy-packing-slip")
         #expect(reopened.form?.title == "Packing slip")
         let reference = try #require(reopened.form?.fields.first(where: { $0.id == "reference" }))
@@ -126,13 +145,38 @@ struct DesktopMigrationTests {
         reopened.draftValue("North Depot", for: destination)
         reopened.prepareOutput()
         #expect(reopened.preparedOutput?.clipboardText == "Pack 000184 for North Depot.")
+        saveDestination = savedTemplate
         try #require(reopened.saveCopy())
-        let templateBytes = try Data(contentsOf: savedTemplate)
+
+        try exerciseImportedDispatchEmail(reopened, clipboard: clipboard)
+        saveDestination = savedDraftText
+        reopened.saveOutput(forIPhone: false)
+        let draftBytes = try Data(contentsOf: savedDraftText)
+        #expect(draftBytes == Data(expectedDispatchDraft.utf8))
+        saveDestination = savedDispatchEmail
+        try #require(reopened.saveCopy())
+        try exerciseImportedDockEmail(reopened, clipboard: clipboard)
+        saveDestination = savedDockEmail
+        try #require(reopened.saveCopy())
+
+        reopened.openImportedDesktopItem(.record, id: southRecordID)
+        #expect(reopened.form?.title == "South Annex shipment")
+        #expect(reopened.form?.fields.first(where: { $0.id == "reference" })?.value == "000043")
+        #expect(reopened.form?.fields.first(where: { $0.id == "destination" })?.value == "South Annex")
+        #expect(reopened.form?.fields.first(where: { $0.id == "remarks" })?.value == "Handle with care\nRoute by rail.")
+        let unspecified = try #require(reopened.form?.fields.first(where: { $0.id == "other" }))
+        #expect(unspecified.value == nil)
+        let southInstructions = try #require(reopened.form?.instructions)
+        #expect(southInstructions.contains("Register (Dispatch workspace): REG-9"))
+        #expect(!southInstructions.contains("Dispatch manifest"))
+        reopened.prepareOutput()
+        #expect(reopened.preparedOutput?.clipboardText == "Dispatch 000043 to South Annex.")
 
         reopened.openImportedDesktopItem(.record, id: recordID)
         #expect(reopened.form?.title == "North Depot shipment")
         #expect(reopened.form?.instructions?.contains("Dispatch manifest") == true)
         #expect(reopened.form?.instructions?.contains("MN-0042") == true)
+        #expect(reopened.form?.instructions?.contains("Register (Dispatch workspace): REG-9") == true)
         #expect(reopened.form?.fields.first(where: { $0.id == "reference" })?.value == "000042")
         #expect(reopened.form?.fields.first(where: { $0.id == "remarks" })?.value == "")
         #expect(reopened.form?.fields.first(where: { $0.id == "other" })?.value == nil)
@@ -153,9 +197,14 @@ struct DesktopMigrationTests {
         #expect(exported.instructions?.contains("MN-0042") == true)
         let exportedOutput = try copyEngine.request("prepare-output").output
         #expect(exportedOutput?.clipboardText == "Dispatch 000042 to East Depot.")
+        let savedFiles = [savedDispatchNote, savedTemplate, savedRecord, savedDraftText, savedDispatchEmail, savedDockEmail]
+        let savedBytes = try savedFiles.map { try Data(contentsOf: $0) }
 
         reopened.draftValue("South Depot", for: recordDestination)
         let workingCopy = reopened.document
+        reopened.copyImportedDesktopSnippet(gateNoteID, to: clipboard)
+        #expect(clipboard.string(forType: .string) == gateNoteText)
+        #expect(reopened.drafts[recordDestination.id]?.text == "South Depot")
         reopened.copyImportedDesktopSnippet(handoffID, to: clipboard)
         #expect(clipboard.string(forType: .string) == handoffText)
         #expect(reopened.drafts[recordDestination.id]?.text == "South Depot")
@@ -183,11 +232,10 @@ struct DesktopMigrationTests {
         #expect(reopened.recent == baselineRecents)
         #expect(preferences.string(forKey: "migration-test-setting") == "keep native settings")
         let sourceAfterRollback = try Data(contentsOf: source)
-        let templateAfterRollback = try Data(contentsOf: savedTemplate)
-        let recordAfterRollback = try Data(contentsOf: savedRecord)
+        let savedBytesAfterRollback = try savedFiles.map { try Data(contentsOf: $0) }
         #expect(sourceAfterRollback == sourceBytes)
-        #expect(templateAfterRollback == templateBytes)
-        #expect(recordAfterRollback == recordBytes)
+        #expect(String(decoding: sourceAfterRollback, as: UTF8.self).contains("Compare the fictional label <label> exactly."))
+        #expect(savedBytesAfterRollback == savedBytes)
 
         reopened.problem = nil
         reopened.openImportedDesktopItem(.record, id: recordID)
@@ -208,6 +256,19 @@ struct DesktopMigrationTests {
         #expect(!afterRollback.effectiveHideLivePreview)
         #expect(afterRollback.recent == baselineRecents)
         #expect(afterRollback.recentTitle(for: baselineRecent) == baselineTitle)
+        #expect(throws: FormError.self) { try afterRollback.importedDesktopMigration() }
+
+        let reimported = try #require(afterRollback.importDesktopLibrary(source))
+        #expect(reimported.skipped == result.skipped)
+        let reimportedSnapshot = try Data(contentsOf: snapshot)
+        #expect(reimportedSnapshot == originalSnapshot)
+        afterRollback.openImportedDesktopItem(.template, id: "dispatch-note")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
+        afterRollback.openImportedDesktopItem(.record, id: recordID)
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "destination" })?.value == "North Depot")
+        afterRollback.prepareOutput()
+        #expect(afterRollback.preparedOutput?.clipboardText == "Dispatch 000042 to North Depot.")
+        #expect(afterRollback.rollbackDesktopImport())
 
         var themeOnlyLibrary = try #require(JSONSerialization.jsonObject(with: sourceBytes) as? [String: Any])
         themeOnlyLibrary["preferences"] = ["theme": "DARK"]
@@ -242,5 +303,22 @@ struct DesktopMigrationTests {
         let separateBytes = try Data(contentsOf: separateSnapshot)
         #expect(linkTarget == separateSnapshot.path)
         #expect(separateBytes == originalSnapshot)
+        reopenSavedDispatchEmail(afterRollback, file: savedDispatchEmail, clipboard: clipboard)
+    }
+
+    private func renderImportedDispatchNote(_ model: FormModel) throws {
+        model.openImportedDesktopItem(.template, id: "dispatch-note")
+        #expect(model.form?.title == "Dispatch note")
+        let reference = try #require(model.form?.fields.first(where: { $0.id == "reference" }))
+        let destination = try #require(model.form?.fields.first(where: { $0.id == "destination" }))
+        #expect(reference.value == nil)
+        model.draftValue("000042", for: reference)
+        model.draftValue("North Depot", for: destination)
+        model.startVerification(reference.id)
+        let checking = try #require(model.verifying)
+        try model.verify(checking, candidate: "000042")
+        model.verifying = nil
+        model.prepareOutput()
+        #expect(model.preparedOutput?.clipboardText == "Dispatch 000042 to North Depot.")
     }
 }
