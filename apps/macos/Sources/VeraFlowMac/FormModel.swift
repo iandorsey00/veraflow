@@ -23,7 +23,7 @@ final class FormModel: ObservableObject {
     @Published private(set) var recent: [URL]
     @Published private var recentTitles: [String: String]
     @Published private(set) var hasDesktopImport: Bool
-    @Published private(set) var importedTemplateID: String?
+    @Published private(set) var importedDesktopItemID: String?
     @Published private(set) var dirty = false
     @Published private(set) var drafts: [String: FieldDraft] = [:]
     @Published var verifying: FormField?
@@ -201,10 +201,10 @@ final class FormModel: ObservableObject {
         return text
     }
 
-    private func finishOpen(_ reply: EngineReply, file: URL?, importedTemplate: String? = nil) throws {
+    private func finishOpen(_ reply: EngineReply, file: URL?, importedDesktopItem: String? = nil) throws {
         try update(reply)
         document = file
-        importedTemplateID = importedTemplate
+        importedDesktopItemID = importedDesktopItem
         dirty = false
         drafts = [:]
         verifying = nil
@@ -221,7 +221,7 @@ final class FormModel: ObservableObject {
         outputPreview = nil
         previewProblem = nil
         document = nil
-        importedTemplateID = nil
+        importedDesktopItemID = nil
         dirty = false
         drafts = [:]
         verifying = nil
@@ -416,7 +416,7 @@ final class FormModel: ObservableObject {
             let saved = Self.canonicalFile(file)
             document = saved
             dirty = false
-            if !isRecord && importedTemplateID == nil { remember(saved, title: form.title) }
+            if !isRecord && importedDesktopItemID == nil { remember(saved, title: form.title) }
             notice = isRecord ? String(localized: "Saved an App Record copy.") :
                 String(localized: "Saved a prefilled copy.")
             return true
@@ -496,9 +496,9 @@ extension FormModel {
         guard let file = chooseJSON(title: String(localized: "Choose a VeraFlow Desktop Library")),
               let migration = importDesktopLibrary(file) else { return }
         let dialog = NSAlert()
-        dialog.messageText = String(localized: "Desktop Templates Imported")
-        let counts = String(localized: "\(migration.templates.count) imported · \(migration.skipped) skipped")
-        let scope = String(localized: "Unsupported templates, settings, and workspace data remain in VeraFlow Desktop.")
+        dialog.messageText = String(localized: "Desktop Library Imported")
+        let counts = String(localized: "\(migration.templates.count) templates imported · \(migration.records.count) records imported · \(migration.skipped) templates skipped")
+        let scope = String(localized: "Settings, snippets, and unsupported items remain in VeraFlow Desktop.")
         dialog.informativeText = "\(counts)\n\n\(scope)"
         dialog.addButton(withTitle: String(localized: "OK"))
         dialog.runModal()
@@ -527,19 +527,30 @@ extension FormModel {
         }
     }
 
-    func chooseImportedDesktopTemplate() {
+    func chooseImportedDesktopItem(_ kind: DesktopMigrationItemKind) {
         do {
-            let choices = try importedDesktopMigration().templates.map { template in
+            let migration = try importedDesktopMigration()
+            let isTemplate = kind == .template
+            let items = isTemplate ? migration.templates : migration.records
+            guard !items.isEmpty else {
+                problem = isTemplate ? String(localized: "There are no imported Desktop templates.") :
+                    String(localized: "There are no imported Desktop records.")
+                return
+            }
+            let choices = items.map { item in
                 FormChoice(
-                    id: template.id,
-                    label: template.folder.isEmpty ? template.name : "\(template.folder) / \(template.name)"
+                    id: item.id,
+                    label: item.folder.isEmpty ? item.name : "\(item.folder) / \(item.name)"
                 )
             }
+            let title = isTemplate ? String(localized: "Choose an Imported Desktop Template") :
+                String(localized: "Choose an Imported Desktop Record")
+            let label = isTemplate ? String(localized: "Imported desktop template") :
+                String(localized: "Imported desktop record")
             guard let id = chooseItem(
-                choices, title: String(localized: "Choose an Imported Desktop Template"),
-                label: String(localized: "Imported desktop template")
+                choices, title: title, label: label
             ) else { return }
-            openImportedDesktopTemplate(id)
+            openImportedDesktopItem(kind, id: id)
         } catch { problem = error.localizedDescription }
     }
 
@@ -549,12 +560,14 @@ extension FormModel {
         return migration
     }
 
-    func openImportedDesktopTemplate(_ id: String) {
+    func openImportedDesktopItem(_ kind: DesktopMigrationItemKind, id: String) {
         do {
-            let reply = try request("desktop-library-template", ["content": try readDesktopSnapshot(), "id": id])
+            let action = "desktop-library-\(kind.rawValue)"
+            let reply = try request(action, ["content": try readDesktopSnapshot(), "id": id])
             guard let content = reply.content else { throw FormError.invalidReply }
             guard resolveEdits() else { return }
-            try finishOpen(request("open", ["content": content, "name": id]), file: nil, importedTemplate: id)
+            try finishOpen(request("open", ["content": content, "name": id]),
+                           file: nil, importedDesktopItem: "\(kind.rawValue)/\(id)")
         } catch { problem = error.localizedDescription }
     }
 
@@ -562,8 +575,8 @@ extension FormModel {
         do {
             let snapshot = try readDesktopSnapshot()
             let dialog = NSAlert()
-            dialog.messageText = String(localized: "Remove Imported Desktop Templates?")
-            dialog.informativeText = String(localized: "The imported template list will be removed. The current form and saved copies stay available.")
+            dialog.messageText = String(localized: "Remove Imported Desktop Templates and Records?")
+            dialog.informativeText = String(localized: "The imported templates and records will be removed from this app. The current form and saved copies stay available.")
             dialog.alertStyle = .warning
             dialog.addButton(withTitle: String(localized: "Roll Back"))
             dialog.addButton(withTitle: String(localized: "Cancel"))
@@ -587,7 +600,7 @@ extension FormModel {
                 try FileManager.default.removeItem(at: file)
             }
             hasDesktopImport = false
-            notice = String(localized: "Removed imported Desktop templates.")
+            notice = String(localized: "Removed imported Desktop templates and records.")
             return true
         } catch {
             problem = error.localizedDescription

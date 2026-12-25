@@ -58,7 +58,7 @@ struct FormsView: View {
             showsPreview = false
             focusedField = nil
         }
-        .onChange(of: model.importedTemplateID) { _ in
+        .onChange(of: model.importedDesktopItemID) { _ in
             page = .review
             showsPreview = false
             focusedField = nil

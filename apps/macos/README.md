@@ -33,13 +33,15 @@ Choose **File → Open App Record…** and select the App package JSON and its m
 2. Change **destination** to `South Depot`, save a copy to a new path, and open it again with the same App package. Confirm that the edited value persists and the original still shows **North Depot**.
 3. Reopen the copy in **Front desk** and check that **Preview Output** offers the front desk copy. Cancel a new file selection and check that the current Record stays open.
 
-## Import Desktop templates
+## Import Desktop templates and records
 
-Choose **File → Import Desktop Library…** and select the Desktop library JSON. Start with the [fictional Desktop library](../../examples/migration/desktop-library.json). The summary reports two imported templates and one skipped. The preview keeps the templates in a private import file in its own Application Support folder. Unsupported templates, settings, and workspace data remain in the original Desktop library.
+Choose **File → Import Desktop Library…** and select the Desktop library JSON. The fictional fixture reports two imported templates, two imported Workspace records, and one skipped template. The preview keeps the imported items in a private file in its own Application Support folder. Settings, snippets, and unsupported items remain in the original library. [Fictional Desktop library](../../examples/migration/desktop-library.json)
 
 Choose **File → Open Imported Template…**, then **Packing slip**. Enter `000184` and `North Depot` to prepare `Pack 000184 for North Depot.` Use **Save Copy…** to keep a working form as its own file. The import stays available when the preview restarts.
 
-Choose **File → Roll Back Desktop Import…** and confirm to remove the imported template list. The original library, existing native recents, and saved copies stay available. The current working form stays open so you can finish reviewing or save it separately.
+Choose **File → Open Imported Record…** and select **North Depot shipment**. Check the **Dispatch manifest** reference and prepare `Dispatch 000042 to North Depot.` Edit the destination and use **Save Copy…** to write a separate form.
+
+Choose **File → Roll Back Desktop Import…** and confirm to remove the imported templates and records from the preview. The current working form stays open. The original library, existing native recents, and saved copies stay available.
 
 ## Review the native workflow
 

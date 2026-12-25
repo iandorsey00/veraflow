@@ -24,7 +24,9 @@ struct VeraFlowMacApp: App {
                 Divider()
                 Button("Import Desktop Library…", action: model.chooseDesktopLibraryToImport)
                     .disabled(model.hasDesktopImport)
-                Button("Open Imported Template…", action: model.chooseImportedDesktopTemplate)
+                Button("Open Imported Template…") { model.chooseImportedDesktopItem(.template) }
+                    .disabled(!model.hasDesktopImport)
+                Button("Open Imported Record…") { model.chooseImportedDesktopItem(.record) }
                     .disabled(!model.hasDesktopImport)
                 Button("Roll Back Desktop Import…", action: model.confirmDesktopImportRollback)
                     .disabled(!model.hasDesktopImport)
