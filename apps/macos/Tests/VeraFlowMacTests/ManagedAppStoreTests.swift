@@ -5,6 +5,56 @@ import Testing
 
 @MainActor
 struct ManagedAppStoreTests {
+    @Test func launchesHomeAndRestoresTheSameCaseAndInvalidDraftAfterRelaunch() throws {
+        let (_, fixturePackage) = try fixture()
+        var package = fixturePackage
+        var templates = try #require(package["templates"] as? [[String: Any]])
+        let template = try #require(templates.first?["source"] as? String)
+        templates[0]["source"] = template.replacingOccurrences(of: "packages: {type: 'text'}", with: "packages: {type: 'number'}")
+        package["templates"] = templates
+        let enginePath = try #require(ProcessInfo.processInfo.environment["VERAFLOW_MACOS_ENGINE"])
+        func engine() throws -> FormEngine { try FormEngine(engineURL: URL(fileURLWithPath: enginePath)) }
+
+        let suite = "managed-lifecycle-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            preferences.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let model = ManagedAppsModel(store: ManagedAppStore(directory: directory, engine: try engine()),
+                                     preferences: preferences, makeEngine: engine)
+        #expect(model.route == .launcher)
+        try model.install(json(package))
+        #expect(model.route == .home)
+        model.createRecord(in: "outbound")
+        let binding = try #require(model.form?.appRecord)
+        #expect(model.route == .record(workspace: "outbound", id: binding.recordId))
+        let reference = try #require(model.form?.fields.first { $0.id == "reference" })
+        let packages = try #require(model.form?.fields.first { $0.id == "packages" })
+        #expect(packages.kind == "number")
+        model.edit("DEMO-0042", field: reference)
+        model.edit("12kg", field: packages)
+        #expect(model.saveProblem == nil)
+        #expect(model.drafts["packages"] == "12kg")
+        model.navigateRecord(to: "front-desk")
+        #expect(model.form?.appRecord?.recordId == binding.recordId)
+        #expect(model.form?.outputs.map(\.id) == ["desk"])
+
+        let relaunched = ManagedAppsModel(store: ManagedAppStore(directory: directory, engine: try engine()),
+                                          preferences: preferences, makeEngine: engine)
+        #expect(relaunched.route == .home)
+        let restored = try #require(relaunched.app?.records.first)
+        #expect(restored.id == binding.recordId)
+        #expect(restored.title == "DEMO-0042")
+        relaunched.openRecord(restored, in: "outbound")
+        let restoredPackages = try #require(relaunched.form?.fields.first { $0.id == "packages" })
+        #expect(relaunched.value(for: restoredPackages) == "12kg")
+        relaunched.edit("12", field: restoredPackages)
+        #expect(relaunched.drafts.isEmpty)
+        #expect(relaunched.record?.id == binding.recordId)
+    }
+
     @Test func installsReloadsAndUpdatesRecordDraftsAtomically() throws {
         let (engine, package) = try fixture()
         let source = try json(package)

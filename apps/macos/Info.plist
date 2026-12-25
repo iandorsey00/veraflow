@@ -7,7 +7,7 @@
   <key>CFBundleName</key>
   <string>VeraFlow Swift</string>
   <key>CFBundleDisplayName</key>
-  <string>VeraFlow Swift</string>
+  <string>VeraFlow for Mac</string>
   <key>CFBundleExecutable</key>
   <string>VeraFlowMac</string>
   <key>CFBundlePackageType</key>
@@ -37,6 +37,30 @@
       <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>VeraFlow App Package</string>
+      <key>LSItemContentTypes</key>
+      <array><string>com.veraflow.application-package</string></array>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.veraflow.application-package</string>
+      <key>UTTypeDescription</key>
+      <string>VeraFlow App Package</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.json</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>veraflowapp</string></array>
+      </dict>
     </dict>
   </array>
   <key>UTImportedTypeDeclarations</key>

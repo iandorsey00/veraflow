@@ -1,0 +1,362 @@
+import AppKit
+import Combine
+import Foundation
+import UniformTypeIdentifiers
+
+let managedAppFileType = UTType(exportedAs: "com.veraflow.application-package", conformingTo: .json)
+
+@MainActor
+final class ManagedAppsModel: ObservableObject {
+    enum Route: Hashable {
+        case launcher
+        case home
+        case workspace(String)
+        case record(workspace: String, id: String)
+
+        var workspaceID: String? {
+            switch self {
+            case .workspace(let id), .record(let id, _): return id
+            case .launcher, .home: return nil
+            }
+        }
+    }
+
+    @Published private(set) var appID: String?
+    @Published private(set) var route: Route = .launcher
+    @Published private(set) var form: FormSnapshot?
+    @Published private(set) var drafts: [String: String] = [:]
+    @Published private(set) var fieldErrors: [String: String] = [:]
+    @Published private(set) var output: PreparedOutput?
+    @Published private(set) var actionProblem: String?
+    @Published private(set) var saveProblem: String?
+    @Published var problem: String?
+    @Published var notice: String?
+
+    private let store: ManagedAppStore
+    private let preferences: UserDefaults
+    private let makeEngine: () throws -> FormEngine
+    private var activeEngine: FormEngine?
+    private var storeChanges: AnyCancellable?
+    private static let lastAppKey = "lastManagedApp"
+
+    init(
+        store: ManagedAppStore = ManagedAppStore(),
+        preferences: UserDefaults = .standard,
+        makeEngine: @escaping () throws -> FormEngine = { try FormEngine() }
+    ) {
+        self.store = store
+        self.preferences = preferences
+        self.makeEngine = makeEngine
+        storeChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        if let id = preferences.string(forKey: Self.lastAppKey),
+           store.apps.contains(where: { $0.id == id }) {
+            appID = id
+            route = .home
+        }
+    }
+
+    var apps: [ManagedAppEntry] { store.apps }
+    var app: ManagedAppEntry? { apps.first { $0.id == appID } }
+    var libraryError: String? { store.loadError }
+
+    var record: ManagedAppRecord? {
+        guard case .record(_, let id) = route else { return nil }
+        return app?.records.first { $0.id == id }
+    }
+
+    func workspace(_ id: String) -> ManagedAppWorkspace? {
+        app?.manifest.workspaces.first { $0.id == id }
+    }
+
+    func layout(_ id: String) -> ManagedAppExperience.Workspace? {
+        app?.manifest.experience.workspaces.first { $0.id == id }
+    }
+
+    func records(in workspaceID: String) -> [ManagedAppRecord] {
+        guard let app, let destination = workspace(workspaceID) else { return [] }
+        return app.records.filter { record in
+            workspace(record.workspaceID)?.record == destination.record
+        }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    func choosePackage() -> Bool {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Open VeraFlow App Package")
+        panel.allowedContentTypes = [managedAppFileType, .json]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        return installPackage(at: url)
+    }
+
+    @discardableResult
+    func installPackage(at url: URL) -> Bool {
+        do {
+            try install(Self.readFile(url))
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
+    }
+
+    func install(_ source: String) throws {
+        guard canLeave() else { throw FormError.message(String(localized: "Save the current draft before opening another App.")) }
+        let entry = try store.install(source)
+        openApp(entry.id)
+        notice = String(localized: "\(entry.manifest.experience.name) is ready.")
+    }
+
+    func openApp(_ id: String) {
+        guard apps.contains(where: { $0.id == id }), canLeave() else { return }
+        preferences.set(id, forKey: Self.lastAppKey)
+        appID = id
+        leaveRecord(for: .home)
+    }
+
+    func showLauncher() {
+        guard canLeave() else { return }
+        appID = nil
+        preferences.removeObject(forKey: Self.lastAppKey)
+        leaveRecord(for: .launcher)
+    }
+
+    func showHome() {
+        guard appID != nil, canLeave() else { return }
+        leaveRecord(for: .home)
+    }
+
+    func showWorkspace(_ id: String) {
+        guard workspace(id) != nil, canLeave() else { return }
+        leaveRecord(for: .workspace(id))
+    }
+
+    func createRecord(in workspaceID: String) {
+        guard let app, canLeave() else { return }
+        do {
+            let engine = try makeEngine()
+            let reply = try engine.request("create-app-record", ["app": app.source, "workspace": workspaceID])
+            guard let snapshot = reply.form, let content = try engine.request("save").content else {
+                throw FormError.invalidReply
+            }
+            let entry = try store.addRecord(
+                appID: app.id, workspaceID: workspaceID, portable: content, title: snapshot.title
+            )
+            activate(snapshot, engine: engine, entry: entry, workspaceID: workspaceID)
+        } catch { problem = error.localizedDescription }
+    }
+
+    func openRecord(_ entry: ManagedAppRecord, in workspaceID: String) {
+        guard canLeave(), let app,
+              let current = app.records.first(where: { $0.id == entry.id }) else { return }
+        do {
+            let engine = try makeEngine()
+            let snapshot = try Self.open(app.source, current.portable, workspaceID, using: engine)
+            activate(snapshot, engine: engine, entry: current, workspaceID: workspaceID)
+        } catch { problem = error.localizedDescription }
+    }
+
+    func navigateRecord(to workspaceID: String) {
+        guard let record else { return }
+        openRecord(record, in: workspaceID)
+    }
+
+    func value(for field: FormField) -> String {
+        drafts[field.id] ?? field.value ?? ""
+    }
+
+    func edit(_ value: String, field: FormField) {
+        guard let activeEngine, value != self.value(for: field) else { return }
+        output = nil
+        notice = nil
+        actionProblem = nil
+        let input: Any = value.isEmpty && (!field.optional || !field.options.isEmpty) ? NSNull() : value
+        do {
+            guard let snapshot = try activeEngine.request("edit", ["field": field.id, "value": input]).form else {
+                throw FormError.invalidReply
+            }
+            form = snapshot
+            drafts.removeValue(forKey: field.id)
+            fieldErrors.removeValue(forKey: field.id)
+        } catch {
+            drafts[field.id] = value
+            fieldErrors[field.id] = error.localizedDescription
+        }
+        persistDraft()
+    }
+
+    func selectOutput(_ id: String) {
+        guard let activeEngine else { return }
+        do {
+            guard let snapshot = try activeEngine.request("output", ["id": id]).form else {
+                throw FormError.invalidReply
+            }
+            form = snapshot
+            output = nil
+            actionProblem = nil
+        } catch { actionProblem = error.localizedDescription }
+    }
+
+    func prepareOutput() {
+        guard let activeEngine else { return }
+        output = nil
+        notice = nil
+        guard !hasVisibleInvalidInputs else {
+            actionProblem = String(localized: "Correct the marked fields before preparing an output.")
+            return
+        }
+        do {
+            guard let result = try activeEngine.request("prepare-output").output else { throw FormError.invalidReply }
+            output = result
+            actionProblem = nil
+        } catch { actionProblem = error.localizedDescription }
+    }
+
+    func copyOutput() {
+        guard let output else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if pasteboard.setString(output.clipboardText, forType: .string) {
+            notice = String(localized: "Copied to clipboard.")
+        } else {
+            actionProblem = String(localized: "The clipboard could not be updated.")
+        }
+    }
+
+    func verify(_ value: String, fieldID: String) {
+        guard let activeEngine else { return }
+        do {
+            let reply = try activeEngine.request("verify", ["field": fieldID, "value": value])
+            guard let snapshot = reply.form else { throw FormError.invalidReply }
+            form = snapshot
+            output = nil
+            actionProblem = nil
+            notice = reply.matched == true ? String(localized: "Value verified.") :
+                String(localized: "The values differ. The existing answer was kept.")
+            persistDraft()
+        } catch { actionProblem = error.localizedDescription }
+    }
+
+    func canLeave() -> Bool {
+        if saveProblem != nil { persistDraft() }
+        return saveProblem == nil
+    }
+
+    func retrySave() { persistDraft() }
+
+    func chooseRecordToImport(in workspaceID: String) {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import Portable Record")
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try importRecord(Self.readFile(url), in: workspaceID) }
+        catch { problem = error.localizedDescription }
+    }
+
+    func importRecord(_ portable: String, in workspaceID: String) throws {
+        guard let app, canLeave() else { return }
+        let engine = try makeEngine()
+        let snapshot = try Self.open(app.source, portable, workspaceID, using: engine)
+        let entry = try store.addRecord(
+            appID: app.id, workspaceID: workspaceID, portable: portable, title: snapshot.title
+        )
+        activate(snapshot, engine: engine, entry: entry, workspaceID: workspaceID)
+        persistDraft()
+    }
+
+    func exportRecord() {
+        guard canLeave(), let record else { return }
+        guard drafts.isEmpty else {
+            problem = String(localized: "Correct the unfinished fields before exporting this Record. Your draft is saved in VeraFlow.")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export Portable Record")
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "veraflow-record-\(record.id).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try Data(record.portable.utf8).write(to: url, options: .withoutOverwriting)
+            notice = String(localized: "Record exported.")
+        } catch { problem = String(localized: "Choose a new filename for this export.") }
+    }
+
+    private var hasVisibleInvalidInputs: Bool {
+        guard let form, let workspaceID = route.workspaceID,
+              let layout = layout(workspaceID) else { return false }
+        let configured = Set(layout.sections.flatMap(\.fields))
+        return form.fields.contains { (configured.isEmpty || configured.contains($0.id)) && drafts[$0.id] != nil }
+    }
+
+    private func persistDraft() {
+        guard let engine = activeEngine, let appID, let record, let form,
+              let workspaceID = route.workspaceID else { return }
+        do {
+            guard let content = try engine.request("save").content else { throw FormError.invalidReply }
+            let design = layout(workspaceID)
+            func textField(_ id: String?, fallback: String?) -> String? {
+                guard let id, let field = form.fields.first(where: { $0.id == id }) else { return fallback }
+                return field.value.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            }
+            _ = try store.updateRecord(
+                appID: appID, workspaceID: workspaceID, portable: content,
+                title: textField(design?.titleField, fallback: record.title) ?? form.title,
+                subtitle: textField(design?.subtitleField, fallback: record.subtitle),
+                drafts: drafts
+            )
+            saveProblem = nil
+        } catch { saveProblem = error.localizedDescription }
+    }
+
+    private func activate(
+        _ snapshot: FormSnapshot, engine: FormEngine, entry: ManagedAppRecord, workspaceID: String
+    ) {
+        activeEngine = engine
+        form = snapshot
+        drafts = entry.drafts
+        fieldErrors = entry.drafts.mapValues { _ in
+            String(localized: "Check this answer before preparing output.")
+        }
+        route = .record(workspace: workspaceID, id: entry.id)
+        output = nil
+        notice = nil
+        actionProblem = nil
+        saveProblem = nil
+    }
+
+    private func leaveRecord(for route: Route) {
+        activeEngine = nil
+        form = nil
+        drafts = [:]
+        fieldErrors = [:]
+        output = nil
+        actionProblem = nil
+        notice = nil
+        self.route = route
+    }
+
+    private static func open(_ app: String, _ record: String, _ workspace: String, using engine: FormEngine) throws -> FormSnapshot {
+        guard let form = try engine.request("open-app-record", [
+            "app": app, "record": record, "workspace": workspace,
+        ]).form else { throw FormError.invalidReply }
+        return form
+    }
+
+    private static func readFile(_ url: URL) throws -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard url.isFileURL,
+              try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw FormError.unsupportedAppFile
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let maxBytes = 4 * 1024 * 1024
+        let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+        guard data.count <= maxBytes, let text = String(data: data, encoding: .utf8) else {
+            throw FormError.unreadableAppFile
+        }
+        return text
+    }
+}

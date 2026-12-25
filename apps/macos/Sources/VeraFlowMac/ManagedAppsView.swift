@@ -1,0 +1,670 @@
+import AppKit
+import SwiftUI
+
+private enum WorkbenchStyle {
+    static let canvas = Color(nsColor: .windowBackgroundColor)
+    static let card = Color(nsColor: .controlBackgroundColor)
+    static let rule = Color.primary.opacity(0.10)
+    static let actionGrid = [GridItem(.adaptive(minimum: 208), spacing: 14, alignment: .top)]
+}
+
+@MainActor
+struct ManagedAppsView: View {
+    @ObservedObject var model: ManagedAppsModel
+    let openFiles: () -> Void
+
+    @State private var search = ""
+    @State private var verificationField: FormField?
+    @State private var verificationValue = ""
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            VStack(spacing: 0) {
+                breadcrumb
+                Divider()
+                ScrollView {
+                    page
+                        .frame(maxWidth: 1_040, alignment: .leading)
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 28)
+                        .frame(maxWidth: .infinity)
+                        .id(model.route)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(WorkbenchStyle.canvas)
+        }
+        .onChange(of: model.route) { _ in search = "" }
+        .alert("VeraFlow", isPresented: Binding(
+            get: { model.problem != nil },
+            set: { if !$0 { model.problem = nil } }
+        )) {
+            Button("OK", role: .cancel) { model.problem = nil }
+        } message: {
+            Text(model.problem ?? "")
+        }
+        .sheet(item: $verificationField) { field in
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Verify \(field.label)").font(.title2.weight(.semibold))
+                TextField("Independent value", text: $verificationValue)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { verificationField = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Verify") {
+                        model.verify(verificationValue, fieldID: field.id)
+                        verificationField = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(verificationValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(26)
+            .frame(width: 390)
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label {
+                Text("VeraFlow").font(.title3.weight(.semibold))
+            } icon: {
+                Image(systemName: "square.grid.2x2.fill")
+                    .foregroundStyle(Color.accentColor)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    navButton("Apps", icon: "square.grid.2x2", selected: model.route == .launcher) {
+                        model.showLauncher()
+                    }
+                    ForEach(model.apps) { entry in
+                        navButton(entry.manifest.experience.name, icon: entry.manifest.experience.icon,
+                                  selected: model.appID == entry.id) {
+                            model.openApp(entry.id)
+                        }
+                    }
+                    if let app = model.app {
+                        Divider().padding(.vertical, 9)
+                        Text("Workspaces")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 4)
+                        navButton("Home", icon: "house", selected: model.route == .home) { model.showHome() }
+                        let browse = app.manifest.experience.home.cards.filter { $0.kind == .browse }
+                        ForEach(browse, id: \.id) { card in
+                            navButton(card.title, icon: card.icon, selected: model.route.workspaceID == card.workspace) {
+                                model.showWorkspace(card.workspace)
+                            }
+                        }
+                    }
+                }
+            }
+            Divider()
+            navButton("Open App Package…", icon: "plus.app", selected: false) { _ = model.choosePackage() }
+            navButton("Forms & files", icon: "document", selected: false, action: openFiles)
+        }
+        .padding(12)
+        .frame(width: 218)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(.regularMaterial)
+    }
+
+    private func navButton(
+        _ title: String, icon: String, selected: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .frame(width: 18)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+                Text(title).lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var breadcrumb: some View {
+        HStack(spacing: 8) {
+            if let app = model.app {
+                Button(app.manifest.experience.name) { model.showHome() }.buttonStyle(.plain)
+                    .fontWeight(.semibold)
+                if let id = model.route.workspaceID, let workspace = model.workspace(id) {
+                    Image(systemName: "chevron.forward").font(.caption2).accessibilityHidden(true)
+                    Button(workspace.label) { model.showWorkspace(id) }.buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Apps").fontWeight(.semibold)
+            }
+            Spacer()
+            if model.form != nil {
+                Menu {
+                    Button(action: model.exportRecord) {
+                        Label("Export Record…", systemImage: "square.and.arrow.up")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("Record options")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 30)
+        .frame(minHeight: 46)
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        switch model.route {
+        case .launcher:
+            launcher
+        case .home:
+            if let app = model.app { home(app) }
+        case .workspace(let id):
+            if let workspace = model.workspace(id) { workspacePage(workspace) }
+        case .record(let id, _):
+            if let workspace = model.workspace(id), let form = model.form, let design = model.layout(id) {
+                recordPage(workspace: workspace, design: design, form: form)
+            }
+        }
+    }
+
+    private var launcher: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            WorkbenchHeading(title: "Apps", summary: nil, icon: "square.grid.2x2")
+            if let error = model.libraryError {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
+            if model.apps.isEmpty {
+                WorkbenchCard(title: "Open an App package", summary: "Open a package once to add its Workspaces to VeraFlow.",
+                              icon: "plus.app", prominent: true) { _ = model.choosePackage() }
+            } else {
+                LazyVGrid(columns: WorkbenchStyle.actionGrid, alignment: .leading, spacing: 14) {
+                    ForEach(model.apps) { entry in
+                        WorkbenchCard(title: entry.manifest.experience.name, summary: entry.manifest.experience.summary,
+                                      icon: entry.manifest.experience.icon) { model.openApp(entry.id) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func home(_ app: ManagedAppEntry) -> some View {
+        let experience = app.manifest.experience
+        let primary = experience.home.cards.first
+        let recent = Array(app.records.sorted { $0.updatedAt > $1.updatedAt }.prefix(4))
+        return VStack(alignment: .leading, spacing: 22) {
+            WorkbenchHeading(title: experience.home.title, summary: experience.home.summary, icon: experience.icon)
+            if let primary {
+                card(primary, prominent: primary.kind == .create)
+            }
+            LazyVGrid(columns: WorkbenchStyle.actionGrid, alignment: .leading, spacing: 14) {
+                ForEach(Array(experience.home.cards.dropFirst()), id: \.id) { action in card(action) }
+            }
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Recent records").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    recordRows(recent) { record in model.openRecord(record, in: record.workspaceID) }
+                }
+                .padding(.top, 5)
+            }
+        }
+    }
+
+    private func card(_ card: ManagedAppExperience.Card, prominent: Bool = false) -> some View {
+        WorkbenchCard(title: card.title, summary: card.summary, icon: card.icon, prominent: prominent) {
+            switch card.kind {
+            case .create: model.createRecord(in: card.workspace)
+            case .browse: model.showWorkspace(card.workspace)
+            }
+        }
+    }
+
+    private func workspacePage(_ workspace: ManagedAppWorkspace) -> some View {
+        let records = model.records(in: workspace.id)
+        let shown = search.isEmpty ? records : records.filter {
+            $0.title.localizedStandardContains(search) || ($0.subtitle?.localizedStandardContains(search) ?? false)
+        }
+        return VStack(alignment: .leading, spacing: 22) {
+            WorkbenchHeading(title: workspace.label, summary: model.layout(workspace.id)?.summary,
+                             icon: model.layout(workspace.id)?.icon ?? "tray")
+            if records.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("No records yet").font(.title3.weight(.semibold))
+                    Text("Start a record from Home or bring in a portable copy.").foregroundStyle(.secondary)
+                    HStack {
+                        Button("Go to Home", action: model.showHome).buttonStyle(.borderedProminent)
+                        Button("Import Record…") { model.chooseRecordToImport(in: workspace.id) }
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .workbenchPanel()
+            } else {
+                HStack(spacing: 12) {
+                    TextField("Search records", text: $search).textFieldStyle(.roundedBorder)
+                    Button("Import Record…") { model.chooseRecordToImport(in: workspace.id) }
+                }
+                if shown.isEmpty {
+                    Label("No matching records", systemImage: "magnifyingglass")
+                        .foregroundStyle(.secondary).padding(.vertical, 10)
+                } else {
+                    recordRows(shown) { record in model.openRecord(record, in: workspace.id) }
+                }
+            }
+        }
+    }
+
+    private func recordRows(
+        _ entries: [ManagedAppRecord], open: @escaping (ManagedAppRecord) -> Void
+    ) -> some View {
+        VStack(spacing: 0) {
+            ForEach(entries) { entry in
+                if entry.id != entries.first?.id { Divider().padding(.leading, 52) }
+                Button { open(entry) } label: {
+                    HStack(spacing: 12) {
+                        WorkbenchIcon(name: "doc.text", tint: .secondary, size: 30)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(entry.title).font(.body.weight(.medium)).lineLimit(1)
+                            if let subtitle = entry.subtitle { Text(subtitle).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        Spacer(minLength: 12)
+                        Text(entry.updatedAt, style: .relative)
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(WorkbenchPress())
+            }
+        }
+        .background(WorkbenchStyle.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(WorkbenchStyle.rule))
+    }
+
+    private func recordPage(
+        workspace: ManagedAppWorkspace, design: ManagedAppExperience.Workspace, form: FormSnapshot
+    ) -> some View {
+        let configured = Set(design.sections.flatMap(\.fields))
+        let fields = form.fields.filter { configured.isEmpty || configured.contains($0.id) }
+        let required = fields.filter { !$0.optional }
+        let remaining = required.filter { $0.needsValue || model.fieldErrors[$0.id] != nil }.count
+        return VStack(alignment: .leading, spacing: 22) {
+            WorkbenchHeading(title: workspace.label, summary: model.record?.subtitle ?? design.summary, icon: design.icon)
+            recordStatus(remaining: remaining)
+            if !design.links.isEmpty {
+                LazyVGrid(columns: WorkbenchStyle.actionGrid, alignment: .leading, spacing: 12) {
+                    ForEach(design.links, id: \.id) { link in
+                        WorkbenchCard(title: link.title, summary: model.layout(link.workspace)?.summary,
+                                      icon: link.icon, compact: true) {
+                            model.navigateRecord(to: link.workspace)
+                        }
+                    }
+                }
+            }
+            ForEach(design.sections, id: \.id) { section in
+                let visible = section.fields.compactMap { id in fields.first { $0.id == id } }
+                if !visible.isEmpty { fieldSection(section.title, summary: section.summary, fields: visible) }
+            }
+            if design.sections.isEmpty && !fields.isEmpty {
+                fieldSection(form.title, summary: form.instructions, fields: fields)
+            }
+            if !form.outputs.isEmpty { outputSection(form) }
+        }
+    }
+
+    private func recordStatus(remaining: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                draftStatus
+                Spacer(minLength: 0)
+                requirements(remaining)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                draftStatus
+                requirements(remaining)
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private var draftStatus: some View {
+        HStack(spacing: 8) {
+            if model.saveProblem != nil {
+                Label("Draft could not be saved", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                Button("Retry", action: model.retrySave).controlSize(.small)
+            } else {
+                Label("Saved on this Mac", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func requirements(_ remaining: Int) -> some View {
+        Text(remaining == 0 ? "Required fields complete" : "\(remaining) required fields remaining")
+            .foregroundStyle(.secondary)
+    }
+
+    private func fieldSection(_ title: String, summary: String?, fields: [FormField]) -> some View {
+        let rows = fieldRows(fields)
+        return VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                if let summary { Text(summary).foregroundStyle(.secondary) }
+            }
+            ForEach(rows.indices, id: \.self) { index in
+                if rows[index].count == 2 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 16) {
+                            field(rows[index][0]).frame(minWidth: 205, maxWidth: .infinity)
+                            field(rows[index][1]).frame(minWidth: 205, maxWidth: .infinity)
+                        }
+                        VStack(alignment: .leading, spacing: 16) {
+                            field(rows[index][0])
+                            field(rows[index][1])
+                        }
+                    }
+                } else if let first = rows[index].first {
+                    field(first)
+                }
+            }
+        }
+        .workbenchPanel()
+    }
+
+    private func fieldRows(_ fields: [FormField]) -> [[FormField]] {
+        var rows: [[FormField]] = []
+        var pending: FormField?
+        for field in fields {
+            if field.multiline || (field.options.count == 2 && field.kind != "boolean") {
+                if let previous = pending { rows.append([previous]) }
+                rows.append([field])
+                pending = nil
+            } else if let previous = pending {
+                rows.append([previous, field])
+                pending = nil
+            } else {
+                pending = field
+            }
+        }
+        if let pending { rows.append([pending]) }
+        return rows
+    }
+
+    private func field(_ field: FormField) -> some View {
+        ManagedField(
+            field: field,
+            answer: Binding(get: { model.value(for: field) }, set: { model.edit($0, field: field) }),
+            error: model.fieldErrors[field.id],
+            verify: field.needsCheck && model.fieldErrors[field.id] == nil ? {
+                verificationValue = ""
+                verificationField = field
+            } : nil
+        )
+    }
+
+    private func outputSection(_ form: FormSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Output").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    outputSelection(form)
+                    Spacer(minLength: 8)
+                    outputButtons
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    outputSelection(form)
+                    outputButtons
+                }
+            }
+            if let instructions = form.outputInstructions { Text(instructions).foregroundStyle(.secondary) }
+            if let problem = model.actionProblem {
+                Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+            }
+            if let output = model.output {
+                Text(output.clipboardText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(WorkbenchStyle.canvas, in: RoundedRectangle(cornerRadius: 10))
+            }
+            if let notice = model.notice { Label(notice, systemImage: "checkmark").foregroundStyle(.secondary) }
+        }
+        .workbenchPanel()
+    }
+
+    @ViewBuilder
+    private func outputSelection(_ form: FormSnapshot) -> some View {
+        if form.outputs.count > 1 {
+            Picker("Output", selection: Binding(get: { form.outputId ?? "" }, set: model.selectOutput)) {
+                ForEach(form.outputs) { output in Text(output.label).tag(output.id) }
+            }
+        } else if let first = form.outputs.first {
+            Text(first.label).fontWeight(.medium)
+        }
+    }
+
+    private var outputButtons: some View {
+        HStack(spacing: 10) {
+            Button("Prepare Output", action: model.prepareOutput)
+                .buttonStyle(.borderedProminent)
+            if model.output != nil { Button("Copy", action: model.copyOutput) }
+        }
+    }
+}
+
+private struct WorkbenchHeading: View {
+    let title: String
+    let summary: String?
+    let icon: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 15) {
+            WorkbenchIcon(name: icon, tint: .accentColor, size: 48)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.system(size: 34, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let summary {
+                    Text(summary).font(.system(size: 15)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 4)
+    }
+}
+
+private struct WorkbenchCard: View {
+    let title: String
+    let summary: String?
+    let icon: String
+    var prominent = false
+    var compact = false
+    let action: () -> Void
+    @State private var hovering = false
+    @FocusState private var focused: Bool
+
+    private var tint: Color {
+        if prominent { return .accentColor }
+        switch icon {
+        case "checkmark.circle", "checkmark.circle.fill": return .green
+        case "arrow.up.right", "arrow.up.right.circle": return .orange
+        case "shippingbox", "shippingbox.fill": return .blue
+        default: return .secondary
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: compact ? 8 : 11) {
+                HStack {
+                    WorkbenchIcon(name: icon, tint: tint, size: prominent ? 42 : 34)
+                    Spacer()
+                    Image(systemName: prominent ? "arrow.right" : "chevron.forward")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(prominent ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.system(size: prominent ? 25 : 17, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let summary {
+                    Text(summary).font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(prominent ? 22 : 16)
+            .frame(maxWidth: .infinity, minHeight: prominent ? 144 : (compact ? 107 : 124), alignment: .topLeading)
+            .background {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(prominent ? Color.accentColor.opacity(hovering ? 0.15 : 0.09) : WorkbenchStyle.card)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(focused ? Color.accentColor : WorkbenchStyle.rule, lineWidth: focused ? 2 : 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(WorkbenchPress())
+        .focused($focused)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct WorkbenchIcon: View {
+    let name: String
+    let tint: Color
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: size * 0.48, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: size * 0.25))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct WorkbenchPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.66 : 1)
+    }
+}
+
+private struct ManagedField: View {
+    let field: FormField
+    @Binding var answer: String
+    let error: String?
+    let verify: (() -> Void)?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(field.label).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                if let verify {
+                    Button(action: verify) {
+                        Label("Verify \(field.label)", systemImage: "checkmark.circle").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                } else if field.status == "verified" {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.green)
+                        .accessibilityLabel("Verified")
+                }
+            }
+            input
+            if let error {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.red)
+            } else if let instructions = field.instructions {
+                Text(instructions).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var input: some View {
+        if field.usesCheckbox {
+            Toggle(field.label, isOn: Binding(get: { answer == "true" }, set: { answer = $0 ? "true" : "false" }))
+                .toggleStyle(.checkbox).labelsHidden().focused($focused)
+        } else if !field.options.isEmpty {
+            if field.options.count == 2 && !field.optional && !answer.isEmpty {
+                Picker(field.label, selection: $answer) { choices }.pickerStyle(.segmented).labelsHidden()
+            } else {
+                Picker(field.label, selection: $answer) {
+                    Text("Choose…").tag("")
+                    choices
+                }
+                .labelsHidden()
+                .focused($focused)
+            }
+        } else if field.multiline {
+            TextEditor(text: $answer)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 78)
+                .padding(6)
+                .accessibilityLabel(field.label)
+                .focused($focused)
+                .background(inputSurface)
+        } else {
+            TextField(field.label, text: $answer, prompt: Text(field.optional ? "Optional" : "Required"))
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 11)
+                .frame(minHeight: 36)
+                .focused($focused)
+                .background(inputSurface)
+        }
+    }
+
+    private var choices: some View {
+        ForEach(field.options) { option in Text(option.label).tag(option.id) }
+    }
+
+    private var inputSurface: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(WorkbenchStyle.canvas)
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(error != nil ? Color.red : (focused ? Color.accentColor : WorkbenchStyle.rule),
+                                  lineWidth: focused ? 2 : 1)
+            }
+    }
+}
+
+private extension View {
+    func workbenchPanel() -> some View {
+        padding(19)
+            .background(WorkbenchStyle.card, in: RoundedRectangle(cornerRadius: 15))
+            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(WorkbenchStyle.rule))
+    }
+}

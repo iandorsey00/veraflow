@@ -6,6 +6,8 @@ import SwiftUI
 struct VeraFlowMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = FormModel(desktopImportURL: FormModel.standardDesktopImportURL)
+    @StateObject private var managed = ManagedAppsModel()
+    @State private var showingFiles = false
 
     private var preferredColorScheme: ColorScheme? {
         switch model.effectiveTheme {
@@ -16,43 +18,89 @@ struct VeraFlowMacApp: App {
     }
 
     var body: some Scene {
-        Window("VeraFlow Swift", id: "forms") {
-            FormsView(model: model)
-                .frame(minWidth: 560, minHeight: 420)
-                .tint(.blue)
-                .preferredColorScheme(preferredColorScheme)
-                .onAppear { delegate.model = model }
-                .onOpenURL { model.open($0) }
+        Window("VeraFlow for Mac", id: "forms") {
+            Group {
+                if showingFiles {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Button {
+                                showingFiles = false
+                            } label: {
+                                Label("Apps", systemImage: "chevron.backward")
+                            }
+                            .buttonStyle(.borderless)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 8)
+                        Divider()
+                        FormsView(model: model)
+                    }
+                } else {
+                    ManagedAppsView(model: managed) { openFiles() }
+                }
+            }
+            .frame(minWidth: 684, minHeight: 470)
+            .tint(.blue)
+            .preferredColorScheme(preferredColorScheme)
+            .onAppear {
+                delegate.model = model
+                delegate.managed = managed
+            }
+            .onOpenURL { url in
+                if url.pathExtension.lowercased() == "veraflowapp" {
+                    showingFiles = false
+                    managed.installPackage(at: url)
+                } else if managed.canLeave() {
+                    showingFiles = true
+                    model.open(url)
+                }
+            }
         }
-        .defaultSize(width: 990, height: 700)
+        .defaultSize(width: 1_120, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Open Form…", action: model.chooseForm)
-                    .keyboardShortcut("o")
-                Button("Open App Record…", action: model.chooseAppRecord)
-                Button("New App Record…", action: model.chooseNewAppRecord)
-                Divider()
-                Button("Import Desktop Library…", action: model.chooseDesktopLibraryToImport)
-                    .disabled(model.hasDesktopImport)
-                Button("Open Imported Template…") { model.chooseImportedDesktopItem(.template) }
-                    .disabled(!model.hasDesktopImport)
-                Button("Open Imported Record…") { model.chooseImportedDesktopItem(.record) }
-                    .disabled(!model.hasDesktopImport)
-                Button("Copy Imported Snippet…", action: model.chooseImportedDesktopSnippet)
-                    .disabled(!model.hasDesktopImport)
-                Button("Roll Back Desktop Import…") { model.confirmDesktopImportRollback() }
-                    .disabled(!model.hasDesktopImport)
-                Divider()
-                Button(action: model.closeForm) {
-                    if model.form?.appRecord == nil { Text("Close Form") }
-                    else { Text("Close App Record") }
+                Button("Open App Package…") {
+                    showingFiles = false
+                    _ = managed.choosePackage()
                 }
-                .disabled(model.form == nil)
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Open Form…") { openFiles { model.chooseForm() } }
+                    .keyboardShortcut("o")
+                if showingFiles {
+                    Button("Open App Record…", action: model.chooseAppRecord)
+                    Button("New App Record…", action: model.chooseNewAppRecord)
+                    Divider()
+                    Button("Import Desktop Library…", action: model.chooseDesktopLibraryToImport)
+                        .disabled(model.hasDesktopImport)
+                    Button("Open Imported Template…") { model.chooseImportedDesktopItem(.template) }
+                        .disabled(!model.hasDesktopImport)
+                    Button("Open Imported Record…") { model.chooseImportedDesktopItem(.record) }
+                        .disabled(!model.hasDesktopImport)
+                    Button("Copy Imported Snippet…", action: model.chooseImportedDesktopSnippet)
+                        .disabled(!model.hasDesktopImport)
+                    Button("Roll Back Desktop Import…", action: model.confirmDesktopImportRollback)
+                        .disabled(!model.hasDesktopImport)
+                    Divider()
+                    Button(action: model.closeForm) {
+                        if model.form?.appRecord == nil { Text("Close Form") }
+                        else { Text("Close App Record") }
+                    }
+                    .disabled(model.form == nil)
+                    Button("Show Apps") { showingFiles = false }
+                } else {
+                    Button("Forms & Files") { openFiles() }
+                }
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Save Copy…") { model.saveCopy() }
-                    .keyboardShortcut("s")
-                    .disabled(model.form == nil)
+                if showingFiles {
+                    Button("Save Copy…") { model.saveCopy() }
+                        .keyboardShortcut("s")
+                        .disabled(model.form == nil)
+                } else {
+                    Button("Export Record…", action: managed.exportRecord)
+                        .disabled(managed.form == nil)
+                }
             }
             CommandMenu("Appearance") {
                 Picker("Theme", selection: Binding(
@@ -70,17 +118,25 @@ struct VeraFlowMacApp: App {
             }
         }
     }
+
+    private func openFiles(_ action: () -> Void = {}) {
+        guard managed.canLeave() else { return }
+        showingFiles = true
+        action()
+    }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: FormModel?
+    weak var managed: ManagedAppsModel?
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model?.refreshAppearanceSettings()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        model?.resolveEdits() == false ? .terminateCancel : .terminateNow
+        if managed?.canLeave() == false || model?.resolveEdits() == false { return .terminateCancel }
+        return .terminateNow
     }
 }

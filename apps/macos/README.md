@@ -1,5 +1,11 @@
 # VeraFlow Swift for macOS
 
+## Managed Apps
+
+Choose **Open App Package…** once to add a managed App to the launcher. Opening its tile shows the package's Home Workspace. Start or open a Record from the App, and move between its Workspaces with the same Record. Edits and unfinished drafts are saved in VeraFlow's private preview storage. On relaunch, the last App opens at Home and its records are available under Recent records and the configured Workspace lists.
+
+Use **Import Record…** in a Workspace or **Export Record…** on a Record for portability. Use **Forms & files** for the ordinary form editor, legacy App Record files, and fictional Desktop migration. A compatible package update preserves managed Record IDs and drafts. VeraFlow rejects an incompatible update before writing changes.
+
 The native preview uses the VeraData control styles for file-based forms. Open a form from Finder or the file picker. Find previous forms on the welcome screen or in **Open Recent** while a form is open. In **Review**, type directly into the fields and move between them with Tab and Shift-Tab. Use the arrow keys on a focused choice field, or open its menu with the pointer. Use the checkmark beside an answer for independent verification. **Guided Entry** presents the answers in destination order. Save responses and verification to a new prefilled form with **Save Copy…**.
 
 SwiftUI draws the app. A bundled JavaScriptCore engine uses VeraFlow's shared TypeScript parser, record handling, verification and Guided Entry rules. The recent list stores file paths and declared titles locally. Forms without a cached title use the filename until they are reopened. Saving a copy writes the working record on request.
