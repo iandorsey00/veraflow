@@ -3,9 +3,59 @@ import { exchangeObject, readExchangeJSON } from "./exchange-json";
 import { parseSource, sourceDefinitionText } from "./source";
 import { recordInputLimit, workingDefinition } from "./source-record";
 import { startUnifiedForm } from "./session";
+import type { Session } from "./model";
 
 export const appInputLimit = 4 * recordInputLimit;
 const invalid = "invalidAppPackage";
+
+type RecordReference = { prefix: string; minimumWidth: number };
+
+function readRecordReference(value: unknown): RecordReference {
+  const { prefix, minimumWidth } = exchangeObject(value, invalid, [
+    "prefix",
+    "minimumWidth",
+  ]);
+  if (
+    typeof prefix !== "string" ||
+    !/^[A-Z]/.test(prefix) ||
+    /[^A-Z0-9]/.test(prefix) ||
+    typeof minimumWidth !== "number" ||
+    !Number.isInteger(minimumWidth) ||
+    minimumWidth < 1 ||
+    minimumWidth > 12
+  )
+    throw Error(invalid);
+  return { prefix, minimumWidth };
+}
+
+export function formatAppRecordReference(
+  rule: RecordReference | undefined,
+  number: number,
+) {
+  if (!rule || !Number.isSafeInteger(number) || number < 1)
+    throw Error("invalidAppRecord");
+  return `${rule.prefix}-${String(number).padStart(rule.minimumWidth, "0")}`;
+}
+
+function validateAppRecordReference(
+  rule: RecordReference | undefined,
+  value: unknown,
+) {
+  if (value === undefined) return;
+  if (
+    !rule ||
+    typeof value !== "string" ||
+    !value.startsWith(`${rule.prefix}-`)
+  )
+    throw Error("invalidAppRecord");
+  const digits = value.slice(rule.prefix.length + 1);
+  if (
+    !/^\d{1,16}$/.test(digits) ||
+    formatAppRecordReference(rule, Number(digits)) !== value
+  )
+    throw Error("invalidAppRecord");
+  return value;
+}
 
 function identifier(value: unknown): string {
   if (typeof value !== "string" || !/^[a-z][a-z0-9._-]{0,127}$/.test(value))
@@ -192,6 +242,7 @@ function parseAppPackage(text: string) {
       "actions",
       "workspaces",
       "experience",
+      "recordReference",
     ],
   );
   const id = identifier(raw.id);
@@ -222,10 +273,10 @@ function parseAppPackage(text: string) {
     return { id: identifier(id), template: templateId };
   });
   const actions = entries(raw.actions, (entry) => {
-    const { id, record, effect, kind, output } = exchangeObject(
+    const { id, record, effect, kind, output, requires } = exchangeObject(
       entry,
       invalid,
-      ["id", "record", "effect", "kind", "output"],
+      ["id", "record", "effect", "kind", "output", "requires"],
     );
     if (effect !== "local" || kind !== "render")
       throw Error("appUnsupportedAction");
@@ -239,7 +290,28 @@ function parseAppPackage(text: string) {
       )
     )
       throw Error(invalid);
-    return { id: identifier(id), record: recordId, effect, kind, output };
+    let required: string[] | undefined;
+    if (requires !== undefined) {
+      const fields = new Set(form.fields);
+      if (
+        !Array.isArray(requires) ||
+        requires.length > fields.size ||
+        new Set(requires).size !== requires.length ||
+        requires.some(
+          (field) => typeof field !== "string" || !fields.has(field),
+        )
+      )
+        throw Error(invalid);
+      required = requires;
+    }
+    return {
+      id: identifier(id),
+      record: recordId,
+      effect,
+      kind,
+      output,
+      requires: required,
+    };
   });
   const workspaces = entries(raw.workspaces, (entry) => {
     const {
@@ -266,10 +338,26 @@ function parseAppPackage(text: string) {
       ids.some((id) => actions.get(id)?.record !== recordId)
     )
       throw Error(invalid);
+    // Native clients select an Action by output, while the CLI names it directly.
+    const requiresByOutput = new Map<string, string>();
+    for (const id of ids) {
+      const action = actions.get(id)!;
+      const requirements = JSON.stringify([...(action.requires ?? [])].sort());
+      if (
+        requiresByOutput.has(action.output) &&
+        requiresByOutput.get(action.output) !== requirements
+      )
+        throw Error(invalid);
+      requiresByOutput.set(action.output, requirements);
+    }
     return { id: identifier(id), label, record: recordId, actions: ids };
   });
 
   const release = raw.release;
+  const recordReference =
+    raw.recordReference === undefined
+      ? undefined
+      : readRecordReference(raw.recordReference);
   const experience =
     raw.experience === undefined
       ? undefined
@@ -291,9 +379,19 @@ function parseAppPackage(text: string) {
     actions: [...actions.values()],
     workspaces: [...workspaces.values()],
     experience,
+    recordReference,
   });
   return {
-    app: { id, release, workspaces, actions, records, templates, experience },
+    app: {
+      id,
+      release,
+      workspaces,
+      actions,
+      records,
+      templates,
+      experience,
+      recordReference,
+    },
     revisionInput,
   };
 }
@@ -338,6 +436,7 @@ type AppRecord = {
   appRevision: string;
   definition: string;
   form: string;
+  reference?: string;
 };
 
 export function isAppRecordId(id: unknown): id is string {
@@ -354,6 +453,7 @@ export function saveAppRecord(
   definition: string,
   form: string,
   id: string = crypto.randomUUID(),
+  reference?: string,
 ) {
   const data: AppRecord = {
     format: "veraflow-app-record",
@@ -363,6 +463,7 @@ export function saveAppRecord(
     appRevision: app.revision,
     definition,
     form,
+    reference: validateAppRecordReference(app.recordReference, reference),
   };
   const text = JSON.stringify(data, null, 2) + "\n";
   if (new TextEncoder().encode(text).length > appInputLimit)
@@ -384,6 +485,7 @@ export function readAppRecord(
     appRevision,
     definition,
     form,
+    reference: rawReference,
   } = exchangeObject(readExchangeJSON(text, appInputLimit, invalid), invalid, [
     "format",
     "version",
@@ -392,6 +494,7 @@ export function readAppRecord(
     "appRevision",
     "definition",
     "form",
+    "reference",
   ]);
   if (
     format !== "veraflow-app-record" ||
@@ -408,16 +511,27 @@ export function readAppRecord(
   const blank = appRecordSession(app, definition, clone);
   if (sourceDefinitionText(form) !== workingDefinition(blank))
     throw Error("appRecordBinding");
+  const reference = validateAppRecordReference(
+    app.recordReference,
+    rawReference,
+  );
+  const session = startUnifiedForm(
+    blank.template.id,
+    blank.template.name,
+    form,
+    clone,
+  );
+  if (reference)
+    session.sourceContext = {
+      ...session.sourceContext,
+      recordReference: reference,
+    };
   return {
     id,
     definition,
     form,
-    session: startUnifiedForm(
-      blank.template.id,
-      blank.template.name,
-      form,
-      clone,
-    ),
+    reference,
+    session,
   };
 }
 
@@ -432,4 +546,16 @@ export function appAction(
   if (!workspace.actions.includes(actionId))
     throw Error("appActionUnavailable");
   return app.actions.get(actionId)!;
+}
+
+export function checkAppActionRequirements(
+  s: Session,
+  requires?: readonly string[],
+) {
+  if (
+    requires?.some(
+      (id) => !s.fields.find(({ name }) => name === id)?.value?.trim(),
+    )
+  )
+    throw Error("missingValue");
 }

@@ -17,6 +17,7 @@ import {
   appInputLimit,
   appRecordSession,
   appWorkspace,
+  checkAppActionRequirements,
   readAppPackage,
   readAppRecord,
   saveAppRecord,
@@ -373,10 +374,15 @@ async function main(args: string[]) {
   }
   switch (name) {
     case "app-validate": {
-      const { id, release, revision, workspaces } = await readAppPackage(
-        await readText(first, appInputLimit),
-      );
-      json({ id, release, revision, workspaces: [...workspaces.values()] });
+      const { id, release, revision, recordReference, workspaces } =
+        await readAppPackage(await readText(first, appInputLimit));
+      json({
+        id,
+        release,
+        revision,
+        recordReference,
+        workspaces: [...workspaces.values()],
+      });
       return;
     }
     case "app-create-record":
@@ -405,6 +411,7 @@ async function main(args: string[]) {
         definition,
         prefilledContent(session),
         existing?.id,
+        existing?.reference,
       );
       await writePrivateFile(values.output, text);
       json({ id, definition });
@@ -419,6 +426,7 @@ async function main(args: string[]) {
         await readText(values.record, appInputLimit),
       );
       const action = appAction(app, second, third, definition);
+      checkAppActionRequirements(session, action.requires);
       const [output] = renderedOutputs(
         session,
         parseSource(session.template.content),

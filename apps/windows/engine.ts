@@ -8,6 +8,7 @@ import {
   reviewCollectionResponse,
 } from "../../src/core/collection";
 import { currentRecordScope } from "../../src/core/gaps";
+import { checkAppActionRequirements } from "../../src/core/app-package";
 import { emailDraftText } from "../../src/core/email-draft";
 import {
   browseDesktopLibraryMigration,
@@ -558,6 +559,7 @@ export function createBridge(chinese = false) {
         const output = selectedSourceOutput(s);
         let parts: ReturnType<typeof prepareSections>;
         try {
+          checkAppActionRequirements(s, appRecord?.requirements.get(s.outputId));
           parts = prepareSections(s);
         } catch (error) {
           if (request.action !== "preview-output" || !(error instanceof Error))

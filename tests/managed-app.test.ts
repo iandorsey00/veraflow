@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createBridge as createWindowsBridge } from "../apps/windows/engine";
 import { readAppPackage } from "../src/core/app-package";
+import { parseSource } from "../src/core/source";
 import { createBridge } from "../src/macos-bridge";
 
 const packageFile = new URL(
@@ -84,9 +90,10 @@ function fixture() {
   };
 }
 
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
 function requestBridge() {
-  const digest = (text: string) =>
-    createHash("sha256").update(text).digest("hex");
   const bridge = createBridge(false, digest, randomUUID);
   return async (action: string, payload: Record<string, unknown> = {}) =>
     JSON.parse(await bridge(JSON.stringify({ action, ...payload })));
@@ -251,4 +258,215 @@ test("managed App updates rebind validated private Records in order without chan
   );
   assert.equal(reference.value, "000481");
   assert.equal(reference.status, "verified");
+});
+
+test("numbering adopts compatible fields, preserves private state and gates the Action in both bridges and the CLI", async (t) => {
+  const send = requestBridge();
+  const previous = fixture();
+  previous.templates[0].source = previous.templates[0].source.replace(
+    "reference: {type: 'text'}",
+    "reference: {type: 'text', verify: true}",
+  );
+  const previousApp = JSON.stringify(previous);
+  await send("create-app-record", { app: previousApp, workspace: "outbound" });
+  for (const [field, value] of [
+    ["reference", "000043"],
+    ["contact", "Fictional desk"],
+    ["packages", "4"],
+  ])
+    assert.ok((await send("edit", { field, value })).changed);
+  assert.ok(
+    (await send("verify", { field: "reference", value: "000043" })).matched,
+  );
+  const oldRecord = (await send("save")).content;
+  const legacy = parseSource(JSON.parse(oldRecord).form);
+  assert.equal(legacy.verification.get("reference"), "form");
+
+  const next = structuredClone(previous);
+  next.release = "1.1.0";
+  next.recordReference = { prefix: "VF7", minimumWidth: 6 };
+  next.actions[1].requires = ["priority", "tracking"];
+  next.templates[0].source = next.templates[0].source
+    .replace(
+      "contact: {type: 'text'}",
+      "contact: {type: 'text', optional: true}",
+    )
+    .replace(
+      "priority: {type:",
+      "case_note: {type: 'text', optional: true}, priority: {type:",
+    )
+    .replace(
+      "Expect {{packages}}",
+      "Case {{@record_reference}}: expect {{packages}}",
+    );
+  const app = JSON.stringify(next);
+  const updated = await send("update-managed-app", {
+    previousApp,
+    app,
+    records: [oldRecord],
+  });
+  assert.deepEqual(updated.managedApp.recordReference, next.recordReference);
+  const original = updated.migratedRecords[0];
+  const migrated = JSON.parse(original);
+  assert.equal(migrated.id, JSON.parse(oldRecord).id);
+  assert.equal(migrated.reference, undefined);
+  const current = parseSource(migrated.form);
+  assert.deepEqual(current.responses, legacy.responses);
+  assert.deepEqual(current.verification, legacy.verification);
+  assert.deepEqual(current.recordState, legacy.recordState);
+  assert.ok(current.fields.includes("case_note"));
+  assert.equal(current.controls.get("contact")?.optional, true);
+
+  const assign = (record: string, number: unknown) =>
+    send("assign-app-record-reference", { app, record, number });
+  const { content: record } = await assign(original, 23);
+  assert.deepEqual(JSON.parse(record), {
+    ...migrated,
+    reference: "VF7-000023",
+  });
+  for (const invalid of [0, -1, 1.5, "23", Number.MAX_SAFE_INTEGER + 1])
+    assert.ok((await assign(original, invalid)).error);
+  assert.ok((await assign(record, 23)).error);
+  assert.equal(
+    (await send("inspect-app-record", { app, record })).reference,
+    "VF7-000023",
+  );
+  for (const reference of [
+    "VF7-23",
+    "VF7-000000",
+    "vf7-000023",
+    "VF7-0000023",
+    "VF7-9007199254740992",
+  ])
+    assert.ok(
+      (
+        await send("inspect-app-record", {
+          app,
+          record: JSON.stringify({ ...migrated, reference }),
+        })
+      ).error,
+    );
+  const presentation = JSON.stringify({
+    ...next,
+    experience: { ...next.experience, name: "Dispatch preview" },
+  });
+  const presentational = await send("update-managed-app", {
+    previousApp: app,
+    app: presentation,
+    records: [record],
+  });
+  assert.deepEqual(JSON.parse(presentational.migratedRecords[0]), {
+    ...JSON.parse(record),
+    appRevision: presentational.managedApp.revision,
+  });
+  const incompatible = structuredClone(next);
+  incompatible.templates[0].source = incompatible.templates[0].source.replace(
+    "packages: {type: 'text'}",
+    "packages: {type: 'number'}",
+  );
+  assert.ok(
+    (
+      await send("update-managed-app", {
+        previousApp,
+        app: JSON.stringify(incompatible),
+        records: [],
+      })
+    ).error,
+  );
+  for (const candidate of [
+    { ...next, recordReference: { ...next.recordReference, minimumWidth: 4 } },
+    { ...next, recordReference: undefined },
+  ])
+    assert.ok(
+      (
+        await send("update-managed-app", {
+          previousApp: app,
+          app: JSON.stringify(candidate),
+          records: [],
+        })
+      ).error,
+    );
+
+  const selected = { app, record, workspace: "front-desk" };
+  const opened = await send("open-app-record", selected);
+  assert.equal(opened.form.appRecord.reference, "VF7-000023");
+  assert.deepEqual(opened.form.requiredByAction, ["priority", "tracking"]);
+  assert.ok((await send("prepare-output")).error);
+  assert.ok((await send("edit", { field: "priority", value: "demo" })).changed);
+  assert.ok((await send("prepare-output")).error);
+  assert.ok((await send("edit", { field: "tracking", value: "0001" })).changed);
+  const expected = "Case VF7-000023: expect 4 packages for Fictional desk.";
+  assert.equal(
+    (await send("prepare-output")).output.clipboardText.trim(),
+    expected,
+  );
+
+  Object.defineProperty(globalThis, "hostSha256", {
+    value: digest,
+    configurable: true,
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "hostSha256");
+  });
+  const windowsBridge = createWindowsBridge();
+  const windows = async (
+    action: string,
+    payload: Record<string, unknown> = {},
+  ) => JSON.parse(await windowsBridge(JSON.stringify({ action, ...payload })));
+  assert.equal(
+    (await windows("open-app-record", selected)).form.appRecord.reference,
+    "VF7-000023",
+  );
+  assert.ok((await windows("prepare-output")).error);
+  assert.ok(
+    (
+      await windows("edit", {
+        values: [
+          ["priority", "demo"],
+          ["tracking", "0001"],
+        ],
+      })
+    ).changed,
+  );
+  assert.equal(
+    (await windows("prepare-output")).output.clipboardText.trim(),
+    expected,
+  );
+  const windowsCopy = (await windows("save")).content;
+  assert.equal(JSON.parse(windowsCopy).reference, "VF7-000023");
+
+  const directory = mkdtempSync(join(tmpdir(), "veraflow-reference-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const appPath = join(directory, "app.json");
+  const recordPath = join(directory, "record.json");
+  const copyPath = join(directory, "copy.json");
+  writeFileSync(appPath, app);
+  writeFileSync(recordPath, windowsCopy);
+  const cli = (args: string[], input?: string) =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("../scripts/veraflow", import.meta.url)), ...args],
+      { input, encoding: "utf8" },
+    );
+  const action = [
+    "app-action",
+    appPath,
+    "front-desk",
+    "prepare-desk-copy",
+    "--record",
+    "-",
+  ];
+  assert.notEqual(cli(action, record).status, 0);
+  const output = cli(action, windowsCopy);
+  assert.equal(output.status, 0, output.stderr);
+  assert.equal(output.stdout.trim(), expected);
+  const copy = cli(
+    ["app-update-record", appPath, recordPath, "-", "--output", copyPath],
+    '{"tracking":"0002"}',
+  );
+  assert.equal(copy.status, 0, copy.stderr);
+  assert.equal(
+    JSON.parse(readFileSync(copyPath, "utf8")).reference,
+    "VF7-000023",
+  );
 });

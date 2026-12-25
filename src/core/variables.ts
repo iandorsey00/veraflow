@@ -5,6 +5,7 @@ export type TemplateContext = {
   selection?: string;
   selectionOrClipboard?: string;
   clipboard?: string;
+  recordReference?: string;
   csv?: { row: number; rows: number; file?: string };
 };
 
@@ -18,6 +19,7 @@ type Variable =
         | "row"
         | "rows"
         | "csv_file"
+        | "record_reference"
         | "selection"
         | "selection-or-clipboard"
         | "clipboard";
@@ -41,6 +43,7 @@ export function templateVariable(text: string): Variable | undefined {
     case "@row":
     case "@rows":
     case "@csv_file":
+    case "@record_reference":
     case "@selection":
     case "@selection-or-clipboard":
     case "@clipboard":
@@ -96,5 +99,7 @@ export function variableValue(variable: Variable, context?: TemplateContext) {
       return context?.csv?.rows.toString();
     case "csv_file":
       return context?.csv?.file;
+    case "record_reference":
+      return context?.recordReference;
   }
 }

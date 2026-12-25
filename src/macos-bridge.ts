@@ -1,4 +1,5 @@
 import { defaultPreferences, type Session } from "./core/model";
+import { checkAppActionRequirements } from "./core/app-package";
 import { emailDraftText } from "./core/email-draft";
 import {
   browseDesktopLibraryMigration,
@@ -36,6 +37,7 @@ import {
   SourceSyntaxError,
 } from "./core/source";
 import {
+  assignNativeAppRecordReference,
   createNativeAppRecord,
   inspectManagedApp,
   inspectNativeAppPackage,
@@ -60,6 +62,12 @@ type Request =
       id: string;
     }
   | { action: "open"; content: string; name: string }
+  | {
+      action: "assign-app-record-reference";
+      app: string;
+      record: string;
+      number: number;
+    }
   | { action: "inspect-managed-app"; app: string }
   | {
       action: "update-managed-app";
@@ -114,6 +122,7 @@ function snapshot(s: Session, appRecord?: AppRecordContext) {
   const attention = new Map(formAttention(s).map((a) => [a.index, a.check]));
   const outputs = availableOutputs(s, appRecord?.outputIds);
   const output = outputs.find(({ id }) => id === s.outputId);
+  const requiredByAction = output && appRecord?.requirements.get(output.id);
   return {
     appRecord: appRecord?.binding,
     title: s.template.name,
@@ -152,6 +161,7 @@ function snapshot(s: Session, appRecord?: AppRecordContext) {
     }),
     outputs: outputs.map(({ id, label }) => ({ id, label })),
     outputId: output?.id,
+    requiredByAction,
     outputInstructions: output?.instructions,
     items: output ? guidedItems(s, { outputOnly: !!appRecord }) : [],
     step: step
@@ -172,8 +182,9 @@ function currentOutputId(s: Session, allowed?: ReadonlySet<string>) {
   return id;
 }
 
-function preparedOutput(s: Session, allowed?: ReadonlySet<string>) {
-  currentOutputId(s, allowed);
+function preparedOutput(s: Session, appRecord?: AppRecordContext) {
+  const id = currentOutputId(s, appRecord?.outputIds);
+  checkAppActionRequirements(s, appRecord?.requirements.get(id));
   const output = selectedSourceOutput(s);
   const sections = prepareSections(s);
   const draft = output.emailDraft ? emailDraftText(sections) : undefined;
@@ -232,7 +243,7 @@ export function createBridge(
     let notice: string | undefined;
     if (!drafts.length) {
       try {
-        return { output: preparedOutput(s, allowed) };
+        return { output: preparedOutput(s, appRecord) };
       } catch (error) {
         notice = errorMessage(error);
       }
@@ -289,6 +300,16 @@ export function createBridge(
       if (!digest) throw Error("invalidAppPackage");
       return inspectManagedApp(request.app, digest);
     }
+    if (request.action === "assign-app-record-reference") {
+      if (!digest) throw Error("invalidAppPackage");
+      return assignNativeAppRecordReference(
+        request.app,
+        request.record,
+        request.number,
+        digest,
+        cloneJSON,
+      );
+    }
     if (request.action === "update-managed-app") {
       if (!digest) throw Error("invalidAppPackage");
       return updateManagedApp(
@@ -307,13 +328,15 @@ export function createBridge(
     }
     if (request.action === "inspect-app-record") {
       if (!digest) throw Error("invalidAppPackage");
+      const record = inspectNativeAppRecord(
+        request.app,
+        request.record,
+        digest,
+        cloneJSON,
+      );
       return {
-        appWorkspaces: inspectNativeAppRecord(
-          request.app,
-          request.record,
-          digest,
-          cloneJSON,
-        ).workspaces,
+        appWorkspaces: record.workspaces,
+        reference: record.reference,
       };
     }
     if (
@@ -415,7 +438,7 @@ export function createBridge(
         s.outputId = request.id;
         return { form: snapshot(s, appRecord) };
       case "prepare-output":
-        return { output: preparedOutput(s, appRecord?.outputIds) };
+        return { output: preparedOutput(s, appRecord) };
       case "preview-output":
         return previewOutput(s, request.drafts);
       case "step": {
