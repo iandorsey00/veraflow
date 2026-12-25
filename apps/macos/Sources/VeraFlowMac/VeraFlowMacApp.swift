@@ -5,13 +5,22 @@ import SwiftUI
 @MainActor
 struct VeraFlowMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var model = FormModel()
+    @StateObject private var model = FormModel(desktopImportURL: FormModel.standardDesktopImportURL)
+
+    private var preferredColorScheme: ColorScheme? {
+        switch model.effectiveTheme {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
 
     var body: some Scene {
         Window("VeraFlow Swift", id: "forms") {
             FormsView(model: model)
                 .frame(minWidth: 560, minHeight: 420)
                 .tint(.blue)
+                .preferredColorScheme(preferredColorScheme)
                 .onAppear { delegate.model = model }
                 .onOpenURL { model.open($0) }
         }
@@ -30,7 +39,7 @@ struct VeraFlowMacApp: App {
                     .disabled(!model.hasDesktopImport)
                 Button("Copy Imported Snippet…", action: model.chooseImportedDesktopSnippet)
                     .disabled(!model.hasDesktopImport)
-                Button("Roll Back Desktop Import…", action: model.confirmDesktopImportRollback)
+                Button("Roll Back Desktop Import…") { model.confirmDesktopImportRollback() }
                     .disabled(!model.hasDesktopImport)
                 Divider()
                 Button(action: model.closeForm) {
@@ -44,6 +53,20 @@ struct VeraFlowMacApp: App {
                     .keyboardShortcut("s")
                     .disabled(model.form == nil)
             }
+            CommandMenu("Appearance") {
+                Picker("Theme", selection: Binding(
+                    get: { model.effectiveTheme }, set: { model.setNativeTheme($0) }
+                )) {
+                    ForEach(NativeTheme.allCases, id: \.self) { theme in
+                        Text(theme.label).tag(theme)
+                    }
+                }
+                .disabled(model.importedDesktopPreferences.theme != nil)
+                Toggle("Show Review Preview by Default", isOn: Binding(
+                    get: { !model.effectiveHideLivePreview }, set: { model.setNativeHideLivePreview(!$0) }
+                ))
+                .disabled(model.importedDesktopPreferences.hideLivePreview != nil)
+            }
         }
     }
 }
@@ -51,6 +74,10 @@ struct VeraFlowMacApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: FormModel?
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model?.refreshAppearanceSettings()
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model?.resolveEdits() == false ? .terminateCancel : .terminateNow

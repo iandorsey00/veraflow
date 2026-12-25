@@ -15,10 +15,11 @@ struct FormsView: View {
 
     @ObservedObject var model: FormModel
     @ViewState private var page: Page = .review
-    @ViewState private var showsPreview = false
+    @ViewState private var reviewPreviewOverride: Bool? = nil
     @FocusState private var focusedField: String?
 
     private var paneBackground: Color { Color(nsColor: .controlBackgroundColor) }
+    private var showsPreview: Bool { reviewPreviewOverride ?? !model.effectiveHideLivePreview }
     private var showsOutputContent: Bool {
         model.form?.outputId != nil && (page == .output || (page == .review && showsPreview))
     }
@@ -51,16 +52,16 @@ struct FormsView: View {
         .buttonStyle(.bordered)
         .onChange(of: model.document) { _ in
             page = .review
-            showsPreview = false
+            reviewPreviewOverride = nil
         }
         .onChange(of: model.form?.appRecord) { _ in
             page = .review
-            showsPreview = false
+            reviewPreviewOverride = nil
             focusedField = nil
         }
         .onChange(of: model.importedDesktopItemID) { _ in
             page = .review
-            showsPreview = false
+            reviewPreviewOverride = nil
             focusedField = nil
         }
         .onChange(of: model.form?.outputId) { outputID in
@@ -170,7 +171,7 @@ struct FormsView: View {
                     if reviewActions {
                         HStack {
                             Spacer()
-                            Button(action: { showsPreview.toggle() }) {
+                            Button(action: { reviewPreviewOverride = !showsPreview }) {
                                 if showsPreview { Text("Hide Preview") }
                                 else { Text("Preview Output") }
                             }

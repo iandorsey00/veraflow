@@ -22,13 +22,19 @@ final class FormModel: ObservableObject {
     @Published private(set) var document: URL?
     @Published private(set) var recent: [URL]
     @Published private var recentTitles: [String: String]
-    @Published private(set) var hasDesktopImport: Bool
+    @Published private(set) var hasDesktopImport = false
+    @Published private(set) var importedDesktopPreferences = DesktopMigrationPreferences()
     @Published private(set) var importedDesktopItemID: String?
     @Published private(set) var dirty = false
     @Published private(set) var drafts: [String: FieldDraft] = [:]
     @Published var verifying: FormField?
     @Published var problem: String?
     @Published var notice: String?
+    @Published private var nativeTheme = NativeTheme.system
+    @Published private var nativeHideLivePreview = true
+
+    var effectiveTheme: NativeTheme { importedDesktopPreferences.theme ?? nativeTheme }
+    var effectiveHideLivePreview: Bool { importedDesktopPreferences.hideLivePreview ?? nativeHideLivePreview }
 
     private let preferences: UserDefaults
     private let pickSaveDestination: SaveDestinationPicker
@@ -37,8 +43,16 @@ final class FormModel: ObservableObject {
     private static let recentKey = "recentFormPaths"
     private static let recentTitleKey = "recentFormTitles"
     private static let recentLimit = 12
+    private static let themeKey = "nativeTheme"
+    private static let hideLivePreviewKey = "nativeHideLivePreview"
     private var engine: FormEngine?
     private var outputPreviewVisible = false
+
+    static var standardDesktopImportURL: URL? {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        return support?.appendingPathComponent("com.veraflow.swift-preview", isDirectory: true)
+            .appendingPathComponent("desktop-template-import.json")
+    }
 
     init(
         preferences: UserDefaults = .standard,
@@ -49,11 +63,7 @@ final class FormModel: ObservableObject {
         self.preferences = preferences
         self.engine = engine
         self.pickSaveDestination = pickSaveDestination ?? Self.showSavePanel
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        let previewSupport = support?.appendingPathComponent("com.veraflow.swift-preview", isDirectory: true)
-        let importURL = desktopImportURL ?? previewSupport?.appendingPathComponent("desktop-template-import.json")
-        self.desktopImportURL = importURL
-        self.hasDesktopImport = importURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        self.desktopImportURL = desktopImportURL
         let paths = preferences.stringArray(forKey: Self.recentKey) ?? []
         var seen = Set<String>()
         var files: [URL] = []
@@ -65,6 +75,31 @@ final class FormModel: ObservableObject {
         recent = files
         let titles = preferences.dictionary(forKey: Self.recentTitleKey) as? [String: String] ?? [:]
         recentTitles = titles.filter { seen.contains($0.key) }
+        refreshAppearanceSettings()
+    }
+
+    func refreshAppearanceSettings() {
+        let theme = preferences.string(forKey: Self.themeKey).flatMap(NativeTheme.init(rawValue:)) ?? .system
+        let hidesPreview = preferences.object(forKey: Self.hideLivePreviewKey) as? Bool ?? true
+        if nativeTheme != theme { nativeTheme = theme }
+        if nativeHideLivePreview != hidesPreview { nativeHideLivePreview = hidesPreview }
+
+        let exists = desktopImportURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        if hasDesktopImport != exists { hasDesktopImport = exists }
+        let overrides = (exists ? (try? importedDesktopMigration().preferences) : nil) ?? DesktopMigrationPreferences()
+        if importedDesktopPreferences != overrides { importedDesktopPreferences = overrides }
+    }
+
+    func setNativeTheme(_ theme: NativeTheme) {
+        guard importedDesktopPreferences.theme == nil, nativeTheme != theme else { return }
+        preferences.set(theme.rawValue, forKey: Self.themeKey)
+        nativeTheme = theme
+    }
+
+    func setNativeHideLivePreview(_ hidesPreview: Bool) {
+        guard importedDesktopPreferences.hideLivePreview == nil, nativeHideLivePreview != hidesPreview else { return }
+        preferences.set(hidesPreview, forKey: Self.hideLivePreviewKey)
+        nativeHideLivePreview = hidesPreview
     }
 
     private static func canonicalFile(_ url: URL) -> URL {
@@ -499,9 +534,18 @@ extension FormModel {
               let migration = importDesktopLibrary(file) else { return }
         let dialog = NSAlert()
         dialog.messageText = String(localized: "Desktop Library Imported")
-        let counts = String(localized: "\(migration.templates.count) templates imported · \(migration.records.count) records imported · \(migration.snippets.count) snippets imported · \(migration.skipped) templates skipped")
-        let scope = String(localized: "Settings and unsupported items remain in VeraFlow Desktop.")
-        dialog.informativeText = "\(counts)\n\n\(scope)"
+        var displaySettings: [String] = []
+        if let theme = migration.preferences.theme {
+            displaySettings.append(String(localized: "Theme set to \(theme.label)."))
+        }
+        if let hidesPreview = migration.preferences.hideLivePreview {
+            displaySettings.append(hidesPreview ? String(localized: "Review preview starts hidden.") :
+                String(localized: "Review preview starts visible."))
+        }
+        let counts = String(localized: "\(migration.templates.count) templates imported · \(migration.records.count) records imported · \(migration.snippets.count) snippets imported · \(displaySettings.count) display settings imported · \(migration.skipped) templates skipped")
+        let scope = String(localized: "Other settings and unsupported items remain in VeraFlow Desktop.")
+        let details = [counts] + displaySettings + [scope]
+        dialog.informativeText = details.joined(separator: "\n\n")
         dialog.addButton(withTitle: String(localized: "OK"))
         dialog.runModal()
     }
@@ -522,6 +566,7 @@ extension FormModel {
                 try writePrivateCopy(Data(content.utf8), to: file)
             }
             hasDesktopImport = true
+            importedDesktopPreferences = migration.preferences
             return migration
         } catch {
             problem = error.localizedDescription
@@ -603,20 +648,24 @@ extension FormModel {
         } catch { problem = error.localizedDescription }
     }
 
-    func confirmDesktopImportRollback() {
+    func confirmDesktopImportRollback(confirm: (() -> Bool)? = nil) {
         do {
             let snapshot = try readDesktopSnapshot()
-            let dialog = NSAlert()
-            dialog.messageText = String(localized: "Remove Desktop Import?")
-            dialog.informativeText = String(localized: "The imported templates, records, and snippets will be removed from this app. The current form and saved copies stay available.")
-            dialog.alertStyle = .warning
-            dialog.addButton(withTitle: String(localized: "Roll Back"))
-            dialog.addButton(withTitle: String(localized: "Cancel"))
-            dialog.buttons[0].keyEquivalent = ""
-            dialog.buttons[1].keyEquivalent = "\u{1b}"
-            guard dialog.runModal() == .alertFirstButtonReturn else { return }
+            guard confirm?() ?? showDesktopRollbackConfirmation() else { return }
             rollbackDesktopImport(expected: snapshot)
         } catch { problem = error.localizedDescription }
+    }
+
+    private func showDesktopRollbackConfirmation() -> Bool {
+        let dialog = NSAlert()
+        dialog.messageText = String(localized: "Remove Desktop Import?")
+        dialog.informativeText = String(localized: "The imported items will be removed and your native theme and Review preview settings will resume. The current form and saved copies stay available.")
+        dialog.alertStyle = .warning
+        dialog.addButton(withTitle: String(localized: "Roll Back"))
+        dialog.addButton(withTitle: String(localized: "Cancel"))
+        dialog.buttons[0].keyEquivalent = ""
+        dialog.buttons[1].keyEquivalent = "\u{1b}"
+        return dialog.runModal() == .alertFirstButtonReturn
     }
 
     @discardableResult
@@ -632,6 +681,7 @@ extension FormModel {
                 try FileManager.default.removeItem(at: file)
             }
             hasDesktopImport = false
+            importedDesktopPreferences = DesktopMigrationPreferences()
             notice = String(localized: "Removed the Desktop import.")
             return true
         } catch {

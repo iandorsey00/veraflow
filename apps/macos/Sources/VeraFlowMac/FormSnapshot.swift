@@ -28,17 +28,39 @@ struct DesktopMigration: Decodable {
     let templates: [DesktopMigrationItem]
     let records: [DesktopMigrationItem]
     let snippets: [DesktopMigrationItem]
+    let preferences: DesktopMigrationPreferences
     let skipped: Int
 
-    private enum CodingKeys: String, CodingKey { case templates, records, snippets, skipped }
+    private enum CodingKeys: String, CodingKey { case templates, records, snippets, preferences, skipped }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         templates = try values.decode([DesktopMigrationItem].self, forKey: .templates)
         records = try values.decodeIfPresent([DesktopMigrationItem].self, forKey: .records) ?? []
         snippets = try values.decodeIfPresent([DesktopMigrationItem].self, forKey: .snippets) ?? []
+        preferences = try values.decodeIfPresent(DesktopMigrationPreferences.self, forKey: .preferences) ??
+            DesktopMigrationPreferences()
         skipped = try values.decode(Int.self, forKey: .skipped)
     }
+}
+
+enum NativeTheme: String, CaseIterable, Decodable, Hashable {
+    case system = "SYSTEM"
+    case light = "LIGHT"
+    case dark = "DARK"
+
+    var label: String {
+        switch self {
+        case .system: return String(localized: "System")
+        case .light: return String(localized: "Light")
+        case .dark: return String(localized: "Dark")
+        }
+    }
+}
+
+struct DesktopMigrationPreferences: Decodable, Equatable {
+    var theme: NativeTheme? = nil
+    var hideLivePreview: Bool? = nil
 }
 
 struct DesktopMigrationItem: Decodable {
