@@ -21,6 +21,12 @@ Build this checkout to try App Records. The earlier unsigned x64 preview is avai
 
 The App Record workflow supports local review and text rendering. Use an ordinary form for the separate CSV and collection tools described above.
 
+### Import Desktop templates
+
+1. Quit VeraFlow Desktop and make a private copy of its `%APPDATA%\com.veraflow.desktop\library.json`. In VeraFlow for Windows, choose **File → Import Desktop Library…** and select that copy. The import reports the number of compatible templates and the number skipped. For a fictional trial, use the [sample Desktop library](../../examples/migration/desktop-library.json).
+2. Choose **File → Open Imported Template…** and select a template to start a blank form. Use **Save Copy…** to save your work as a regular VeraFlow form. The library shelf contains reusable form definitions and their labels in `%LOCALAPPDATA%\VeraFlow\WindowsPreview\desktop-library-import.json`.
+3. Choose **File → Roll Back Desktop Import…** and confirm to remove the shelf. You can continue editing an open form after rollback or open a saved copy normally. Roll back before importing a different library.
+
 ### Test source extraction
 
 1. Open [the synthetic troubleshooting form](../../examples/source/profiles/troubleshooting-demo.veraflow), then choose **Extract from source…** or press **Ctrl+Shift+E**.
@@ -33,7 +39,7 @@ On a ThinkPad, also check focus using Tab, Windows contrast and dark themes, and
 
 ### Current scope
 
-The released VeraFlow Desktop app handles PDF work, destination setup, the hosted answer collection flow, the saved template library, and global keyboard and tray actions. Use **File → Open in VeraFlow Desktop…** to hand off an on-disk form. Save a copy before handing off an ordinary form with pending edits.
+The released VeraFlow Desktop app handles PDF work, destination setup, the hosted answer collection flow, template library editing, and global keyboard and tray actions. Use **File → Open in VeraFlow Desktop…** to hand off an on-disk form. Save a copy before handing off an ordinary form with pending edits.
 
 ## Build from source
 
