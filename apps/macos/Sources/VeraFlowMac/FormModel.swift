@@ -376,6 +376,12 @@ final class FormModel: ObservableObject {
         drafts[field.id]?.text ?? field.value ?? ""
     }
 
+    func selectChoice(_ value: String, in field: FormField) {
+        guard commitDrafts() else { return }
+        draftValue(value, for: field)
+        commitDraft(field.id)
+    }
+
     func draftValue(_ value: String, for field: FormField) {
         if drafts.keys.contains(where: { $0 != field.id }), !commitDrafts() { return }
         guard let current = form?.fields.first(where: { $0.id == field.id }) else { return }

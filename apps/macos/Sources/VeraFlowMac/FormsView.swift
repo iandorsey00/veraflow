@@ -355,7 +355,7 @@ struct FormsView: View {
         if !field.options.isEmpty {
             Picker(field.label, selection: Binding(
                 get: { answer.wrappedValue },
-                set: { selectChoice($0, in: field) }
+                set: { model.selectChoice($0, in: field) }
             )) {
                 Text("Choose an answer").tag("")
                 ForEach(field.options) { choice in
@@ -369,7 +369,7 @@ struct FormsView: View {
                 guard direction == .up || direction == .down else { return }
                 let choices = [""] + field.options.map(\.id)
                 let index = (choices.firstIndex(of: answer.wrappedValue) ?? 0) + (direction == .up ? -1 : 1)
-                if choices.indices.contains(index) { selectChoice(choices[index], in: field) }
+                if choices.indices.contains(index) { model.selectChoice(choices[index], in: field) }
             }
             .help("Use the Up and Down arrow keys to choose an answer.")
         } else if field.multiline {
@@ -385,12 +385,6 @@ struct FormsView: View {
                 .focused($focusedField, equals: field.id)
                 .onSubmit { model.commitDraft(field.id) }
         }
-    }
-
-    private func selectChoice(_ value: String, in field: FormField) {
-        guard model.commitDrafts() else { return }
-        model.draftValue(value, for: field)
-        model.commitDraft(field.id)
     }
 
     private func moveField(backward: Bool) -> ReviewTabNavigation.Result {

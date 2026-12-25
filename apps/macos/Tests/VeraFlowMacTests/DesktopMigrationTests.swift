@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct DesktopMigrationTests {
+    private let freightOutput = "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4."
+
     @Test func importsDesktopItemsAndRollsBackWithoutChangingUserFiles() throws {
         let environment = ProcessInfo.processInfo.environment
         let engineURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_ENGINE"]))
@@ -31,6 +33,7 @@ struct DesktopMigrationTests {
         let savedDispatchEmail = directory.appendingPathComponent("dispatch-email.veraflow")
         let savedDockEmail = directory.appendingPathComponent("dock-email.veraflow")
         let savedExactNote = directory.appendingPathComponent("exact-match-note.veraflow")
+        let savedRouting = directory.appendingPathComponent("dispatch-routing.veraflow")
         let savedRecord = directory.appendingPathComponent("dispatch-record.veraflow")
         let recordID = "VF-22222222-2222-4222-8222-222222222222"
         let southRecordID = "VF-55555555-5555-4555-8555-555555555555"
@@ -65,9 +68,10 @@ struct DesktopMigrationTests {
         #expect(result.skipped == 0)
         #expect(result.templates.map(\.id) == [
             "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
+            "dispatch-routing",
         ])
         #expect(result.templates.map(\.name) == [
-            "Packing slip", "Dispatch note", "Dispatch email", "Dock email", "Exact-match note",
+            "Packing slip", "Dispatch note", "Dispatch email", "Dock email", "Exact-match note", "Dispatch routing",
         ])
         #expect(result.templates.allSatisfy { $0.folder == "Dispatch" })
         let workspacePath = "Fulfillment / Dispatch workspace"
@@ -95,6 +99,7 @@ struct DesktopMigrationTests {
         #expect(!snapshotText.contains("disabled-subject"))
         #expect(!snapshotText.contains("disabled-cc"))
         #expect(snapshotText.contains("exact-match-note"))
+        #expect(snapshotText.contains("dispatch-routing"))
         let snapshotJSON = try #require(JSONSerialization.jsonObject(with: originalSnapshot) as? [String: Any])
         #expect(snapshotJSON["version"] as? Int == 6)
         let displaySettings = try #require(snapshotJSON["preferences"] as? [String: Any])
@@ -140,6 +145,10 @@ struct DesktopMigrationTests {
         saveDestination = savedExactNote
         try #require(reopened.saveCopy())
         let exactNoteBytes = try Data(contentsOf: savedExactNote)
+
+        try exerciseDispatchRouting(reopened, clipboard: clipboard)
+        saveDestination = savedRouting
+        try #require(reopened.saveCopy())
 
         try renderImportedDispatchNote(reopened)
         saveDestination = savedDispatchNote
@@ -206,7 +215,7 @@ struct DesktopMigrationTests {
         #expect(exportedOutput?.clipboardText == "Dispatch 000042 to East Depot.")
         let savedFiles = [
             savedDispatchNote, savedTemplate, savedRecord, savedDraftText,
-            savedDispatchEmail, savedDockEmail, savedExactNote,
+            savedDispatchEmail, savedDockEmail, savedExactNote, savedRouting,
         ]
         let savedBytes = try savedFiles.map { try Data(contentsOf: $0) }
 
@@ -276,6 +285,10 @@ struct DesktopMigrationTests {
         #expect(reimported.skipped == result.skipped)
         let reimportedSnapshot = try Data(contentsOf: snapshot)
         #expect(reimportedSnapshot == originalSnapshot)
+        afterRollback.openImportedDesktopItem(.template, id: "dispatch-routing")
+        #expect(afterRollback.form?.title == "Dispatch routing")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "route" })?.value == "local")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
         afterRollback.openImportedDesktopItem(.template, id: "exact-match-note")
         #expect(afterRollback.form?.title == "Exact-match note")
         #expect(afterRollback.form?.fields.first?.value == nil)
@@ -321,6 +334,12 @@ struct DesktopMigrationTests {
         #expect(linkTarget == separateSnapshot.path)
         #expect(separateBytes == originalSnapshot)
         reopenSavedDispatchEmail(afterRollback, file: savedDispatchEmail, clipboard: clipboard)
+        afterRollback.open(savedRouting)
+        #expect(afterRollback.form?.title == "Dispatch routing")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "route" })?.value == "freight")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == "000147")
+        afterRollback.copyCurrentOutput(to: clipboard)
+        #expect(clipboard.string(forType: .string) == freightOutput)
         afterRollback.open(savedExactNote)
         #expect(afterRollback.form?.title == "Exact-match note")
         #expect(afterRollback.form?.fields.first?.value == "DEMO  04")
@@ -330,6 +349,31 @@ struct DesktopMigrationTests {
         try exerciseExactComparison(afterRollback, label: "DEMO  05", clipboard: clipboard)
         let exactNoteAfterReopening = try Data(contentsOf: savedExactNote)
         #expect(exactNoteAfterReopening == exactNoteBytes)
+    }
+
+    private func exerciseDispatchRouting(_ model: FormModel, clipboard: NSPasteboard) throws {
+        model.openImportedDesktopItem(.template, id: "dispatch-routing")
+        #expect(model.form?.title == "Dispatch routing")
+        #expect(model.form?.fields.map(\.id) == ["route", "reference"])
+        let route = try #require(model.form?.fields.first(where: { $0.id == "route" }))
+        let reference = try #require(model.form?.fields.first(where: { $0.id == "reference" }))
+        #expect(route.kind == "dropdown")
+        #expect(route.options.map(\.id) == ["local", "freight"])
+        #expect(route.options.map(\.label) == ["Local courier", "Regional freight"])
+        #expect(route.value == "local")
+        #expect(reference.options.isEmpty)
+        #expect(reference.value == nil)
+        model.draftValue("000147", for: reference)
+        model.prepareOutput()
+        #expect(model.preparedOutput?.clipboardText == "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.")
+        model.selectChoice("freight", in: route)
+        #expect(model.form?.fields.first(where: { $0.id == "route" })?.value == "freight")
+        #expect(model.drafts[route.id] == nil)
+        #expect(model.preparedOutput == nil)
+        #expect(model.dirty)
+        model.copyCurrentOutput(to: clipboard)
+        #expect(model.preparedOutput?.clipboardText == freightOutput)
+        #expect(clipboard.string(forType: .string) == freightOutput)
     }
 
     private func exerciseExactComparison(_ model: FormModel, label: String, clipboard: NSPasteboard) throws {
