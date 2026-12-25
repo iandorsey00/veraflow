@@ -32,6 +32,7 @@ const summary = {
     { id: "dispatch-email", name: "Dispatch email", folder: "Dispatch" },
     { id: "dock-email", name: "Dock email", folder: "Dispatch" },
     { id: "exact-match-note", name: "Exact-match note", folder: "Dispatch" },
+    { id: "dispatch-routing", name: "Dispatch routing", folder: "Dispatch" },
   ],
   records: [
     {
@@ -465,6 +466,87 @@ test("converting legacy placeholders preserves literal syntax and authored field
   }
 });
 
+test("dropdown conversion preserves legacy output mappings and their literal text", () => {
+  const desktop = JSON.parse(library);
+  const template = desktop.templates.find(
+    ({ id }: { id: string }) => id === "dispatch-routing",
+  );
+  const literal =
+    'Use \\ staging, "desk", and {{reference}}.\nKeep {{{text}}}.';
+  template.content =
+    `{{dropdown route: local="Local courier" | freight="Regional freight"}} ` +
+    `{{choice route: local=${JSON.stringify(literal)}}}`;
+  template.fieldOrder = ["route"];
+  desktop.templates = [template];
+  const shelf = prepareDesktopLibraryMigration(JSON.stringify(desktop));
+  const { content } = openDesktopLibraryTemplate(shelf.content, template.id);
+  const source = parseSource(content);
+  const dropdown = source.controls.get("route");
+  assert.equal(dropdown?.kind, "dropdown");
+  assert.equal(dropdown?.defaultValue, "local");
+  assert.deepEqual(
+    [...dropdown!.optionLabels!],
+    [
+      ["local", "Local courier"],
+      ["freight", "Regional freight"],
+    ],
+  );
+  const converted = startUnifiedForm(
+    template.id,
+    template.name,
+    content,
+  ).template;
+  for (const route of ["local", "freight"]) {
+    const values = new Map([["route", route]]);
+    assert.equal(
+      renderTemplateValues(converted, values)[0].text,
+      renderTemplateValues(template, values)[0].text,
+    );
+  }
+  assert.equal(
+    renderTemplateValues(converted, new Map())[0].text,
+    `Local courier ${literal}`,
+  );
+
+  const email = {
+    ...template,
+    content: "Route {{route}}.",
+    email: {
+      enabled: true,
+      subject:
+        'Route: {{dropdown route: local=" Local courier " | freight="Regional freight"}}/{{choice route: local=" North "}}/dispatch',
+      to: "dispatch@example.test",
+      cc: "",
+      bcc: "",
+      ccEnabled: false,
+      bccEnabled: false,
+    },
+  };
+  desktop.templates = [email];
+  const emailShelf = prepareDesktopLibraryMigration(JSON.stringify(desktop));
+  const emailForm = openDesktopLibraryTemplate(emailShelf.content, email.id);
+  const importedEmail = startUnifiedForm(
+    email.id,
+    email.name,
+    emailForm.content,
+  ).template;
+  const subject = renderTemplateValues(importedEmail, new Map())[0].text;
+  assert.equal(subject, "Route: Local courier/North/dispatch");
+  assert.equal(subject, renderTemplateValues(email, new Map())[0].text);
+
+  desktop.templates = [
+    template,
+    {
+      ...template,
+      id: "legacy-radio",
+      content: template.content.replace("{{dropdown route:", "{{radio route:"),
+    },
+  ];
+  const mixed = prepareDesktopLibraryMigration(JSON.stringify(desktop));
+  assert.equal(mixed.migration.skipped, 1);
+  assert.deepEqual(mixed.migration.templates, [summary.templates.at(-1)]);
+});
+
 test("migrated email drafts match Desktop rendering, including literal tags and line endings", () => {
   const desktop = JSON.parse(library);
   const email = desktop.templates.find(
@@ -690,6 +772,63 @@ test("both native bridges retain exact comparison and verification in a saved mi
     assert.equal((await edit("DE\u0301MO  05\r\nNorth")).changed, true);
     assert.equal((await verify("DÉMO 05\nNorth")).matched, false);
     assert.equal((await verify("DÉMO  05\nNorth")).matched, true);
+  }
+});
+
+test("both native bridges preserve dropdown defaults, selection, rendering, and saved copies", async () => {
+  const { content: shelf } = prepareDesktopLibraryMigration(library);
+  const { content } = openDesktopLibraryTemplate(shelf, "dispatch-routing");
+  const localOutput =
+    "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.";
+  const freightOutput =
+    "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.";
+  for (const [createBridge, mac] of [
+    [createWindowsBridge, false],
+    [createMacBridge, true],
+  ] as const) {
+    const bridge = createBridge();
+    const send = async (action: string, fields: Record<string, unknown> = {}) =>
+      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+    const edit = (field: string, value: string | null) =>
+      send("edit", mac ? { field, value } : { values: [[field, value]] });
+    const opened = await send("open", { content, name: "Dispatch routing" });
+    assert.deepEqual(
+      opened.form.fields.map(({ id }: { id: string }) => id),
+      ["route", "reference"],
+    );
+    assert.equal(opened.form.fields[0].kind, "dropdown");
+    assert.equal(opened.form.fields[0].value, "local");
+    assert.deepEqual(opened.form.fields[0].options, [
+      { id: "local", label: "Local courier" },
+      { id: "freight", label: "Regional freight" },
+    ]);
+    assert.equal((await edit("reference", "000147")).changed, true);
+    assert.equal(
+      (await send("prepare-output")).output.clipboardText,
+      localOutput,
+    );
+    assert.ok((await edit("route", "Regional freight")).error);
+    assert.equal((await edit("route", "freight")).changed, true);
+    assert.equal(
+      (await send("prepare-output")).output.clipboardText,
+      freightOutput,
+    );
+    const saved = await send("save");
+    assert.equal(parseSource(saved.content).responses.get("route"), "freight");
+    assert.equal((await edit("route", null)).changed, true);
+    assert.ok((await send("prepare-output")).error);
+    const restored = await send("open", {
+      content: saved.content,
+      name: "Saved routing",
+    });
+    assert.equal(restored.form.fields[0].value, "freight");
+    assert.equal(
+      (await send("prepare-output")).output.clipboardText,
+      freightOutput,
+    );
+    const original = await send("open", { content, name: "Dispatch routing" });
+    assert.equal(original.form.fields[0].value, "local");
+    assert.equal(original.form.fields[1].value, null);
   }
 });
 
