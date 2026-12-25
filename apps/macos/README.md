@@ -33,6 +33,14 @@ Choose **File → Open App Record…** and select the App package JSON and its m
 2. Change **destination** to `South Depot`, save a copy to a new path, and open it again with the same App package. Confirm that the edited value persists and the original still shows **North Depot**.
 3. Reopen the copy in **Front desk** and check that **Preview Output** offers the front desk copy. Cancel a new file selection and check that the current Record stays open.
 
+## Import Desktop templates
+
+Choose **File → Import Desktop Library…** and select the Desktop library JSON. Start with the [fictional Desktop library](../../examples/migration/desktop-library.json). The summary reports two imported templates and one skipped. The preview keeps the templates in a private import file in its own Application Support folder. Unsupported templates, settings, and workspace data remain in the original Desktop library.
+
+Choose **File → Open Imported Template…**, then **Packing slip**. Enter `000184` and `North Depot` to prepare `Pack 000184 for North Depot.` Use **Save Copy…** to keep a working form as its own file. The import stays available when the preview restarts.
+
+Choose **File → Roll Back Desktop Import…** and confirm to remove the imported template list. The original library, existing native recents, and saved copies stay available. The current working form stays open so you can finish reviewing or save it separately.
+
 ## Review the native workflow
 
 1. Open `examples/source/guided-entry/renter-prepared.vf` with **Open Form…**. Confirm that **Open Recent** shows the form title and that the fields show their existing verification. The renter data is fictional.

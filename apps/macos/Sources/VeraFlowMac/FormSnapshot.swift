@@ -24,6 +24,17 @@ struct FormChoice: Decodable, Identifiable {
     let label: String
 }
 
+struct DesktopMigration: Decodable {
+    let templates: [DesktopMigrationTemplate]
+    let skipped: Int
+}
+
+struct DesktopMigrationTemplate: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let folder: String
+}
+
 struct FormField: Decodable, Identifiable {
     let id: String
     let label: String
@@ -104,6 +115,7 @@ struct EngineReply: Decodable {
     let version: Int
     let form: FormSnapshot?
     let appWorkspaces: [FormChoice]?
+    let migration: DesktopMigration?
     let changed: Bool?
     let matched: Bool?
     let output: PreparedOutput?

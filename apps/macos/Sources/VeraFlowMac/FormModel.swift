@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Darwin
 import Foundation
 import UniformTypeIdentifiers
 
@@ -21,6 +22,8 @@ final class FormModel: ObservableObject {
     @Published private(set) var document: URL?
     @Published private(set) var recent: [URL]
     @Published private var recentTitles: [String: String]
+    @Published private(set) var hasDesktopImport: Bool
+    @Published private(set) var importedTemplateID: String?
     @Published private(set) var dirty = false
     @Published private(set) var drafts: [String: FieldDraft] = [:]
     @Published var verifying: FormField?
@@ -29,6 +32,8 @@ final class FormModel: ObservableObject {
 
     private let preferences: UserDefaults
     private let pickSaveDestination: SaveDestinationPicker
+    private let desktopImportURL: URL?
+    private static let desktopLibraryLimit = 16 * 1024 * 1024
     private static let recentKey = "recentFormPaths"
     private static let recentTitleKey = "recentFormTitles"
     private static let recentLimit = 12
@@ -38,11 +43,17 @@ final class FormModel: ObservableObject {
     init(
         preferences: UserDefaults = .standard,
         engine: FormEngine? = nil,
+        desktopImportURL: URL? = nil,
         pickSaveDestination: SaveDestinationPicker? = nil
     ) {
         self.preferences = preferences
         self.engine = engine
         self.pickSaveDestination = pickSaveDestination ?? Self.showSavePanel
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let previewSupport = support?.appendingPathComponent("com.veraflow.swift-preview", isDirectory: true)
+        let importURL = desktopImportURL ?? previewSupport?.appendingPathComponent("desktop-template-import.json")
+        self.desktopImportURL = importURL
+        self.hasDesktopImport = importURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         let paths = preferences.stringArray(forKey: Self.recentKey) ?? []
         var seen = Set<String>()
         var files: [URL] = []
@@ -106,9 +117,9 @@ final class FormModel: ObservableObject {
     }
 
     func chooseAppRecord() {
-        guard let app = chooseAppJSON(
+        guard let app = chooseJSON(
             title: String(localized: "Choose a VeraFlow App Package")
-        ), let record = chooseAppJSON(
+        ), let record = chooseJSON(
             title: String(localized: "Choose a VeraFlow App Record"),
             directory: app.deletingLastPathComponent()
         ) else { return }
@@ -134,7 +145,7 @@ final class FormModel: ObservableObject {
         } catch { problem = error.localizedDescription }
     }
 
-    private func chooseAppJSON(title: String, directory: URL? = nil) -> URL? {
+    private func chooseJSON(title: String, directory: URL? = nil) -> URL? {
         let panel = NSOpenPanel()
         panel.title = title
         panel.directoryURL = directory
@@ -145,27 +156,36 @@ final class FormModel: ObservableObject {
     }
 
     private func chooseWorkspace(_ workspaces: [FormChoice]) -> String? {
+        chooseItem(workspaces, title: String(localized: "Choose a Workspace"), label: String(localized: "Workspace"))
+    }
+
+    private func chooseItem(_ choices: [FormChoice], title: String, label: String) -> String? {
         let dialog = NSAlert()
-        dialog.messageText = String(localized: "Choose a Workspace")
+        dialog.messageText = title
         let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
-        picker.setAccessibilityLabel(String(localized: "Workspace"))
-        picker.addItems(withTitles: workspaces.map { "\($0.label) [\($0.id)]" })
+        picker.setAccessibilityLabel(label)
+        picker.addItems(withTitles: choices.map { "\($0.label) [\($0.id)]" })
         picker.selectItem(at: 0)
         dialog.accessoryView = picker
         dialog.addButton(withTitle: String(localized: "Open"))
         dialog.addButton(withTitle: String(localized: "Cancel"))
         dialog.buttons.last?.keyEquivalent = "\u{1b}"
         guard dialog.runModal() == .alertFirstButtonReturn,
-              workspaces.indices.contains(picker.indexOfSelectedItem) else { return nil }
-        return workspaces[picker.indexOfSelectedItem].id
+              choices.indices.contains(picker.indexOfSelectedItem) else { return nil }
+        return choices[picker.indexOfSelectedItem].id
     }
 
     private func readFile(_ url: URL, asAppJSON: Bool) throws -> String {
         let unsupported = asAppJSON ? FormError.unsupportedAppFile : .unsupportedFile
         let unreadable = asAppJSON ? FormError.unreadableAppFile : .unreadableFile
-        guard url.isFileURL, !asAppJSON || url.pathExtension.lowercased() == "json" else {
+        guard !asAppJSON || url.pathExtension.lowercased() == "json" else {
             throw unsupported
         }
+        return try readUTF8File(url, limit: 4 * 1024 * 1024, unsupported: unsupported, unreadable: unreadable)
+    }
+
+    private func readUTF8File(_ url: URL, limit: Int, unsupported: FormError, unreadable: FormError) throws -> String {
+        guard url.isFileURL else { throw unsupported }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let file = Self.canonicalFile(url)
@@ -174,7 +194,6 @@ final class FormModel: ObservableObject {
         }
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
-        let limit = 4 * 1024 * 1024
         let data = try handle.read(upToCount: limit + 1) ?? Data()
         guard !data.isEmpty, data.count <= limit, let text = String(data: data, encoding: .utf8) else {
             throw unreadable
@@ -182,9 +201,10 @@ final class FormModel: ObservableObject {
         return text
     }
 
-    private func finishOpen(_ reply: EngineReply, file: URL) throws {
+    private func finishOpen(_ reply: EngineReply, file: URL?, importedTemplate: String? = nil) throws {
         try update(reply)
         document = file
+        importedTemplateID = importedTemplate
         dirty = false
         drafts = [:]
         verifying = nil
@@ -201,6 +221,7 @@ final class FormModel: ObservableObject {
         outputPreview = nil
         previewProblem = nil
         document = nil
+        importedTemplateID = nil
         dirty = false
         drafts = [:]
         verifying = nil
@@ -395,7 +416,7 @@ final class FormModel: ObservableObject {
             let saved = Self.canonicalFile(file)
             document = saved
             dirty = false
-            if !isRecord { remember(saved, title: form.title) }
+            if !isRecord && importedTemplateID == nil { remember(saved, title: form.title) }
             notice = isRecord ? String(localized: "Saved an App Record copy.") :
                 String(localized: "Saved a prefilled copy.")
             return true
@@ -467,6 +488,158 @@ final class FormModel: ObservableObject {
         // Publish the complete file on the same volume. The link fails if the name is taken.
         do { try manager.linkItem(at: staged, to: url) }
         catch { throw FormError.saveFailed }
+    }
+}
+
+extension FormModel {
+    func chooseDesktopLibraryToImport() {
+        guard let file = chooseJSON(title: String(localized: "Choose a VeraFlow Desktop Library")),
+              let migration = importDesktopLibrary(file) else { return }
+        let dialog = NSAlert()
+        dialog.messageText = String(localized: "Desktop Templates Imported")
+        let counts = String(localized: "\(migration.templates.count) imported · \(migration.skipped) skipped")
+        let scope = String(localized: "Unsupported templates, settings, and workspace data remain in VeraFlow Desktop.")
+        dialog.informativeText = "\(counts)\n\n\(scope)"
+        dialog.addButton(withTitle: String(localized: "OK"))
+        dialog.runModal()
+    }
+
+    @discardableResult
+    func importDesktopLibrary(_ source: URL) -> DesktopMigration? {
+        do {
+            let file = try desktopSnapshotLocation()
+            try requireVacantDesktopSnapshot(file)
+            let reply = try request("desktop-library-prepare", ["content": try readDesktopJSON(source)])
+            guard let content = reply.content, let migration = reply.migration else { throw FormError.invalidReply }
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            try withDesktopImportLock(for: file) {
+                try requireVacantDesktopSnapshot(file)
+                try writePrivateCopy(Data(content.utf8), to: file)
+            }
+            hasDesktopImport = true
+            return migration
+        } catch {
+            problem = error.localizedDescription
+            return nil
+        }
+    }
+
+    func chooseImportedDesktopTemplate() {
+        do {
+            let choices = try importedDesktopMigration().templates.map { template in
+                FormChoice(
+                    id: template.id,
+                    label: template.folder.isEmpty ? template.name : "\(template.folder) / \(template.name)"
+                )
+            }
+            guard let id = chooseItem(
+                choices, title: String(localized: "Choose an Imported Desktop Template"),
+                label: String(localized: "Imported desktop template")
+            ) else { return }
+            openImportedDesktopTemplate(id)
+        } catch { problem = error.localizedDescription }
+    }
+
+    func importedDesktopMigration() throws -> DesktopMigration {
+        let reply = try request("desktop-library-browse", ["content": try readDesktopSnapshot()])
+        guard let migration = reply.migration else { throw FormError.invalidReply }
+        return migration
+    }
+
+    func openImportedDesktopTemplate(_ id: String) {
+        do {
+            let reply = try request("desktop-library-template", ["content": try readDesktopSnapshot(), "id": id])
+            guard let content = reply.content else { throw FormError.invalidReply }
+            guard resolveEdits() else { return }
+            try finishOpen(request("open", ["content": content, "name": id]), file: nil, importedTemplate: id)
+        } catch { problem = error.localizedDescription }
+    }
+
+    func confirmDesktopImportRollback() {
+        do {
+            let snapshot = try readDesktopSnapshot()
+            let dialog = NSAlert()
+            dialog.messageText = String(localized: "Remove Imported Desktop Templates?")
+            dialog.informativeText = String(localized: "The imported template list will be removed. The current form and saved copies stay available.")
+            dialog.alertStyle = .warning
+            dialog.addButton(withTitle: String(localized: "Roll Back"))
+            dialog.addButton(withTitle: String(localized: "Cancel"))
+            dialog.buttons[0].keyEquivalent = ""
+            dialog.buttons[1].keyEquivalent = "\u{1b}"
+            guard dialog.runModal() == .alertFirstButtonReturn else { return }
+            rollbackDesktopImport(expected: snapshot)
+        } catch { problem = error.localizedDescription }
+    }
+
+    @discardableResult
+    func rollbackDesktopImport(expected: String? = nil) -> Bool {
+        do {
+            let file = try desktopSnapshotLocation()
+            let confirmed = try expected ?? readDesktopSnapshot()
+            try withDesktopImportLock(for: file) {
+                let current = try readDesktopSnapshot()
+                guard current.utf8.elementsEqual(confirmed.utf8) else { throw FormError.desktopImportChanged }
+                let reply = try request("desktop-library-browse", ["content": current])
+                guard reply.migration != nil else { throw FormError.invalidReply }
+                try FileManager.default.removeItem(at: file)
+            }
+            hasDesktopImport = false
+            notice = String(localized: "Removed imported Desktop templates.")
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
+    }
+
+    private func desktopSnapshotLocation() throws -> URL {
+        guard let file = desktopImportURL, file.isFileURL else { throw FormError.desktopImportLocation }
+        return file
+    }
+
+    private func requireVacantDesktopSnapshot(_ file: URL) throws {
+        if FileManager.default.fileExists(atPath: file.path) {
+            hasDesktopImport = true
+            throw FormError.desktopImportExists
+        }
+    }
+
+    private func withDesktopImportLock<T>(for file: URL, _ operation: () throws -> T) throws -> T {
+        // Keep the sidecar's identity across rollbacks so all preview instances use the same lock.
+        let lockFile = file.appendingPathExtension("lock")
+        let flags = O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK
+        let descriptor = Darwin.open(lockFile.path, flags, mode_t(0o600))
+        guard descriptor >= 0 else { throw FormError.desktopImportLocation }
+        defer { _ = Darwin.close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_uid == geteuid() else { throw FormError.desktopImportLocation }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw FormError.desktopImportBusy }
+        return try operation()
+    }
+
+    private func readDesktopSnapshot() throws -> String {
+        let file = try desktopSnapshotLocation()
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            hasDesktopImport = false
+            throw FormError.desktopImportMissing
+        }
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink == false else {
+            throw FormError.desktopImportLocation
+        }
+        return try readDesktopJSON(file)
+    }
+
+    private func readDesktopJSON(_ file: URL) throws -> String {
+        guard file.pathExtension.lowercased() == "json" else { throw FormError.unsupportedDesktopLibrary }
+        return try readUTF8File(
+            file, limit: Self.desktopLibraryLimit, unsupported: .unsupportedDesktopLibrary,
+            unreadable: .unreadableDesktopLibrary
+        )
     }
 }
 
