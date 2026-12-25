@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import {
+  appRecordSession,
+  readAppPackage,
+  saveAppRecord,
+} from "../src/core/app-package";
+import { prefilledContent } from "../src/core/source-record";
 import { createBridge } from "../src/macos-bridge";
 
 const renter = readFileSync(
@@ -10,6 +17,16 @@ const renter = readFileSync(
   ),
   "utf8",
 );
+const dispatchApp = readFileSync(
+  new URL("../examples/apps/dispatch.app.json", import.meta.url),
+  "utf8",
+);
+const dispatchRecord = readFileSync(
+  new URL("../examples/apps/dispatch.record.json", import.meta.url),
+  "utf8",
+);
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
 
 test("native bridge shares Guided Entry safeguards and saves verified responses", () => {
   const bridge = createBridge();
@@ -187,4 +204,147 @@ test("native bridge prepares the selected output with Desktop copy and export fo
   );
   request({ action: "edit", field: "name", value: "Changed" });
   assert.equal(request({ action: "prepare-output" }).output, undefined);
+});
+
+test("the Mac bridge opens a workspace-bound Record and retains the active document after failed imports", () => {
+  const bridge = createBridge(false, digest);
+  const request = (payload: Record<string, unknown>) =>
+    JSON.parse(bridge(JSON.stringify(payload)));
+  const files = { app: dispatchApp, record: dispatchRecord };
+  assert.deepEqual(
+    request({ action: "inspect-app-record", ...files }).appWorkspaces,
+    [
+      { id: "outbound", label: "Outbound dispatch" },
+      { id: "front-desk", label: "Front desk" },
+    ],
+  );
+  assert.ok(request({ action: "save" }).error);
+  const open = request({
+    action: "open-app-record",
+    ...files,
+    workspace: "outbound",
+  });
+  const original = JSON.parse(dispatchRecord);
+  assert.deepEqual(open.form.appRecord, {
+    appId: original.app,
+    recordId: original.id,
+    workspaceId: "outbound",
+    workspaceLabel: "Outbound dispatch",
+  });
+  assert.deepEqual(open.form.outputs, [{ id: "note", label: "Dispatch note" }]);
+  assert.deepEqual(
+    open.form.items.map(({ id }: { id: string }) => id),
+    ["reference", "contact", "destination", "packages"],
+  );
+  assert.ok(request({ action: "output", id: "desk" }).error);
+  assert.match(
+    request({ action: "prepare-output" }).output.clipboardText,
+    /Dispatch 000184 to North Depot/,
+  );
+  request({
+    action: "edit",
+    field: "destination",
+    value: "南仓 / South Depot",
+  });
+  const saved = request({ action: "save" });
+  assert.match(saved.filename, /\.json$/);
+  const { form, ...identity } = JSON.parse(saved.content);
+  const { form: originalForm, ...originalIdentity } = original;
+  assert.deepEqual(identity, originalIdentity);
+  assert.notEqual(form, originalForm);
+
+  assert.ok(
+    request({
+      action: "open-app-record",
+      ...files,
+      record: "{}",
+      workspace: "front-desk",
+    }).error,
+  );
+  assert.ok(request({ action: "open", content: "   ", name: "Broken" }).error);
+  assert.ok(request({ action: "output", id: "desk" }).error);
+  assert.equal(request({ action: "save" }).content, saved.content);
+  const reopened = request({
+    action: "open-app-record",
+    ...files,
+    record: saved.content,
+    workspace: "front-desk",
+  });
+  assert.equal(reopened.form.outputId, "desk");
+  assert.deepEqual(
+    reopened.form.items.map(({ id }: { id: string }) => id),
+    ["contact", "packages"],
+  );
+  assert.equal(reopened.form.appRecord.recordId, original.id);
+  assert.ok(request({ action: "output", id: "note" }).error);
+  assert.equal(
+    reopened.form.fields.find(({ id }: { id: string }) => id === "destination")
+      .value,
+    "南仓 / South Depot",
+  );
+  const ordinary = request({ action: "open", content: renter, name: "Renter" });
+  assert.equal(ordinary.form.appRecord, undefined);
+  assert.match(request({ action: "save" }).filename, /\.veraflow$/);
+  request({ action: "close" });
+  assert.ok(request({ action: "save" }).error);
+});
+
+test("App Records filter stage outputs before selection, preview or preparation", async () => {
+  const fixture = JSON.parse(dispatchApp);
+  fixture.templates[0].source = `--- veraflow 2
+{workflow: "form", defaultOutput: "desk",
+fields: {name: {type: "text", verify: true}},
+steps: [
+  {title: "Dispatch", fields: ["name"], outputs: ["desk", "note"]},
+  {title: "Confirm", fields: [], outputs: []}
+]}
+---
+{{#output desk "Front desk"}}
+Private entry {{name}}
+{{/output}}
+{{#output note "Dispatch note"}}
+Dispatch {{name}}
+{{/output}}
+`;
+  const app = JSON.stringify(fixture);
+  const definition = "shipment";
+  const parsed = await readAppPackage(app);
+  const { text: record } = saveAppRecord(
+    parsed,
+    definition,
+    prefilledContent(appRecordSession(parsed, definition)),
+  );
+  const bridge = createBridge(false, digest);
+  const request = (payload: Record<string, unknown>) =>
+    JSON.parse(bridge(JSON.stringify(payload)));
+  const { form } = request({
+    action: "open-app-record",
+    app,
+    record,
+    workspace: "outbound",
+  });
+  assert.deepEqual(form.outputs, [{ id: "note", label: "Dispatch note" }]);
+  assert.equal(form.outputId, "note");
+  assert.ok(request({ action: "output", id: "desk" }).error);
+  assert.equal(
+    request({ action: "preview-output", drafts: [] }).outputPreview.id,
+    "note",
+  );
+  assert.ok(request({ action: "prepare-output" }).error);
+  request({ action: "edit", field: "name", value: "林" });
+  assert.ok(request({ action: "step", offset: 1 }).error);
+  assert.equal(
+    request({ action: "verify", field: "name", value: "林" }).matched,
+    true,
+  );
+  assert.equal(
+    request({ action: "prepare-output" }).output.clipboardText,
+    "Dispatch 林",
+  );
+  const next = request({ action: "step", offset: 1 }).form;
+  assert.deepEqual(next.outputs, []);
+  assert.equal(next.outputId, undefined);
+  assert.ok(request({ action: "prepare-output" }).error);
+  assert.ok(request({ action: "preview-output", drafts: [] }).error);
+  assert.equal(request({ action: "step", offset: -1 }).form.outputId, "note");
 });

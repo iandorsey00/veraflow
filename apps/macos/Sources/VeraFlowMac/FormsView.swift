@@ -38,6 +38,7 @@ struct FormsView: View {
                             .foregroundStyle(.secondary)
                         Button("Open Form…", action: model.chooseForm)
                             .buttonStyle(.borderedProminent)
+                        Button("Open App Record…", action: model.chooseAppRecord)
                         Spacer()
                     }
                     .padding(28)
@@ -51,6 +52,11 @@ struct FormsView: View {
         .onChange(of: model.document) { _ in
             page = .review
             showsPreview = false
+        }
+        .onChange(of: model.form?.appRecord) { _ in
+            page = .review
+            showsPreview = false
+            focusedField = nil
         }
         .onChange(of: model.form?.outputId) { outputID in
             if outputID == nil { page = .review }
@@ -192,6 +198,9 @@ struct FormsView: View {
                     Text(form.title)
                         .font(.system(size: 32, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
+                    if let workspace = form.appRecord?.workspaceLabel {
+                        Text(workspace).foregroundStyle(.secondary)
+                    }
                     if let instructions = form.instructions {
                         Text(instructions).foregroundStyle(.secondary)
                     }
@@ -207,7 +216,10 @@ struct FormsView: View {
                         }
                         .disabled(model.recent.isEmpty)
                         Button("Save Copy…") { model.saveCopy() }
-                        Button("Close Form", action: model.closeForm)
+                        Button(action: model.closeForm) {
+                            if form.appRecord == nil { Text("Close Form") }
+                            else { Text("Close App Record") }
+                        }
                     }
 
                     if let step = form.step {

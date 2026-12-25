@@ -20,8 +20,12 @@ struct VeraFlowMacApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Open Form…", action: model.chooseForm)
                     .keyboardShortcut("o")
-                Button("Close Form", action: model.closeForm)
-                    .disabled(model.form == nil)
+                Button("Open App Record…", action: model.chooseAppRecord)
+                Button(action: model.closeForm) {
+                    if model.form?.appRecord == nil { Text("Close Form") }
+                    else { Text("Close App Record") }
+                }
+                .disabled(model.form == nil)
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Save Copy…") { model.saveCopy() }

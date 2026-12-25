@@ -2,6 +2,12 @@
 "VeraFlow Swift" = "VeraFlow 核流 Swift";
 "Forms" = "表单";
 "Open Form…" = "打开表单…";
+"Open App Record…" = "打开 App 记录…";
+"Choose a VeraFlow App Package" = "选择 VeraFlow App 软件包";
+"Choose a VeraFlow App Record" = "选择 VeraFlow App 记录";
+"Choose a Workspace" = "选择工作区";
+"Workspace" = "工作区";
+"Open" = "打开";
 "Open Recent" = "打开最近使用的表单";
 "Preview Output" = "预览输出";
 "Output Preview" = "输出预览";
@@ -9,6 +15,7 @@
 "Hide Preview" = "隐藏预览";
 "Copy Output" = "复制输出";
 "Close Form" = "关闭表单";
+"Close App Record" = "关闭 App 记录";
 "Open a VeraFlow form to review its fields and prepare answers." = "打开 VeraFlow 表单，核对字段并准备答复。";
 "Recently opened forms" = "最近打开的表单";
 "Forms you open appear here." = "打开过的表单会显示在这里。";
@@ -18,6 +25,9 @@
 "Save changes to this form?" = "要保存此表单的更改吗？";
 "Save a prefilled copy to keep the current responses and checks." = "保存预填副本以保留当前答复和核对状态。";
 "Saved a prefilled copy." = "已保存预填副本。";
+"Save changes to this App Record?" = "要保存此 App 记录的更改吗？";
+"Save an App Record copy to keep the current responses and checks." = "保存 App 记录副本以保留当前答复和核对状态。";
+"Saved an App Record copy." = "已保存 App 记录副本。";
 "Discard Changes" = "放弃更改";
 "Unsaved changes" = "有未保存的更改";
 "Output" = "输出";
@@ -76,5 +86,7 @@
 "VeraFlow could not read the engine response." = "VeraFlow 无法读取引擎的响应。";
 "Choose a .vf or .veraflow form." = "请选择 .vf 或 .veraflow 表单。";
 "Choose a UTF-8 form under 4 MiB." = "请选择小于 4 MiB 的 UTF-8 表单。";
+"Choose a VeraFlow App or App Record JSON file." = "请选择 VeraFlow App 或 App 记录 JSON 文件。";
+"Choose a UTF-8 JSON file up to 4 MiB." = "请选择不超过 4 MiB 的 UTF-8 JSON 文件。";
 "The clipboard could not be updated." = "无法更新剪贴板。";
 "Choose a new filename at a location you can write to." = "请选择可写入位置中的新文件名。";

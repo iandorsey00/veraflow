@@ -5,6 +5,41 @@ import Testing
 
 @MainActor
 struct FormModelTests {
+    @Test func appRecordPickerKeepsOrdinaryRecentsAndRejectsAnInvalidPair() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let app = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_APP"]))
+        let record = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_APP_RECORD"]))
+        let ordinary = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_FIXTURE"]))
+        let engine = try FormEngine(engineURL: URL(fileURLWithPath: enginePath), chinese: false)
+        let suiteName = "VeraFlowMacTests.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+        let model = FormModel(preferences: preferences, engine: engine)
+
+        model.open(ordinary)
+        model.openAppRecord(app, record: record) { workspaces in
+            #expect(workspaces.map(\.id) == ["outbound", "front-desk"])
+            return nil
+        }
+        #expect(model.document?.lastPathComponent == ordinary.lastPathComponent)
+        #expect(model.form?.appRecord == nil)
+
+        model.openAppRecord(app, record: record) { _ in "front-desk" }
+        #expect(model.form?.appRecord?.workspaceLabel == "Front desk")
+        #expect(model.form?.outputId == "desk")
+        #expect(model.recent.map(\.lastPathComponent) == [ordinary.lastPathComponent])
+        model.openAppRecord(app, record: app) { _ in "outbound" }
+        #expect(model.problem != nil)
+        #expect(model.form?.appRecord?.workspaceId == "front-desk")
+        #expect(model.document?.lastPathComponent == record.lastPathComponent)
+
+        model.closeForm()
+        #expect(model.form == nil)
+        model.open(ordinary)
+        #expect(model.form?.appRecord == nil)
+    }
+
     @Test func inlineDraftsRequireValidationAndInvalidateVerifiedValuesOnlyOnCommit() throws {
         let environment = ProcessInfo.processInfo.environment
         let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
