@@ -148,6 +148,22 @@
         "punctuation": false,
         "collapseLines": true
       }
+    },
+    {
+      "id": "dispatch-alert",
+      "name": "Dispatch alert",
+      "folder": "Dispatch",
+      "placeholderStyle": "braces",
+      "content": "Reference {{reference}}\nAlerts: {{switch alerts: yes=\"Dispatch alerts enabled\" | no=\"Quiet mode\"}}\nHandoff: {{choice alerts: yes=\"Notify the next shift\" | no=\"Log dispatch locally\"}}.",
+      "fieldOrder": ["alerts", "reference"],
+      "verificationEnabled": false,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      }
     }
   ],
   "preferences": {

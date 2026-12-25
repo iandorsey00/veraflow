@@ -1,5 +1,6 @@
 import { exchangeObject, readExchangeJSON } from "./exchange-json";
 import { emailDraftLabels } from "./email-draft";
+import type { Control } from "./form";
 import { defaultComparison, type Preferences, type Template } from "./model";
 import { parseSource, sourceDefinitionText, sourceWithHeader } from "./source";
 import { recordFormSource } from "./source-record";
@@ -100,12 +101,16 @@ function usesDefaultComparison(template: Template) {
   ).every((key) => template.comparison[key] === defaultComparison[key]);
 }
 
+function isLegacyBoolean(kind: Control["kind"] | undefined) {
+  return kind === "checkbox" || kind === "switch";
+}
+
 function nativeOutput(
   parts: {
     text: string;
     name?: string;
     choices?: ReadonlyMap<string, string>;
-    checkbox?: boolean;
+    legacyBoolean?: boolean;
   }[],
   trimChoices = false,
 ) {
@@ -114,7 +119,7 @@ function nativeOutput(
     text.replaceAll("\\", "\\\\").replaceAll("{{", "\\{{");
   let literal = "";
   let body = "";
-  for (const { text, name, choices, checkbox } of parts) {
+  for (const { text, name, choices, legacyBoolean } of parts) {
     if (!name) literal += text;
     else {
       const field = JSON.stringify(name);
@@ -124,7 +129,7 @@ function nativeOutput(
           const output = JSON.stringify(
             escape(trimChoices ? value.trim() : value),
           );
-          const option = checkbox ? (id === "yes" ? "true" : "false") : id;
+          const option = legacyBoolean ? (id === "yes" ? "true" : "false") : id;
           body += `{{when ${field}=${option}: ${output}}}`;
         }
       } else body += `{{${field}}}`;
@@ -159,7 +164,7 @@ function toNativeForm(template: Template): string {
     template.extraFields?.length ||
     [...controls.values()].some(
       ({ kind }) =>
-        kind !== "dropdown" && kind !== "radio" && kind !== "checkbox",
+        kind !== "dropdown" && kind !== "radio" && !isLegacyBoolean(kind),
     )
   )
     throw Error(snapshotError);
@@ -169,13 +174,14 @@ function toNativeForm(template: Template): string {
     text: nativeOutput(
       tokens.map(({ text, directive }) => {
         const control = directive && controls.get(directive.name);
-        const checkbox = control?.kind === "checkbox";
+        const legacyBoolean = isLegacyBoolean(control?.kind);
         return {
           text,
           name: directive?.name,
           choices:
-            directive?.choices ?? (checkbox ? control.options : undefined),
-          checkbox,
+            directive?.choices ??
+            (legacyBoolean ? control?.options : undefined),
+          legacyBoolean,
         };
       }),
       key !== "body",
@@ -202,7 +208,7 @@ function toNativeForm(template: Template): string {
       fields: Object.fromEntries(
         names.map((name) => {
           const control = controls.get(name);
-          if (control?.kind === "checkbox")
+          if (control && isLegacyBoolean(control.kind))
             return [
               name,
               { type: "boolean", default: control.defaultValue === "yes" },

@@ -35,6 +35,7 @@ const summary = {
     { id: "dispatch-routing", name: "Dispatch routing", folder: "Dispatch" },
     { id: "dispatch-priority", name: "Dispatch priority", folder: "Dispatch" },
     { id: "dispatch-seal", name: "Dispatch seal", folder: "Dispatch" },
+    { id: "dispatch-alert", name: "Dispatch alert", folder: "Dispatch" },
   ],
   records: [
     {
@@ -540,9 +541,9 @@ test("dropdown conversion preserves legacy output mappings and their literal tex
     template,
     {
       ...template,
-      id: "legacy-switch",
-      content: '{{switch tracked: yes="Tracked" | no="Pending"}}',
-      fieldOrder: ["tracked"],
+      id: "legacy-number",
+      content: '{{number parcels:"1"}}',
+      fieldOrder: ["parcels"],
     },
   ];
   const mixed = prepareDesktopLibraryMigration(JSON.stringify(desktop));
@@ -584,43 +585,48 @@ test("legacy radio and select declarations preserve the authored radio control",
   }
 });
 
-test("legacy checkbox output survives conversion, including empty and literal branches", () => {
+test("legacy checkbox and switch output survives conversion, including empty and literal branches", () => {
   const desktop = JSON.parse(library);
-  const template = desktop.templates.find(
-    ({ id }: { id: string }) => id === "dispatch-seal",
-  );
   const literal = "Copy {{label}} without treating it as a field.";
-  template.content =
-    `Seal: {{checkbox sealed: yes=${JSON.stringify(literal)} | no=""}}` +
-    '{{when sealed=yes: " Confirmed."}}';
-  template.fieldOrder = ["sealed"];
-  desktop.templates = [template];
+  desktop.templates = [
+    ["checkbox", "dispatch-seal"],
+    ["switch", "dispatch-alert"],
+  ].map(([kind, templateId]) => {
+    const template = desktop.templates.find(
+      ({ id }: { id: string }) => id === templateId,
+    );
+    template.content =
+      `State: {{${kind} enabled: yes=${JSON.stringify(literal)} | no=""}}` +
+      '{{when enabled=yes: " Confirmed."}}';
+    template.fieldOrder = ["enabled"];
+    return template;
+  });
   const { content: shelf } = prepareDesktopLibraryMigration(
     JSON.stringify(desktop),
   );
-  const { content } = openDesktopLibraryTemplate(shelf, template.id);
-  const converted = startUnifiedForm(
-    template.id,
-    template.name,
-    content,
-  ).template;
-  assert.equal(parseSource(content).controls.get("sealed")?.kind, "boolean");
-  assert.equal(
-    parseSource(content).controls.get("sealed")?.defaultValue,
-    "false",
-  );
-  const unchecked = renderTemplateValues(converted, new Map())[0].text;
-  const checked = renderTemplateValues(
-    converted,
-    new Map([["sealed", "true"]]),
-  )[0].text;
-  assert.equal(unchecked, "Seal: ");
-  assert.equal(checked, `Seal: ${literal} Confirmed.`);
-  assert.equal(unchecked, renderTemplateValues(template, new Map())[0].text);
-  assert.equal(
-    checked,
-    renderTemplateValues(template, new Map([["sealed", "yes"]]))[0].text,
-  );
+  for (const template of desktop.templates) {
+    const { content } = openDesktopLibraryTemplate(shelf, template.id);
+    const converted = startUnifiedForm(
+      template.id,
+      template.name,
+      content,
+    ).template;
+    const control = parseSource(content).controls.get("enabled");
+    assert.equal(control?.kind, "boolean");
+    assert.equal(control?.defaultValue, "false");
+    const off = renderTemplateValues(converted, new Map())[0].text;
+    const on = renderTemplateValues(
+      converted,
+      new Map([["enabled", "true"]]),
+    )[0].text;
+    assert.equal(off, "State: ");
+    assert.equal(on, `State: ${literal} Confirmed.`);
+    assert.equal(off, renderTemplateValues(template, new Map())[0].text);
+    assert.equal(
+      on,
+      renderTemplateValues(template, new Map([["enabled", "yes"]]))[0].text,
+    );
+  }
 });
 
 test("migrated email drafts match Desktop rendering, including literal tags and line endings", () => {
@@ -938,60 +944,86 @@ for (const fixture of [
   });
 }
 
-test("both native bridges preserve checked and unchecked output and saved checkbox state", async () => {
-  const { content: shelf } = prepareDesktopLibraryMigration(library);
-  const { content } = openDesktopLibraryTemplate(shelf, "dispatch-seal");
-  const unchecked =
-    "Reference 000149\nSeal: Seal pending\nRelease: Hold for sealing.";
-  const checked =
-    "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch.";
-  for (const [createBridge, mac] of [
-    [createWindowsBridge, false],
-    [createMacBridge, true],
-  ] as const) {
-    const bridge = createBridge();
-    const send = async (action: string, fields: Record<string, unknown> = {}) =>
-      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
-    const edit = (field: string, value: string | null) =>
-      send("edit", mac ? { field, value } : { values: [[field, value]] });
-    const opened = await send("open", { content, name: "Dispatch seal" });
-    const seal = opened.form.fields[0];
-    assert.equal(seal.id, "sealed");
-    assert.equal(seal.kind, "boolean");
-    assert.equal(seal.value, "false");
-    assert.equal(seal.needsValue, false);
-    assert.equal((await edit("reference", "000149")).changed, true);
-    assert.equal(
-      (await send("prepare-output")).output.clipboardText,
-      unchecked,
-    );
-    assert.ok((await edit("sealed", "yes")).error);
-    for (const [state, expected] of [
-      ["true", checked],
-      ["false", unchecked],
-      ["true", checked],
-    ]) {
-      assert.equal((await edit("sealed", state)).form.fields[0].value, state);
+for (const fixture of [
+  {
+    id: "dispatch-seal",
+    name: "Dispatch seal",
+    field: "sealed",
+    reference: "000149",
+    off: "Reference 000149\nSeal: Seal pending\nRelease: Hold for sealing.",
+    on: "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch.",
+  },
+  {
+    id: "dispatch-alert",
+    name: "Dispatch alert",
+    field: "alerts",
+    reference: "000152",
+    off: "Reference 000152\nAlerts: Quiet mode\nHandoff: Log dispatch locally.",
+    on: "Reference 000152\nAlerts: Dispatch alerts enabled\nHandoff: Notify the next shift.",
+  },
+]) {
+  test(`both native bridges preserve both states and saved output for ${fixture.name}`, async () => {
+    const { content: shelf } = prepareDesktopLibraryMigration(library);
+    const { content } = openDesktopLibraryTemplate(shelf, fixture.id);
+    for (const [createBridge, mac] of [
+      [createWindowsBridge, false],
+      [createMacBridge, true],
+    ] as const) {
+      const bridge = createBridge();
+      const send = async (
+        action: string,
+        fields: Record<string, unknown> = {},
+      ) => JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+      const edit = (field: string, value: string | null) =>
+        send("edit", mac ? { field, value } : { values: [[field, value]] });
+      const open = (content: string) =>
+        send("open", { content, name: fixture.name });
+      const opened = await open(content);
+      const field = opened.form.fields[0];
+      assert.equal(field.id, fixture.field);
+      assert.equal(field.kind, "boolean");
+      assert.equal(field.value, "false");
+      assert.equal(mac ? field.booleanDefault : field.defaultValue, "false");
+      assert.equal(field.needsValue, false);
+      assert.equal((await edit("reference", fixture.reference)).changed, true);
       assert.equal(
         (await send("prepare-output")).output.clipboardText,
-        expected,
+        fixture.off,
       );
+      assert.ok((await edit(fixture.field, "yes")).error);
+      for (const [state, expected] of [
+        ["true", fixture.on],
+        ["false", fixture.off],
+        ["true", fixture.on],
+      ]) {
+        assert.equal(
+          (await edit(fixture.field, state)).form.fields[0].value,
+          state,
+        );
+        assert.equal(
+          (await send("prepare-output")).output.clipboardText,
+          expected,
+        );
+      }
+      const saved = await send("save");
+      assert.equal(
+        parseSource(saved.content).responses.get(fixture.field),
+        "true",
+      );
+      assert.equal((await edit(fixture.field, null)).changed, true);
+      assert.ok((await send("prepare-output")).error);
+      const restored = await open(saved.content);
+      assert.equal(restored.form.fields[0].value, "true");
+      assert.equal(
+        (await send("prepare-output")).output.clipboardText,
+        fixture.on,
+      );
+      const original = await open(content);
+      assert.equal(original.form.fields[0].value, "false");
+      assert.equal(original.form.fields[1].value, null);
     }
-    const saved = await send("save");
-    assert.equal(parseSource(saved.content).responses.get("sealed"), "true");
-    assert.equal((await edit("sealed", null)).changed, true);
-    assert.ok((await send("prepare-output")).error);
-    const restored = await send("open", {
-      content: saved.content,
-      name: "Saved seal",
-    });
-    assert.equal(restored.form.fields[0].value, "true");
-    assert.equal((await send("prepare-output")).output.clipboardText, checked);
-    const original = await send("open", { content, name: "Dispatch seal" });
-    assert.equal(original.form.fields[0].value, "false");
-    assert.equal(original.form.fields[1].value, null);
-  }
-});
+  });
+}
 
 test("both native bridges copy and export verified email drafts and reopen saved form copies", async () => {
   const { content: shelf } = prepareDesktopLibraryMigration(library);
