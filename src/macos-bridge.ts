@@ -27,11 +27,22 @@ import {
   sourceOutput,
   SourceSyntaxError,
 } from "./core/source";
+import {
+  inspectNativeAppRecord,
+  openNativeAppRecord,
+} from "./core/native-app-record";
 import { en } from "./locales/en";
 import { zh } from "./locales/zh-CN";
 
 type Request =
   | { action: "open"; content: string; name: string }
+  | { action: "inspect-app-record"; app: string; record: string }
+  | {
+      action: "open-app-record";
+      app: string;
+      record: string;
+      workspace: string;
+    }
   | { action: "edit"; field: string; value: string | null }
   | { action: "verify"; field: string; value: string }
   | { action: "output"; id: string }
@@ -47,22 +58,31 @@ function cloneJSON<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
 
-function availableOutputs(s: Session) {
+type AppRecordContext = ReturnType<typeof openNativeAppRecord>;
+
+function availableOutputs(s: Session, allowed?: ReadonlySet<string>) {
   const step = currentFormStep(s);
   const source = parseSource(s.template.content);
-  return step
+  const outputs = step
     ? step.outputs.map((id) => sourceOutput(source, id))
     : source.outputs;
+  return allowed ? outputs.filter(({ id }) => allowed.has(id)) : outputs;
 }
 
-function snapshot(s: Session) {
+function selectAvailableOutput(s: Session, allowed: ReadonlySet<string>) {
+  const outputs = availableOutputs(s, allowed);
+  if (!outputs.some(({ id }) => id === s.outputId)) s.outputId = outputs[0]?.id;
+}
+
+function snapshot(s: Session, appRecord?: AppRecordContext) {
   const source = parseSource(s.template.content);
   const step = currentFormStep(s);
   const active = activeSourceFields(s)!;
   const attention = new Map(formAttention(s).map((a) => [a.index, a.check]));
-  const outputs = availableOutputs(s);
+  const outputs = availableOutputs(s, appRecord?.outputIds);
   const output = outputs.find(({ id }) => id === s.outputId);
   return {
+    appRecord: appRecord?.binding,
     title: s.template.name,
     instructions: source.instructions,
     fields: s.fields.flatMap((field, index) => {
@@ -98,7 +118,7 @@ function snapshot(s: Session) {
     outputs: outputs.map(({ id, label }) => ({ id, label })),
     outputId: output?.id,
     outputInstructions: output?.instructions,
-    items: output ? guidedItems(s) : [],
+    items: output ? guidedItems(s, { outputOnly: !!appRecord }) : [],
     step: step
       ? {
           title: step.title,
@@ -110,8 +130,15 @@ function snapshot(s: Session) {
   };
 }
 
-function preparedOutput(s: Session) {
-  if (!s.outputId) throw Error("missingValue");
+function currentOutputId(s: Session, allowed?: ReadonlySet<string>) {
+  const id = s.outputId;
+  if (!id || !availableOutputs(s, allowed).some((output) => output.id === id))
+    throw Error("missingValue");
+  return id;
+}
+
+function preparedOutput(s: Session, allowed?: ReadonlySet<string>) {
+  currentOutputId(s, allowed);
   const output = selectedSourceOutput(s);
   const sections = prepareSections(s);
   const phoneSections = sections.filter(({ text }) => text.trim());
@@ -138,9 +165,13 @@ function preparedOutput(s: Session) {
   };
 }
 
-export function createBridge(chinese = false) {
+export function createBridge(
+  chinese = false,
+  digest?: (text: string) => string,
+) {
   const strings = chinese ? zh : en;
   let session: Session | undefined;
+  let appRecord: AppRecordContext | undefined;
 
   function errorMessage(error: unknown) {
     const key = error instanceof Error ? error.message : "";
@@ -160,12 +191,12 @@ export function createBridge(chinese = false) {
   }
 
   function previewOutput(s: Session, drafts: [string, string | null][]) {
-    const id = s.outputId;
-    if (!id) throw Error("missingValue");
+    const allowed = appRecord?.outputIds;
+    const id = currentOutputId(s, allowed);
     let notice: string | undefined;
     if (!drafts.length) {
       try {
-        return { output: preparedOutput(s) };
+        return { output: preparedOutput(s, allowed) };
       } catch (error) {
         notice = errorMessage(error);
       }
@@ -204,8 +235,35 @@ export function createBridge(chinese = false) {
   function execute(request: Request) {
     if (request.action === "close") {
       session = undefined;
+      appRecord = undefined;
       forgetSource();
       return {};
+    }
+    if (request.action === "inspect-app-record") {
+      if (!digest) throw Error("invalidAppPackage");
+      return {
+        appWorkspaces: inspectNativeAppRecord(
+          request.app,
+          request.record,
+          digest,
+          cloneJSON,
+        ).workspaces,
+      };
+    }
+    if (request.action === "open-app-record") {
+      if (!digest) throw Error("invalidAppPackage");
+      const next = openNativeAppRecord(
+        request.app,
+        request.record,
+        request.workspace,
+        digest,
+        cloneJSON,
+      );
+      selectAvailableOutput(next.session, next.outputIds);
+      const form = snapshot(next.session, next);
+      session = next.session;
+      appRecord = next;
+      return { form };
     }
     if (request.action === "open") {
       if (!request.content.trim()) throw Error("invalidSource");
@@ -240,6 +298,7 @@ export function createBridge(chinese = false) {
         next.outputId = source.defaultOutput ?? source.outputs[0].id;
       const form = snapshot(next);
       session = next;
+      appRecord = undefined;
       return { form };
     }
     if (!session) throw Error("invalidSource");
@@ -251,7 +310,7 @@ export function createBridge(chinese = false) {
           new Map([[request.field, request.value]]),
         );
         applyRecordChanges(s, changes, { source: "manual" });
-        return { form: snapshot(s), changed: changes.length > 0 };
+        return { form: snapshot(s, appRecord), changed: changes.length > 0 };
       }
       case "verify": {
         const index = s.fields.findIndex(({ name }) => name === request.field);
@@ -261,18 +320,22 @@ export function createBridge(chinese = false) {
         s.mode = "verify";
         try {
           const matched = verify(s, request.value, false);
-          return { form: snapshot(s), matched, changed: true };
+          return { form: snapshot(s, appRecord), matched, changed: true };
         } finally {
           s.mode = mode;
         }
       }
       case "output":
-        if (!availableOutputs(s).some(({ id }) => id === request.id))
-          throw Error("invalidSource");
+        if (
+          !availableOutputs(s, appRecord?.outputIds).some(
+            ({ id }) => id === request.id,
+          )
+        )
+          throw Error(appRecord ? "appActionUnavailable" : "invalidSource");
         s.outputId = request.id;
-        return { form: snapshot(s) };
+        return { form: snapshot(s, appRecord) };
       case "prepare-output":
-        return { output: preparedOutput(s) };
+        return { output: preparedOutput(s, appRecord?.outputIds) };
       case "preview-output":
         return previewOutput(s, request.drafts);
       case "step": {
@@ -285,13 +348,16 @@ export function createBridge(chinese = false) {
           if (attention.length) throw Error("unverified");
         }
         activateFormStep(s, next);
-        return { form: snapshot(s) };
+        if (appRecord) selectAvailableOutput(s, appRecord.outputIds);
+        return { form: snapshot(s, appRecord) };
       }
       case "save":
-        return {
-          content: prefilledContent(s),
-          filename: sourceFilename(s, "veraflow"),
-        };
+        return (
+          appRecord?.save() ?? {
+            content: prefilledContent(s),
+            filename: sourceFilename(s, "veraflow"),
+          }
+        );
     }
   }
 

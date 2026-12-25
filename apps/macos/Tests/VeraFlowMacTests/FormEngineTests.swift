@@ -63,6 +63,39 @@ struct FormEngineTests {
         #expect(previous.fields.first?.status == "verified")
     }
 
+    @Test func appRecordUsesNativeDigestAndSavesTheBoundRecord() throws {
+        let (engine, app) = try loadFixture("VERAFLOW_MACOS_APP")
+        let recordPath = try #require(ProcessInfo.processInfo.environment["VERAFLOW_MACOS_APP_RECORD"])
+        let record = try String(contentsOfFile: recordPath, encoding: .utf8)
+        let inputs = ["app": app, "record": record]
+        let workspaces = try #require(engine.request("inspect-app-record", inputs).appWorkspaces)
+        #expect(workspaces.map(\.id) == ["outbound", "front-desk"])
+        let opened = try #require(engine.request("open-app-record", [
+            "app": app, "record": record, "workspace": "outbound",
+        ]).form)
+        let binding = try #require(opened.appRecord)
+        #expect(binding.workspaceLabel == "Outbound dispatch")
+        #expect(opened.outputs.map(\.id) == ["note"])
+        #expect(throws: FormError.self) { try engine.request("output", ["id": "desk"]) }
+        _ = try engine.request("edit", ["field": "destination", "value": "南仓 / South Depot"])
+        let output = try #require(engine.request("prepare-output").output)
+        #expect(output.clipboardText.contains("000184 to 南仓 / South Depot for 林晓"))
+
+        let saved = try engine.request("save")
+        let content = try #require(saved.content)
+        #expect(saved.filename == "veraflow-record-\(binding.recordId).json")
+        let envelope = try #require(JSONSerialization.jsonObject(with: Data(content.utf8)) as? [String: Any])
+        #expect(envelope["id"] as? String == binding.recordId)
+        #expect(envelope["definition"] as? String == "shipment")
+        #expect(envelope["version"] as? Int == 1)
+        let reopened = try #require(engine.request("open-app-record", [
+            "app": app, "record": content, "workspace": "front-desk",
+        ]).form)
+        #expect(reopened.appRecord?.recordId == binding.recordId)
+        #expect(reopened.outputId == "desk")
+        #expect(reopened.fields.first { $0.id == "destination" }?.value == "南仓 / South Depot")
+    }
+
     private func loadFixture(_ key: String) throws -> (FormEngine, String) {
         let environment = ProcessInfo.processInfo.environment
         let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])

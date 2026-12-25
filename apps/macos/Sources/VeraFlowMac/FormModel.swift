@@ -86,30 +86,102 @@ final class FormModel: ObservableObject {
             guard url.isFileURL, ["veraflow", "vf"].contains(url.pathExtension.lowercased()) else {
                 throw FormError.unsupportedFile
             }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
             let file = Self.canonicalFile(url)
             guard file != document, resolveEdits() else { return }
-            guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                throw FormError.unsupportedFile
-            }
-            let handle = try FileHandle(forReadingFrom: file)
-            defer { try? handle.close() }
-            let limit = 4 * 1024 * 1024
-            let data = try handle.read(upToCount: limit + 1) ?? Data()
-            guard !data.isEmpty, data.count <= limit,
-                  let content = String(data: data, encoding: .utf8) else { throw FormError.unreadableFile }
-            try update(request("open", [
+            let content = try readFile(url, asAppJSON: false)
+            try finishOpen(request("open", [
                 "content": content,
                 "name": file.deletingPathExtension().lastPathComponent,
-            ]))
-            document = file
-            dirty = false
-            drafts = [:]
-            notice = nil
+            ]), file: file)
             remember(file, title: form?.title)
-            refreshOutputPreview()
         } catch { problem = error.localizedDescription }
+    }
+
+    func chooseAppRecord() {
+        guard let app = chooseAppJSON(
+            title: String(localized: "Choose a VeraFlow App Package")
+        ), let record = chooseAppJSON(
+            title: String(localized: "Choose a VeraFlow App Record"),
+            directory: app.deletingLastPathComponent()
+        ) else { return }
+        openAppRecord(app, record: record, selectWorkspace: chooseWorkspace)
+    }
+
+    func openAppRecord(
+        _ app: URL, record: URL, selectWorkspace: ([FormChoice]) -> String?
+    ) {
+        do {
+            let parameters = ["app": try readFile(app, asAppJSON: true),
+                              "record": try readFile(record, asAppJSON: true)]
+            let inspection = try request("inspect-app-record", parameters)
+            guard let workspaces = inspection.appWorkspaces, !workspaces.isEmpty else {
+                throw FormError.invalidReply
+            }
+            let selection = workspaces.count == 1 ? workspaces[0].id : selectWorkspace(workspaces)
+            guard let selection, resolveEdits() else { return }
+            var opening = parameters
+            opening["workspace"] = selection
+            let reply = try request("open-app-record", opening)
+            try finishOpen(reply, file: Self.canonicalFile(record))
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func chooseAppJSON(title: String, directory: URL? = nil) -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = title
+        panel.directoryURL = directory
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func chooseWorkspace(_ workspaces: [FormChoice]) -> String? {
+        let dialog = NSAlert()
+        dialog.messageText = String(localized: "Choose a Workspace")
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
+        picker.setAccessibilityLabel(String(localized: "Workspace"))
+        picker.addItems(withTitles: workspaces.map { "\($0.label) [\($0.id)]" })
+        picker.selectItem(at: 0)
+        dialog.accessoryView = picker
+        dialog.addButton(withTitle: String(localized: "Open"))
+        dialog.addButton(withTitle: String(localized: "Cancel"))
+        dialog.buttons.last?.keyEquivalent = "\u{1b}"
+        guard dialog.runModal() == .alertFirstButtonReturn,
+              workspaces.indices.contains(picker.indexOfSelectedItem) else { return nil }
+        return workspaces[picker.indexOfSelectedItem].id
+    }
+
+    private func readFile(_ url: URL, asAppJSON: Bool) throws -> String {
+        let unsupported = asAppJSON ? FormError.unsupportedAppFile : .unsupportedFile
+        let unreadable = asAppJSON ? FormError.unreadableAppFile : .unreadableFile
+        guard url.isFileURL, !asAppJSON || url.pathExtension.lowercased() == "json" else {
+            throw unsupported
+        }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let file = Self.canonicalFile(url)
+        guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw unsupported
+        }
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let limit = 4 * 1024 * 1024
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard !data.isEmpty, data.count <= limit, let text = String(data: data, encoding: .utf8) else {
+            throw unreadable
+        }
+        return text
+    }
+
+    private func finishOpen(_ reply: EngineReply, file: URL) throws {
+        try update(reply)
+        document = file
+        dirty = false
+        drafts = [:]
+        verifying = nil
+        notice = nil
+        refreshOutputPreview()
     }
 
     func closeForm() {
@@ -123,6 +195,7 @@ final class FormModel: ObservableObject {
         document = nil
         dirty = false
         drafts = [:]
+        verifying = nil
         notice = nil
     }
 
@@ -298,7 +371,7 @@ final class FormModel: ObservableObject {
 
     @discardableResult
     func saveCopy() -> Bool {
-        guard form != nil else { return false }
+        guard let form else { return false }
         guard commitDrafts() else {
             problem = String(localized: "Correct the highlighted answers before saving a copy.")
             return false
@@ -308,12 +381,15 @@ final class FormModel: ObservableObject {
             guard let content = reply.content, let filename = reply.filename else {
                 throw FormError.invalidReply
             }
-            guard let file = try saveFile(text: content, filename: filename, type: veraFlowForm) else { return false }
+            let isRecord = form.appRecord != nil
+            guard let file = try saveFile(text: content, filename: filename,
+                                          type: isRecord ? .json : veraFlowForm) else { return false }
             let saved = Self.canonicalFile(file)
             document = saved
             dirty = false
-            remember(saved, title: form?.title)
-            notice = String(localized: "Saved a prefilled copy.")
+            if !isRecord { remember(saved, title: form.title) }
+            notice = isRecord ? String(localized: "Saved an App Record copy.") :
+                String(localized: "Saved a prefilled copy.")
             return true
         } catch {
             problem = error.localizedDescription
@@ -324,8 +400,13 @@ final class FormModel: ObservableObject {
     func resolveEdits() -> Bool {
         guard dirty || !drafts.isEmpty else { return true }
         let dialog = NSAlert()
-        dialog.messageText = String(localized: "Save changes to this form?")
-        dialog.informativeText = String(localized: "Save a prefilled copy to keep the current responses and checks.")
+        if form?.appRecord != nil {
+            dialog.messageText = String(localized: "Save changes to this App Record?")
+            dialog.informativeText = String(localized: "Save an App Record copy to keep the current responses and checks.")
+        } else {
+            dialog.messageText = String(localized: "Save changes to this form?")
+            dialog.informativeText = String(localized: "Save a prefilled copy to keep the current responses and checks.")
+        }
         dialog.addButton(withTitle: String(localized: "Save Copy…"))
         dialog.addButton(withTitle: String(localized: "Discard Changes"))
         dialog.addButton(withTitle: String(localized: "Cancel"))

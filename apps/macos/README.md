@@ -23,6 +23,14 @@ Select the named output for the current step. In **Review**, choose **Preview Ou
 
 Copy a section on its own, or choose **Copy Entire Output** to join sections with the form's configured separator. Under **Save Output…**, choose **Save Output as Text…** for standard UTF-8 text or **Save for iPhone…** for UTF-8 text with a label on every nonempty section, including single-section outputs. Transfer the file through AirDrop or a private folder you can access on your phone.
 
+## Open an App Record
+
+Choose **File → Open App Record…** and select the App package JSON and its matching Record JSON in order. If more than one Workspace can open the Record, choose the one you need. The Workspace name appears above Review. Output preview, copying, and Guided Entry use the outputs available in that Workspace and step. **Save Copy…** creates a separate Record JSON with the same Record ID and definition. Reopen it with the same App package.
+
+1. With the fictional [dispatch App](../../examples/apps/dispatch.app.json) and [dispatch Record](../../examples/apps/dispatch.record.json), open **Outbound dispatch**. Under **Preview Output**, check for `Dispatch 000184 to North Depot for 林晓 / Alex Lin`.
+2. Change **destination** to `South Depot`, save a copy to a new path, and open it again with the same App package. Confirm that the edited value persists and the original still shows **North Depot**.
+3. Reopen the copy in **Front desk** and check that **Preview Output** offers the front desk copy. Cancel a new file selection and check that the current Record stays open.
+
 ## Review the native workflow
 
 1. Open `examples/source/guided-entry/renter-prepared.vf` with **Open Form…**. Confirm that **Open Recent** shows the form title and that the fields show their existing verification. The renter data is fictional.
@@ -32,4 +40,4 @@ Copy a section on its own, or choose **Copy Entire Output** to join sections wit
 5. Open `examples/source/housing-application.vf` to check step navigation. Use the system's Simplified Chinese app language to review the localized controls.
 6. Reopen the fictional renter form and choose **Preview Output** from **Review**. Check that the first sections are Full name, Phone, and Email. Clear the name and check for the highlighted `{{name}}` placeholder. Type a fictional name, confirm it appears as you type, then verify it. Copy one section and then the entire output into a local text editor. Save both text formats. In `examples/source/mobile-workshop.vf`, prepare the on-site equipment output and check that its iPhone export includes the label **Borrow a laptop?**.
 
-CSV and append workflows, snippet collections, browser automation, and the legacy library remain available in VeraFlow Desktop. Use the native preview for file-based forms and manual Guided Entry.
+CSV and append workflows, snippet collections, browser automation, and the legacy library remain available in VeraFlow Desktop. The native preview handles file-based forms, App Records, and manual Guided Entry.

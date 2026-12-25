@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import JavaScriptCore
 
@@ -6,6 +7,8 @@ enum FormError: LocalizedError {
     case invalidReply
     case unsupportedFile
     case unreadableFile
+    case unsupportedAppFile
+    case unreadableAppFile
     case copyFailed
     case saveFailed
     case message(String)
@@ -16,6 +19,8 @@ enum FormError: LocalizedError {
         case .invalidReply: return String(localized: "VeraFlow could not read the engine response.")
         case .unsupportedFile: return String(localized: "Choose a .vf or .veraflow form.")
         case .unreadableFile: return String(localized: "Choose a UTF-8 form under 4 MiB.")
+        case .unsupportedAppFile: return String(localized: "Choose a VeraFlow App or App Record JSON file.")
+        case .unreadableAppFile: return String(localized: "Choose a UTF-8 JSON file up to 4 MiB.")
         case .copyFailed: return String(localized: "The clipboard could not be updated.")
         case .saveFailed: return String(localized: "Choose a new filename at a location you can write to.")
         case let .message(text): return text
@@ -36,10 +41,27 @@ final class FormEngine {
               let engine = try? String(contentsOf: url, encoding: .utf8),
               let context = JSContext() else { throw FormError.engineUnavailable }
 
+        let utf8Length: @convention(block) (String) -> Int = { $0.utf8.count }
+        let digest: @convention(block) (String) -> String = { text in
+            SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        context.setObject(utf8Length, forKeyedSubscript: "veraFlowUTF8Length" as NSString)
+        context.setObject(digest, forKeyedSubscript: "veraFlowSHA256" as NSString)
+        // The bundled synchronous App Record path needs only the UTF-8 byte count.
+        context.evaluateScript("""
+            if (typeof globalThis.TextEncoder === "undefined") {
+                const utf8Length = globalThis.veraFlowUTF8Length;
+                globalThis.TextEncoder = class {
+                    encode(text) { return { length: utf8Length(String(text)) }; }
+                };
+            }
+            """)
+        guard context.exception == nil else { throw FormError.engineUnavailable }
         context.evaluateScript(engine, withSourceURL: url)
         guard context.exception == nil,
               let module = context.objectForKeyedSubscript("VeraFlowNative"),
-              let bridge = module.invokeMethod("createBridge", withArguments: [chinese]),
+              let nativeDigest = context.objectForKeyedSubscript("veraFlowSHA256"),
+              let bridge = module.invokeMethod("createBridge", withArguments: [chinese, nativeDigest]),
               context.exception == nil, !bridge.isUndefined else {
             throw FormError.engineUnavailable
         }

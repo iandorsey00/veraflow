@@ -24,4 +24,6 @@ fi
 VERAFLOW_MACOS_ENGINE="$engine_dir/VeraFlowNative.js" \
   VERAFLOW_MACOS_FIXTURE="$repo_dir/examples/source/guided-entry/renter-prepared.vf" \
   VERAFLOW_MACOS_STAGED_FIXTURE="$repo_dir/examples/source/housing-application.vf" \
+  VERAFLOW_MACOS_APP="$repo_dir/examples/apps/dispatch.app.json" \
+  VERAFLOW_MACOS_APP_RECORD="$repo_dir/examples/apps/dispatch.record.json" \
   swift test "${test_options[@]}" --package-path "$package_dir"
