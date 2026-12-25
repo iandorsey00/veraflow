@@ -30,6 +30,7 @@ struct DesktopMigrationTests {
         let savedDraftText = directory.appendingPathComponent("dispatch-draft.txt")
         let savedDispatchEmail = directory.appendingPathComponent("dispatch-email.veraflow")
         let savedDockEmail = directory.appendingPathComponent("dock-email.veraflow")
+        let savedExactNote = directory.appendingPathComponent("exact-match-note.veraflow")
         let savedRecord = directory.appendingPathComponent("dispatch-record.veraflow")
         let recordID = "VF-22222222-2222-4222-8222-222222222222"
         let southRecordID = "VF-55555555-5555-4555-8555-555555555555"
@@ -61,11 +62,13 @@ struct DesktopMigrationTests {
         #expect(result.preferences.hideLivePreview == true)
         #expect(model.effectiveTheme == .dark)
         #expect(model.effectiveHideLivePreview)
-        #expect(result.skipped == 1)
+        #expect(result.skipped == 0)
         #expect(result.templates.map(\.id) == [
-            "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email",
+            "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
         ])
-        #expect(result.templates.map(\.name) == ["Packing slip", "Dispatch note", "Dispatch email", "Dock email"])
+        #expect(result.templates.map(\.name) == [
+            "Packing slip", "Dispatch note", "Dispatch email", "Dock email", "Exact-match note",
+        ])
         #expect(result.templates.allSatisfy { $0.folder == "Dispatch" })
         let workspacePath = "Fulfillment / Dispatch workspace"
         #expect(result.records.count == 2)
@@ -91,8 +94,9 @@ struct DesktopMigrationTests {
         #expect(!snapshotText.contains("disabled-bcc"))
         #expect(!snapshotText.contains("disabled-subject"))
         #expect(!snapshotText.contains("disabled-cc"))
-        #expect(!snapshotText.contains("exact-match-note"))
+        #expect(snapshotText.contains("exact-match-note"))
         let snapshotJSON = try #require(JSONSerialization.jsonObject(with: originalSnapshot) as? [String: Any])
+        #expect(snapshotJSON["version"] as? Int == 6)
         let displaySettings = try #require(snapshotJSON["preferences"] as? [String: Any])
         #expect(Set(displaySettings.keys) == Set(["theme", "hideLivePreview"]))
         let mode = try #require(manager.attributesOfItem(atPath: snapshot.path)[.posixPermissions] as? NSNumber)
@@ -131,11 +135,14 @@ struct DesktopMigrationTests {
         #expect(reopened.form == nil)
         #expect(reopened.recent == baselineRecents)
         reopened.openImportedDesktopItem(.template, id: "exact-match-note")
-        #expect(reopened.problem != nil)
-        #expect(reopened.form == nil)
-        reopened.problem = nil
+        #expect(reopened.form?.title == "Exact-match note")
+        try exerciseExactComparison(reopened, label: "DEMO  04", clipboard: clipboard)
+        saveDestination = savedExactNote
+        try #require(reopened.saveCopy())
+        let exactNoteBytes = try Data(contentsOf: savedExactNote)
 
         try renderImportedDispatchNote(reopened)
+        saveDestination = savedDispatchNote
         try #require(reopened.saveCopy())
         reopened.openImportedDesktopItem(.template, id: "legacy-packing-slip")
         #expect(reopened.form?.title == "Packing slip")
@@ -197,7 +204,10 @@ struct DesktopMigrationTests {
         #expect(exported.instructions?.contains("MN-0042") == true)
         let exportedOutput = try copyEngine.request("prepare-output").output
         #expect(exportedOutput?.clipboardText == "Dispatch 000042 to East Depot.")
-        let savedFiles = [savedDispatchNote, savedTemplate, savedRecord, savedDraftText, savedDispatchEmail, savedDockEmail]
+        let savedFiles = [
+            savedDispatchNote, savedTemplate, savedRecord, savedDraftText,
+            savedDispatchEmail, savedDockEmail, savedExactNote,
+        ]
         let savedBytes = try savedFiles.map { try Data(contentsOf: $0) }
 
         reopened.draftValue("South Depot", for: recordDestination)
@@ -243,6 +253,10 @@ struct DesktopMigrationTests {
         #expect(reopened.form?.title == "North Depot shipment")
         #expect(reopened.value(for: recordDestination) == "South Depot")
         reopened.problem = nil
+        reopened.openImportedDesktopItem(.template, id: "exact-match-note")
+        #expect(reopened.problem != nil)
+        #expect(reopened.form?.title == "North Depot shipment")
+        reopened.problem = nil
         reopened.copyImportedDesktopSnippet(handoffID, to: clipboard)
         #expect(reopened.problem != nil)
         #expect(clipboard.string(forType: .string) == handoffText)
@@ -262,6 +276,9 @@ struct DesktopMigrationTests {
         #expect(reimported.skipped == result.skipped)
         let reimportedSnapshot = try Data(contentsOf: snapshot)
         #expect(reimportedSnapshot == originalSnapshot)
+        afterRollback.openImportedDesktopItem(.template, id: "exact-match-note")
+        #expect(afterRollback.form?.title == "Exact-match note")
+        #expect(afterRollback.form?.fields.first?.value == nil)
         afterRollback.openImportedDesktopItem(.template, id: "dispatch-note")
         #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
         afterRollback.openImportedDesktopItem(.record, id: recordID)
@@ -304,6 +321,45 @@ struct DesktopMigrationTests {
         #expect(linkTarget == separateSnapshot.path)
         #expect(separateBytes == originalSnapshot)
         reopenSavedDispatchEmail(afterRollback, file: savedDispatchEmail, clipboard: clipboard)
+        afterRollback.open(savedExactNote)
+        #expect(afterRollback.form?.title == "Exact-match note")
+        #expect(afterRollback.form?.fields.first?.value == "DEMO  04")
+        #expect(afterRollback.form?.fields.first?.status == "verified")
+        afterRollback.copyCurrentOutput(to: clipboard)
+        #expect(clipboard.string(forType: .string) == "Compare the fictional label DEMO  04 exactly.")
+        try exerciseExactComparison(afterRollback, label: "DEMO  05", clipboard: clipboard)
+        let exactNoteAfterReopening = try Data(contentsOf: savedExactNote)
+        #expect(exactNoteAfterReopening == exactNoteBytes)
+    }
+
+    private func exerciseExactComparison(_ model: FormModel, label: String, clipboard: NSPasteboard) throws {
+        #expect(model.form?.fields.map(\.id) == ["label"])
+        let field = try #require(model.form?.fields.first)
+        model.draftValue(label, for: field)
+        let unchangedClipboard = "Keep this clipboard text"
+        try copyToClipboard(unchangedClipboard, to: clipboard)
+        for nearMatch in [label.replacingOccurrences(of: "  ", with: " "), label.lowercased()] {
+            try verifyLabel(model, candidate: nearMatch)
+            #expect(model.form?.fields.first?.status == "mismatch")
+            #expect(model.form?.fields.first?.value == label)
+            model.copyCurrentOutput(to: clipboard)
+            #expect(model.preparedOutput == nil)
+            #expect(clipboard.string(forType: .string) == unchangedClipboard)
+            model.problem = nil
+        }
+        try verifyLabel(model, candidate: label)
+        #expect(model.form?.fields.first?.status == "verified")
+        model.copyCurrentOutput(to: clipboard)
+        let output = "Compare the fictional label \(label) exactly."
+        #expect(model.preparedOutput?.clipboardText == output)
+        #expect(clipboard.string(forType: .string) == output)
+    }
+
+    private func verifyLabel(_ model: FormModel, candidate: String) throws {
+        model.startVerification("label")
+        let checking = try #require(model.verifying)
+        try model.verify(checking, candidate: candidate)
+        model.verifying = nil
     }
 
     private func renderImportedDispatchNote(_ model: FormModel) throws {
