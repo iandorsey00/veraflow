@@ -1,5 +1,10 @@
 import { defaultPreferences, type Session } from "./core/model";
 import {
+  browseDesktopLibraryMigration,
+  openDesktopLibraryTemplate,
+  prepareDesktopLibraryMigration,
+} from "./core/desktop-library-migration";
+import {
   activeSourceFields,
   activateFormStep,
   applyRecordChanges,
@@ -35,6 +40,11 @@ import { en } from "./locales/en";
 import { zh } from "./locales/zh-CN";
 
 type Request =
+  | {
+      action: "desktop-library-prepare" | "desktop-library-browse";
+      content: string;
+    }
+  | { action: "desktop-library-template"; content: string; id: string }
   | { action: "open"; content: string; name: string }
   | { action: "inspect-app-record"; app: string; record: string }
   | {
@@ -233,6 +243,12 @@ export function createBridge(
   }
 
   function execute(request: Request) {
+    if (request.action === "desktop-library-prepare")
+      return prepareDesktopLibraryMigration(request.content);
+    if (request.action === "desktop-library-browse")
+      return browseDesktopLibraryMigration(request.content);
+    if (request.action === "desktop-library-template")
+      return openDesktopLibraryTemplate(request.content, request.id);
     if (request.action === "close") {
       session = undefined;
       appRecord = undefined;

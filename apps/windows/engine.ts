@@ -8,6 +8,11 @@ import {
   reviewCollectionResponse,
 } from "../../src/core/collection";
 import { currentRecordScope } from "../../src/core/gaps";
+import {
+  browseDesktopLibraryMigration,
+  openDesktopLibraryTemplate,
+  prepareDesktopLibraryMigration,
+} from "../../src/core/desktop-library-migration";
 import { defaultPreferences, type Session } from "../../src/core/model";
 import {
   inspectNativeAppRecord,
@@ -79,6 +84,11 @@ type Values = [string, string | null][];
 type LinkedAppRecord = ReturnType<typeof openNativeAppRecord>;
 type CsvContext = { data: CSVRecords; index: number };
 type Request =
+  | {
+      action: "desktop-library-prepare" | "desktop-library-browse";
+      content: string;
+    }
+  | { action: "desktop-library-template"; content: string; id: string }
   | {
       action:
         | "close"
@@ -376,6 +386,12 @@ export function createBridge(chinese = false) {
 
   async function execute(request: Request) {
     switch (request.action) {
+      case "desktop-library-prepare":
+        return prepareDesktopLibraryMigration(request.content);
+      case "desktop-library-browse":
+        return browseDesktopLibraryMigration(request.content);
+      case "desktop-library-template":
+        return openDesktopLibraryTemplate(request.content, request.id);
       case "inspect": {
         const source = parseSource(request.content);
         return {

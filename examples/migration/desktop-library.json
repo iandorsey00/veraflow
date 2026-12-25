@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "legacy-packing-slip",
+      "name": "Packing slip",
+      "folder": "Dispatch",
+      "content": "Pack <reference> for <destination>.",
+      "fieldOrder": ["reference", "destination"],
+      "verificationEnabled": false,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      }
+    },
+    {
+      "id": "dispatch-note",
+      "name": "Dispatch note",
+      "folder": "Dispatch",
+      "placeholderStyle": "source",
+      "content": "--- veraflow 2\n{\n  title: 'Dispatch note',\n  workflow: 'form',\n  fields: {reference: {type: 'text', verify: true}, destination: {type: 'text'}},\n  responses: {reference: '000099'},\n  verification: {reference: 'form'},\n}\n---\nDispatch {{reference}} to {{destination}}.",
+      "fieldOrder": [],
+      "verificationEnabled": true,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      }
+    },
+    {
+      "id": "dispatch-email",
+      "name": "Dispatch email",
+      "folder": "Dispatch",
+      "placeholderStyle": "braces",
+      "content": "Your package {{reference}} has shipped.",
+      "fieldOrder": ["reference"],
+      "verificationEnabled": true,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      },
+      "email": {
+        "enabled": true,
+        "subject": "Dispatch confirmation",
+        "to": "dispatch@example.test",
+        "cc": "",
+        "bcc": "",
+        "ccEnabled": false,
+        "bccEnabled": false
+      }
+    }
+  ],
+  "preferences": {
+    "language": "en",
+    "theme": "DARK",
+    "launchAtLogin": false,
+    "minimizeToTray": true,
+    "alwaysOnTop": false,
+    "globalShortcuts": true,
+    "autoAdvance": true,
+    "verifiedBackground": false,
+    "verificationDefault": true,
+    "clearAfterCompletion": true,
+    "restoreClipboard": false,
+    "comparison": {
+      "mode": "whitespace",
+      "caseSensitive": true,
+      "unicode": true,
+      "punctuation": false,
+      "collapseLines": true
+    },
+    "shortcuts": {
+      "capture": "CommandOrControl+Alt+1",
+      "previous": "CommandOrControl+Alt+2",
+      "next": "CommandOrControl+Alt+3",
+      "clear": "CommandOrControl+Alt+4",
+      "skip": "CommandOrControl+Alt+5",
+      "verify": "CommandOrControl+Alt+6",
+      "cancel": "CommandOrControl+Alt+7",
+      "finish": "CommandOrControl+Alt+X"
+    }
+  },
+  "workspace": {
+    "folders": [],
+    "tables": [
+      {
+        "id": "VF-11111111-1111-4111-8111-111111111111",
+        "name": "Dispatch workspace",
+        "folderId": "",
+        "fields": ["reference"],
+        "rowTitles": false,
+        "output": "{{reference}}",
+        "externalIds": [],
+        "rows": [
+          {
+            "id": "VF-22222222-2222-4222-8222-222222222222",
+            "title": "",
+            "externalIds": [],
+            "values": { "reference": "DESKTOP-ONLY-000042" }
+          }
+        ]
+      }
+    ],
+    "snippets": [
+      {
+        "id": "VF-33333333-3333-4333-8333-333333333333",
+        "title": "Gate note",
+        "content": "Use the fictional North Depot gate.",
+        "tableId": ""
+      }
+    ]
+  }
+}
