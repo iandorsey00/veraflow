@@ -195,3 +195,19 @@ OpenApp("front-desk", dispatchRecord);
 Send(new { action = "close" });
 Reject(new { action = "save" }, "Closing an App Record left it available for saving.");
 Console.WriteLine("PASS explicit App Record open, workspace scope, retained state, Save Copy, and ordinary form reset");
+
+var desktopLibrary = File.ReadAllText(Path.Combine(root, "examples", "migration", "desktop-library.json"));
+var migration = Send(new { action = "desktop-library-prepare", content = desktopLibrary });
+Check(migration.Migration!.Skipped == 1 && migration.Migration.Templates.Select(template => template.Id)
+    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note" }), "Desktop import lost a supported template or accepted the email.");
+var shelf = migration.Content!;
+var restored = Send(new { action = "desktop-library-browse", content = shelf }).Migration!;
+Check(restored.Skipped == 1 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
+    !shelf.Contains("DESKTOP-ONLY-000042") && !shelf.Contains("000099"), "The shelf changed its inventory or retained original working data.");
+Reject(new { action = "desktop-library-template", content = shelf, id = "dispatch-email" }, "The skipped email was openable.");
+var packing = Send(new { action = "desktop-library-template", content = shelf, id = "legacy-packing-slip" });
+Check(Open(packing.Content!).Fields.All(field => field.Value is null), "The packing slip reopened with values.");
+Send(new { action = "edit", values = Values(("reference", "000184"), ("destination", "North Depot")) });
+Check(Send(new { action = "prepare-output" }).Output!.ClipboardText == "Pack 000184 for North Depot.",
+    "The migrated packing slip rendered differently.");
+Console.WriteLine("PASS Desktop template migration, persisted shelf schema, skipped email, and legacy rendering");

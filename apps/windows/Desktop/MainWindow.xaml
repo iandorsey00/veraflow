@@ -16,6 +16,9 @@
     <MenuItem x:Name="CloseMenu" Header="_Close Form" Click="CloseClick" InputGestureText="Ctrl+W"/>
     <Separator/>
     <MenuItem x:Name="DesktopMenu" Header="Open in VeraFlow Desktop…" Click="DesktopClick"/>
+    <MenuItem x:Name="ImportDesktopMenu" Header="_Import Desktop Library…" Click="ImportDesktopClick"/>
+    <MenuItem x:Name="OpenImportedTemplateMenu" Header="Open Imported _Template…" Click="OpenImportedTemplateClick"/>
+    <MenuItem x:Name="RollBackDesktopImportMenu" Header="_Roll Back Desktop Import…" Click="RollBackDesktopImportClick"/>
    </MenuItem>
    <MenuItem x:Name="ToolsMenu" Header="_Tools">
     <MenuItem x:Name="ExtractMenu" Header="_Extract from source…" Click="ExtractClick"/>

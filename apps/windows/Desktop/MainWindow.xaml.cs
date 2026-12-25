@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, Editor> editors = new(StringComparer.Ordinal);
     private readonly ContextMenu recentMenu = new() { Placement = PlacementMode.Bottom };
     private readonly bool smoke;
+    private DesktopLibraryImport? desktopImport;
     private FormSnapshot? form;
     private PreparedOutput? output;
     private OutputPreview? outputPreview;
@@ -43,6 +44,8 @@ public partial class MainWindow : Window
     public MainWindow(bool smoke = false)
     {
         this.smoke = smoke;
+        if (!smoke)
+            desktopImport = new(Path.Combine(LocalSettings.SettingsDirectory, "desktop-library-import.json"), engine);
         InitializeComponent();
         string? loadError = null;
         try { settings = smoke ? new() : LocalSettings.Load(); }
@@ -53,6 +56,8 @@ public partial class MainWindow : Window
         }
         Translate();
         UpdateRecentButtons();
+        UpdateDesktopImportMenu();
+        FileMenu.SubmenuOpened += (_, _) => UpdateDesktopImportMenu();
         OpenRecentButton.ContextMenu = recentMenu;
         OpenRecentButton.ContextMenuOpening += (_, _) => PopulateRecentMenu();
         Render();
@@ -80,6 +85,9 @@ public partial class MainWindow : Window
         SaveMenu.Header = T("_Save Copy…", "保存副本…");
         CloseMenu.Header = T("_Close Form", "关闭表单");
         DesktopMenu.Header = T("Open in VeraFlow Desktop…", "在核流桌面版中打开…");
+        ImportDesktopMenu.Header = T("_Import Desktop Library…", "导入桌面版资料库…");
+        OpenImportedTemplateMenu.Header = T("Open Imported _Template…", "打开已导入的模板…");
+        RollBackDesktopImportMenu.Header = T("_Roll Back Desktop Import…", "回退桌面版导入…");
         ToolsMenu.Header = T("_Tools", "工具");
         ExtractMenu.Header = T("_Extract from source…", "从来源提取…");
         ExportMenu.Header = T("Save record as _JSON…", "将记录保存为 JSON…");
@@ -208,17 +216,21 @@ public partial class MainWindow : Window
         OpenAppRecord(input, app, record, selected);
     }
 
-    private string? SelectAppWorkspace(Choice[] workspaces)
+    private string? SelectAppWorkspace(Choice[] workspaces) =>
+        workspaces.Length == 1 ? workspaces[0].Id :
+        ChooseItem(workspaces, T("Choose a workspace", "选择工作区"), T("Workspace", "工作区"), T("Open Record", "打开记录"));
+
+    private string? ChooseItem(Choice[] choices, string title, string label, string accept, string? summary = null)
     {
-        if (workspaces.Length == 1) return workspaces[0].Id;
         var panel = new StackPanel { Margin = new Thickness(20) };
-        var picker = new ComboBox { ItemsSource = workspaces, DisplayMemberPath = nameof(Choice.Label) };
-        Label(panel, T("Workspace", "工作区"), picker);
+        if (summary is not null) panel.Children.Add(Text(summary, secondary: true));
+        var picker = new ComboBox { ItemsSource = choices, DisplayMemberPath = nameof(Choice.Label) };
+        Label(panel, label, picker);
         panel.Children.Add(picker);
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         panel.Children.Add(actions);
-        var dialog = Dialog(this, T("Choose a workspace", "选择工作区"), panel);
-        var open = Button(T("Open Record", "打开记录"), () => dialog.DialogResult = true);
+        var dialog = Dialog(this, title, panel);
+        var open = Button(accept, () => dialog.DialogResult = true);
         open.IsDefault = true;
         open.IsEnabled = false;
         picker.SelectionChanged += (_, _) => open.IsEnabled = picker.SelectedItem is Choice;
@@ -232,6 +244,68 @@ public partial class MainWindow : Window
     {
         var snapshot = engine.Send(new { action = "open-app-record", app, record, workspace }).Form!;
         ShowForm(snapshot, input.RecordPath, appFiles: input);
+    }
+
+    private void UpdateDesktopImportMenu()
+    {
+        ImportDesktopMenu.IsEnabled = desktopImport is { Exists: false };
+        OpenImportedTemplateMenu.IsEnabled = RollBackDesktopImportMenu.IsEnabled = desktopImport is { Exists: true };
+    }
+
+    private static string ImportSummary(DesktopLibraryMigration migration) =>
+        T($"Imported {migration.Templates.Length} templates. Skipped {migration.Skipped}.",
+            $"已导入 {migration.Templates.Length} 个模板，已跳过 {migration.Skipped} 个。");
+
+    private void ImportDesktopLibrary(string source)
+    {
+        var migration = desktopImport!.Import(source);
+        UpdateDesktopImportMenu();
+        Feedback(ImportSummary(migration));
+    }
+
+    private void PickDesktopLibrary()
+    {
+        var picker = new OpenFileDialog { Filter = "JSON (*.json)|*.json", Title = T("Choose a Desktop library", "选择桌面版资料库") };
+        if (picker.ShowDialog(this) == true) ImportDesktopLibrary(picker.FileName);
+    }
+
+    private void OpenImportedTemplate()
+    {
+        var (snapshot, migration) = desktopImport!.Browse();
+        var groups = migration.Templates.ToLookup(template => (template.Folder, template.Name));
+        var choices = migration.Templates.Select(template =>
+        {
+            var label = string.IsNullOrWhiteSpace(template.Folder) ? template.Name : $"{template.Folder} / {template.Name}";
+            if (groups[(template.Folder, template.Name)].Count() > 1) label += $" ({template.Id})";
+            return new Choice(template.Id, label);
+        }).ToArray();
+        var id = ChooseItem(choices, T("Open Imported Template", "打开已导入的模板"),
+            T("Template", "模板"), T("Open Template", "打开模板"), ImportSummary(migration));
+        if (id is null || !CanLeave()) return;
+        var content = engine.Send(new { action = "desktop-library-template", content = snapshot, id }).Content!;
+        var name = migration.Templates.Single(template => template.Id == id).Name;
+        ShowForm(engine.Send(new { action = "open", content, name }).Form!, null);
+    }
+
+    private void ConfirmDesktopImportRollback()
+    {
+        var shelf = desktopImport!;
+        var (snapshot, migration) = shelf.Browse();
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(Text(T("Remove the imported template shelf? You can continue editing the open form after rollback.",
+            "移除已导入的模板库？回退后仍可继续编辑当前表单。")));
+        panel.Children.Add(Text(ImportSummary(migration), secondary: true));
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        panel.Children.Add(actions);
+        var dialog = Dialog(this, T("Roll Back Desktop Import", "回退桌面版导入"), panel, 460);
+        var cancel = Button(Cancel, () => dialog.DialogResult = false);
+        cancel.IsCancel = cancel.IsDefault = true;
+        actions.Children.Add(cancel);
+        actions.Children.Add(Button(T("Roll Back", "回退"), () => dialog.DialogResult = true));
+        if (dialog.ShowDialog() != true) return;
+        shelf.RollBack(snapshot);
+        UpdateDesktopImportMenu();
+        Feedback(T("Desktop import rolled back.", "已回退桌面版导入。"));
     }
 
     private void ShowForm(FormSnapshot snapshot, string? sourcePath, bool newForm = false, AppRecordFiles? appFiles = null)
@@ -1051,6 +1125,9 @@ public partial class MainWindow : Window
     }
     private void OpenClick(object sender, RoutedEventArgs e) => Run(PickForm);
     private void OpenAppRecordClick(object sender, RoutedEventArgs e) => Run(PickAppRecord);
+    private void ImportDesktopClick(object sender, RoutedEventArgs e) => Run(PickDesktopLibrary);
+    private void OpenImportedTemplateClick(object sender, RoutedEventArgs e) => Run(OpenImportedTemplate);
+    private void RollBackDesktopImportClick(object sender, RoutedEventArgs e) => Run(ConfirmDesktopImportRollback);
     private void OpenRecentClick(object sender, RoutedEventArgs e)
     {
         PopulateRecentMenu();
@@ -1244,7 +1321,9 @@ public partial class MainWindow : Window
         if (!cancelAligned || form is null || !HasPendingEdits())
             throw new InvalidOperationException("Cancel should align with the save actions and keep the edited form open.");
 
-        SmokeAppRecord(Path.GetFullPath(Path.Combine(directory, "..", "..", "apps")), dispatchInput, dispatchOutput);
+        var examples = Path.GetFullPath(Path.Combine(directory, "..", ".."));
+        SmokeAppRecord(Path.Combine(examples, "apps"), dispatchInput, dispatchOutput);
+        SmokeDesktopLibrary(Path.Combine(examples, "migration", "desktop-library.json"));
     }
 
     private void SmokeAppRecord(string examples, string? dispatchInput, string? dispatchOutput)
@@ -1327,6 +1406,88 @@ public partial class MainWindow : Window
         finally
         {
             smokeSaveCopyPath = null;
+            temp.Delete(recursive: true);
+        }
+    }
+
+    private void SmokeDesktopLibrary(string fixture)
+    {
+        void InteractWithNextDialog(Action<Window> interact)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                var dialog = OwnedWindows.OfType<Window>().Single(window => window.IsVisible);
+                try { interact(dialog); }
+                finally { if (dialog.IsVisible) dialog.DialogResult = false; }
+            }));
+        }
+
+        var original = File.ReadAllBytes(fixture);
+        var originalSettings = System.Text.Json.JsonSerializer.Serialize(settings);
+        var temp = Directory.CreateTempSubdirectory("veraflow-desktop-import-smoke-");
+        try
+        {
+            var shelfPath = Path.Combine(temp.FullName, "desktop-library-import.json");
+            desktopImport = new(shelfPath, engine);
+            var savedCopy = Path.Combine(temp.FullName, "saved-copy.veraflow");
+            Files.Write(savedCopy, "Existing fictional native copy");
+            ImportDesktopLibrary(fixture);
+            var (_, migration) = new DesktopLibraryImport(shelfPath, engine).Browse();
+            if (!migration.Templates.Select(item => item.Id).SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note" }) ||
+                migration.Skipped != 1 || Status.Text != ImportSummary(migration) ||
+                ImportDesktopMenu.IsEnabled || !OpenImportedTemplateMenu.IsEnabled || !RollBackDesktopImportMenu.IsEnabled)
+                throw new InvalidOperationException("Desktop import did not persist the expected shelf and counts.");
+
+            var shelfBefore = File.ReadAllBytes(shelfPath);
+            var replacement = Path.Combine(temp.FullName, "replacement.json");
+            Files.Write(replacement, Files.Read(fixture).Replace("Packing slip", "Replacement packing slip"));
+            Feedback("");
+            Run(() => ImportDesktopLibrary(replacement));
+            if (Status.Text.Length == 0 || !File.ReadAllBytes(shelfPath).SequenceEqual(shelfBefore))
+                throw new InvalidOperationException("Import over an active shelf was not rejected.");
+
+            InteractWithNextDialog(dialog =>
+            {
+                var panel = (StackPanel)dialog.Content;
+                var picker = panel.Children.OfType<ComboBox>().Single();
+                picker.SelectedItem = picker.Items.OfType<Choice>().Single(item => item.Id == "legacy-packing-slip");
+                panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(button => button.IsDefault)
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            });
+            OpenImportedTemplateMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (form?.Title != "Packing slip" || !form.Fields.Select(field => field.Id).SequenceEqual(new[] { "reference", "destination" }) ||
+                form.Fields.Any(field => field.Value is not null) || path is not null)
+                throw new InvalidOperationException("Opening an imported template did not start a clean local draft.");
+            ((TextBox)editors["reference"].Control).Text = "000184";
+            ((TextBox)editors["destination"].Control).Text = "North Depot";
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (smokeClipboard != "Pack 000184 for North Depot.")
+                throw new InvalidOperationException("The migrated packing slip did not prepare its expected output.");
+
+            ((TextBox)editors["destination"].Control).Text = "Pending fictional depot";
+            void RollBack(bool confirm)
+            {
+                InteractWithNextDialog(dialog =>
+                {
+                    var buttons = ((StackPanel)dialog.Content).Children.OfType<WrapPanel>().Single().Children.OfType<Button>();
+                    buttons.Single(button => button.IsCancel == !confirm).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                });
+                RollBackDesktopImportMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            RollBack(confirm: false);
+            if (!desktopImport.Exists || !HasPendingEdits())
+                throw new InvalidOperationException("Canceling rollback changed the shelf or open draft.");
+            RollBack(confirm: true);
+            if (desktopImport.Exists || !ImportDesktopMenu.IsEnabled || OpenImportedTemplateMenu.IsEnabled || RollBackDesktopImportMenu.IsEnabled ||
+                form?.Title != "Packing slip" || !HasPendingEdits() || editors["destination"].Value() != "Pending fictional depot" ||
+                !File.ReadAllBytes(fixture).SequenceEqual(original) || Files.Read(savedCopy) != "Existing fictional native copy" ||
+                System.Text.Json.JsonSerializer.Serialize(settings) != originalSettings)
+                throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the open draft.");
+        }
+        finally
+        {
+            desktopImport = null;
+            UpdateDesktopImportMenu();
             temp.Delete(recursive: true);
         }
     }

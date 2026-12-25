@@ -107,9 +107,11 @@ public sealed record AppendPlan(string[] Headers, string[] Cells, string Suffix,
 public sealed record CollectionQuestion(string Id, string Label, bool Required);
 public sealed record CollectionChange(string Id, string Label, string? Previous, string? Value);
 public sealed record CollectionRequest(string Id, int Responses);
+public sealed record MigratedTemplate(string Id, string Name, string Folder);
+public sealed record DesktopLibraryMigration(MigratedTemplate[] Templates, int Skipped);
 public sealed record EngineReply(
     string? Error, FormSnapshot? Form, SourceInfo? Source, bool? Changed, bool? Matched,
     PreparedOutput? Output, string? Content, string? Filename, Profile? Profile, SourcePreview? Preview,
     Candidate[]? Candidates, AppendPlan? Append, string[]? Required,
     CollectionQuestion[]? Questions, CollectionChange[]? CollectionChanges, CollectionRequest[]? CollectionRequests,
-    OutputFile? CollectionFile, OutputPreview? OutputPreview, Choice[]? AppWorkspaces);
+    OutputFile? CollectionFile, OutputPreview? OutputPreview, Choice[]? AppWorkspaces, DesktopLibraryMigration? Migration);
