@@ -170,6 +170,161 @@ struct ManagedAppStoreTests {
         #expect(fresh.loadError != nil)
     }
 
+    @Test func allocatesAcrossStaleStoresAndKeepsClaimedReferencesAfterRemoval() async throws {
+        let (engine, originalPackage) = try fixture()
+        var package = originalPackage
+        package["recordReference"] = ["prefix": "FD", "minimumWidth": 4]
+        let source = try json(package)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = ManagedAppStore(directory: directory, engine: engine)
+        let app = try first.install(source)
+        let second = ManagedAppStore(directory: directory, engine: engine)
+        let firstPortable = try newPortable(engine, source: source)
+        let secondPortable = try newPortable(engine, source: source)
+        let firstTask = Task { @MainActor in
+            try first.addRecord(appID: app.id, workspaceID: "outbound", portable: firstPortable, title: "Manual")
+        }
+        let secondTask = Task { @MainActor in
+            try second.addRecord(appID: app.id, workspaceID: "outbound", portable: secondPortable, title: "Manual")
+        }
+        let firstRecord = try await firstTask.value
+        let secondRecord = try await secondTask.value
+        let references = [firstRecord, secondRecord].compactMap(\.reference)
+        #expect(Set(references) == ["FD-0001", "FD-0002"])
+        #expect(firstRecord.title == firstRecord.reference)
+        #expect(secondRecord.title == secondRecord.reference)
+
+        try first.reload()
+        try second.reload()
+        let lockURL = directory.appendingPathComponent("store.lock")
+        let lockDescriptor = open(lockURL.path, O_RDWR)
+        try #require(lockDescriptor >= 0)
+        defer { close(lockDescriptor) }
+        try #require(flock(lockDescriptor, LOCK_EX | LOCK_NB) == 0)
+        let pending = try newPortable(engine, source: source)
+        #expect(throws: ManagedAppStoreError.busy) {
+            try second.addRecord(appID: app.id, workspaceID: "outbound", portable: pending, title: "")
+        }
+        #expect(flock(lockDescriptor, LOCK_UN) == 0)
+        let third = try first.addRecord(appID: app.id, workspaceID: "outbound", portable: pending, title: "")
+        #expect(third.reference == "FD-0003")
+
+        let imported = try assignedPortable(engine, source: source, number: 42)
+        let incoming = try second.addRecord(appID: app.id, workspaceID: "outbound", portable: imported, title: "Exported")
+        #expect(incoming.reference == "FD-0042")
+        #expect(incoming.portable == imported)
+        let reopen = ManagedAppStore(directory: directory, engine: engine)
+        let duplicate = try assignedPortable(engine, source: source, number: 42)
+        #expect(throws: ManagedAppStoreError.duplicateReference) {
+            try reopen.addRecord(appID: app.id, workspaceID: "outbound", portable: duplicate, title: "Collision")
+        }
+        try reopen.removeRecord(appID: app.id, recordID: incoming.id)
+
+        let restored = ManagedAppStore(directory: directory, engine: engine)
+        #expect(restored.apps.first?.records.contains(where: { $0.id == incoming.id }) == false)
+        #expect(throws: ManagedAppStoreError.duplicateReference) {
+            try restored.addRecord(appID: app.id, workspaceID: "outbound", portable: duplicate, title: "Collision")
+        }
+        let next = try restored.addRecord(
+            appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source), title: ""
+        )
+        #expect(next.reference == "FD-0043")
+        let edited = try restored.updateRecord(
+            appID: app.id, workspaceID: "outbound", portable: next.portable, title: "FD-0043",
+            drafts: ["destination": "Pending destination"]
+        )
+        #expect(edited.reference == next.reference)
+        #expect(edited.drafts == ["destination": "Pending destination"])
+
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        let emptyInstall = ManagedAppStore(directory: destination, engine: engine)
+        _ = try emptyInstall.install(source)
+        let importedOriginal = try emptyInstall.addRecord(
+            appID: app.id, workspaceID: "outbound", portable: incoming.portable, title: "Exported"
+        )
+        #expect(importedOriginal.id == incoming.id)
+        #expect(importedOriginal.reference == incoming.reference)
+        let nextOnEmptyInstall = try emptyInstall.addRecord(
+            appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source), title: ""
+        )
+        #expect(nextOnEmptyInstall.reference == "FD-0043")
+    }
+
+    @Test func adoptsNumberingForVersionOneArchivesAndRetainsTheLedgerOnUpgrade() throws {
+        let (engine, package) = try fixture()
+        let source = try json(package)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let initial = ManagedAppStore(directory: directory, engine: engine)
+        let app = try initial.install(source)
+        let before = try ["MANUAL-02", "MANUAL-01"].map { title in
+            try initial.addRecord(
+                appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source, reference: title),
+                title: title, drafts: ["notes": "Working
+notes"]
+            )
+        }
+        let archive = directory.appendingPathComponent("store.json")
+        let archiveData = try Data(contentsOf: archive)
+        var legacy = try #require(JSONSerialization.jsonObject(with: archiveData) as? [String: Any])
+        legacy["version"] = 1
+        try Data(json(legacy).utf8).write(to: archive)
+        let store = ManagedAppStore(directory: directory, engine: engine)
+        #expect(store.loadError == nil)
+        #expect(store.apps.first?.records == before)
+
+        var numbered = package
+        numbered["release"] = "1.1.0"
+        numbered["recordReference"] = ["prefix": "FD", "minimumWidth": 4]
+        let adopted = try store.install(json(numbered))
+        #expect(adopted.records.map(\.id) == before.map(\.id))
+        #expect(adopted.records.compactMap(\.reference) == ["FD-0001", "FD-0002"])
+        #expect(adopted.records.map(\.title) == ["FD-0001", "FD-0002"])
+        for (original, migrated) in zip(before, adopted.records) {
+            #expect(migrated.drafts == original.drafts)
+            #expect(migrated.updatedAt == original.updatedAt)
+            let opened = try engine.request("open-app-record", [
+                "app": adopted.source, "record": migrated.portable, "workspace": migrated.workspaceID,
+            ])
+            #expect(opened.form?.fields.first(where: { $0.id == "reference" })?.value == original.title)
+        }
+        try store.removeRecord(appID: app.id, recordID: before[1].id)
+
+        var incompatible = numbered
+        incompatible["release"] = "1.2.0"
+        incompatible["recordReference"] = ["prefix": "OTHER", "minimumWidth": 4]
+        let saved = try Data(contentsOf: archive)
+        #expect(throws: ManagedAppStoreError.incompatibleUpdate) { try store.install(json(incompatible)) }
+        #expect(try Data(contentsOf: archive) == saved)
+
+        numbered["release"] = "1.2.0"
+        let samePolicy = try store.install(json(numbered))
+        #expect(samePolicy.records.map(\.id) == [before[0].id])
+        #expect(samePolicy.records.first?.reference == "FD-0001")
+        let reloaded = ManagedAppStore(directory: directory, engine: engine)
+        let next = try reloaded.addRecord(
+            appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: samePolicy.source), title: ""
+        )
+        #expect(next.reference == "FD-0003")
+    }
+
+    private func newPortable(_ engine: FormEngine, source: String, reference: String? = nil) throws -> String {
+        _ = try engine.request("create-app-record", ["app": source, "workspace": "outbound"])
+        if let reference {
+            _ = try engine.request("edit", ["field": "reference", "value": reference])
+        }
+        return try #require(engine.request("save").content)
+    }
+
+    private func assignedPortable(_ engine: FormEngine, source: String, number: Int) throws -> String {
+        let portable = try newPortable(engine, source: source)
+        return try #require(engine.request("assign-app-record-reference", [
+            "app": source, "record": portable, "number": number,
+        ]).content)
+    }
+
     private func fixture() throws -> (FormEngine, [String: Any]) {
         let environment = ProcessInfo.processInfo.environment
         let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])

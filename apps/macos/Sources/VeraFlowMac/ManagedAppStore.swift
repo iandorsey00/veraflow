@@ -8,6 +8,24 @@ struct ManagedAppManifest: Codable, Equatable, Identifiable {
     let revision: String
     let experience: ManagedAppExperience
     let workspaces: [ManagedAppWorkspace]
+    let recordReference: ManagedAppReferencePolicy?
+}
+
+struct ManagedAppReferencePolicy: Codable, Equatable {
+    let prefix: String
+    let minimumWidth: Int
+
+    fileprivate static let maximumNumber = 9_007_199_254_740_991
+
+    fileprivate func number(in reference: String) -> Int? {
+        let stem = prefix + "-"
+        guard reference.hasPrefix(stem) else { return nil }
+        let suffix = reference.dropFirst(stem.count)
+        guard suffix.utf8.allSatisfy({ (48...57).contains($0) }),
+              let number = Int(suffix), (1...Self.maximumNumber).contains(number),
+              suffix.utf8.count == max(minimumWidth, String(number).count) else { return nil }
+        return number
+    }
 }
 
 struct ManagedAppWorkspace: Codable, Equatable, Identifiable {
@@ -69,10 +87,16 @@ struct ManagedAppExperience: Codable, Equatable {
     }
 }
 
+fileprivate struct ManagedAppReferenceLedger: Codable, Equatable {
+    var highWater = 0
+    var claims: [String: String] = [:]
+}
+
 struct ManagedAppEntry: Codable, Equatable, Identifiable {
     let source: String
     let manifest: ManagedAppManifest
     fileprivate(set) var records: [ManagedAppRecord]
+    fileprivate var referenceLedger: ManagedAppReferenceLedger?
 
     var id: String { manifest.id }
 }
@@ -81,6 +105,7 @@ struct ManagedAppRecord: Codable, Equatable, Identifiable {
     let id: String
     let workspaceID: String
     let portable: String
+    let reference: String?
     let title: String
     let subtitle: String?
     let drafts: [String: String]
@@ -97,6 +122,8 @@ enum ManagedAppStoreError: LocalizedError, Equatable {
     case invalidRecord
     case duplicateRecord
     case missingRecord
+    case duplicateReference
+    case referenceLimit
 
     var errorDescription: String? {
         switch self {
@@ -109,6 +136,8 @@ enum ManagedAppStoreError: LocalizedError, Equatable {
         case .invalidRecord: return String(localized: "The App Record does not match the installed App and Workspace.")
         case .duplicateRecord: return String(localized: "An App Record with this identifier already exists.")
         case .missingRecord: return String(localized: "The App Record could not be found.")
+        case .duplicateReference: return String(localized: "This managed App already assigned that reference to a different Record.")
+        case .referenceLimit: return String(localized: "This managed App has reached its reference number limit.")
         }
     }
 }
@@ -143,6 +172,7 @@ final class ManagedAppStore: ObservableObject {
         let app: String
         let appRevision: String
         let definition: String
+        let reference: String?
     }
 
     private let directory: URL?
@@ -172,12 +202,18 @@ final class ManagedAppStore: ObservableObject {
         guard let manifest else { throw FormError.invalidReply }
         return try transact { apps in
             guard let index = apps.firstIndex(where: { $0.id == manifest.id }) else {
-                let entry = ManagedAppEntry(source: source, manifest: manifest, records: [])
+                let entry = ManagedAppEntry(
+                    source: source, manifest: manifest, records: [],
+                    referenceLedger: manifest.recordReference == nil ? nil : ManagedAppReferenceLedger()
+                )
                 apps.append(entry)
                 return entry
             }
             let previous = apps[index]
             if previous.manifest.revision == manifest.revision { return previous }
+            if let installedPolicy = previous.manifest.recordReference, installedPolicy != manifest.recordReference {
+                throw ManagedAppStoreError.incompatibleUpdate
+            }
             let update = try bridge.request("update-managed-app", [
                 "previousApp": previous.source,
                 "app": source,
@@ -187,15 +223,25 @@ final class ManagedAppStore: ObservableObject {
                   let migrated = update.migratedRecords, migrated.count == previous.records.count else {
                 throw FormError.invalidReply
             }
-            let records = try zip(previous.records, migrated).map { saved, portable in
+            var entry = ManagedAppEntry(
+                source: source, manifest: manifest, records: [],
+                referenceLedger: previous.referenceLedger ?? (manifest.recordReference == nil ? nil : ManagedAppReferenceLedger())
+            )
+            for (saved, portable) in zip(previous.records, migrated) {
                 guard let envelope = try? Self.recordEnvelope(portable, in: manifest, workspaceID: saved.workspaceID),
-                      envelope.id == saved.id else { throw ManagedAppStoreError.incompatibleUpdate }
-                return ManagedAppRecord(
-                    id: saved.id, workspaceID: saved.workspaceID, portable: portable, title: saved.title,
+                      envelope.id == saved.id, envelope.reference == saved.reference else {
+                    throw ManagedAppStoreError.incompatibleUpdate
+                }
+                var assigned = (content: portable, reference: saved.reference)
+                if saved.reference == nil {
+                    assigned = try reserveReference(portable, envelope: envelope, workspaceID: saved.workspaceID, in: &entry)
+                }
+                entry.records.append(ManagedAppRecord(
+                    id: saved.id, workspaceID: saved.workspaceID, portable: assigned.content,
+                    reference: assigned.reference, title: saved.reference == nil ? assigned.reference ?? saved.title : saved.title,
                     subtitle: saved.subtitle, drafts: saved.drafts, updatedAt: saved.updatedAt
-                )
+                ))
             }
-            let entry = ManagedAppEntry(source: source, manifest: manifest, records: records)
             apps[index] = entry
             return entry
         }
@@ -223,31 +269,95 @@ final class ManagedAppStore: ObservableObject {
         )
     }
 
+    func removeRecord(appID: String, recordID: String) throws {
+        let cached = apps.first(where: { $0.id == appID })?.records.first(where: { $0.id == recordID })
+        try transact { apps in
+            guard let app = apps.firstIndex(where: { $0.id == appID }) else { throw ManagedAppStoreError.missingApp }
+            guard let record = apps[app].records.firstIndex(where: { $0.id == recordID }) else {
+                throw ManagedAppStoreError.missingRecord
+            }
+            guard apps[app].records[record] == cached else { throw ManagedAppStoreError.changed }
+            apps[app].records.remove(at: record)
+        }
+    }
+
     private func writeRecord(
         appID: String, workspaceID: String, portable: String, title: String,
         subtitle: String?, drafts: [String: String], updating: Bool
     ) throws -> ManagedAppRecord {
         let cached = apps.first(where: { $0.id == appID })
-        return try transact { apps in
+        return try transact(retryLock: !updating) { apps in
             guard let app = apps.firstIndex(where: { $0.id == appID }) else { throw ManagedAppStoreError.missingApp }
             let envelope = try Self.recordEnvelope(portable, in: apps[app].manifest, workspaceID: workspaceID)
             let index = apps[app].records.firstIndex(where: { $0.id == envelope.id })
-            let record = ManagedAppRecord(
-                id: envelope.id, workspaceID: workspaceID, portable: portable, title: title,
-                subtitle: subtitle, drafts: drafts, updatedAt: Date()
-            )
+            let assignment: (content: String, reference: String?)
             if updating {
                 guard let index else { throw ManagedAppStoreError.missingRecord }
-                guard cached?.records.first(where: { $0.id == envelope.id }) == apps[app].records[index] else {
+                let previous = apps[app].records[index]
+                guard cached?.records.first(where: { $0.id == envelope.id }) == previous else {
                     throw ManagedAppStoreError.changed
                 }
-                apps[app].records[index] = record
+                guard envelope.reference == previous.reference else { throw ManagedAppStoreError.invalidRecord }
+                assignment = (portable, envelope.reference)
             } else {
                 guard index == nil else { throw ManagedAppStoreError.duplicateRecord }
-                apps[app].records.append(record)
+                assignment = try reserveReference(portable, envelope: envelope, workspaceID: workspaceID, in: &apps[app])
             }
+
+            let record = ManagedAppRecord(
+                id: envelope.id, workspaceID: workspaceID, portable: assignment.content,
+                reference: assignment.reference,
+                title: envelope.reference == nil ? assignment.reference ?? title : title,
+                subtitle: subtitle, drafts: drafts, updatedAt: Date()
+            )
+            if let index { apps[app].records[index] = record }
+            else { apps[app].records.append(record) }
             return record
         }
+    }
+
+    private func reserveReference(
+        _ portable: String, envelope: RecordEnvelope, workspaceID: String, in app: inout ManagedAppEntry
+    ) throws -> (content: String, reference: String?) {
+        guard let policy = app.manifest.recordReference else { return (portable, nil) }
+        guard var ledger = app.referenceLedger else { throw ManagedAppStoreError.unreadable }
+        let bridge = try self.bridge()
+        let reference: String
+        let content: String
+        let number: Int
+        if let supplied = envelope.reference, let suppliedNumber = policy.number(in: supplied) {
+            let inspection = try bridge.request("inspect-app-record", ["app": app.source, "record": portable])
+            guard inspection.appWorkspaces?.contains(where: { $0.id == workspaceID }) == true else {
+                throw ManagedAppStoreError.invalidRecord
+            }
+            reference = supplied
+            content = portable
+            number = suppliedNumber
+        } else {
+            guard !ledger.claims.values.contains(envelope.id) else { throw ManagedAppStoreError.duplicateReference }
+            guard ledger.highWater < ManagedAppReferencePolicy.maximumNumber else {
+                throw ManagedAppStoreError.referenceLimit
+            }
+            number = ledger.highWater + 1
+            let assigned = try bridge.request("assign-app-record-reference", [
+                "app": app.source, "record": portable, "number": number,
+            ])
+            guard let assignedContent = assigned.content,
+                  let assignedEnvelope = try? Self.recordEnvelope(assignedContent, in: app.manifest, workspaceID: workspaceID),
+                  assignedEnvelope.id == envelope.id, let assignedReference = assignedEnvelope.reference,
+                  policy.number(in: assignedReference) == number else { throw FormError.invalidReply }
+            reference = assignedReference
+            content = assignedContent
+        }
+        if let owner = ledger.claims[reference] {
+            guard owner == envelope.id else { throw ManagedAppStoreError.duplicateReference }
+        } else {
+            guard !ledger.claims.values.contains(envelope.id) else { throw ManagedAppStoreError.duplicateReference }
+            ledger.claims[reference] = envelope.id
+        }
+        ledger.highWater = max(ledger.highWater, number)
+        app.referenceLedger = ledger
+        return (content, reference)
     }
 
     private func bridge() throws -> FormEngine {
@@ -262,7 +372,7 @@ final class ManagedAppStore: ObservableObject {
         return directory
     }
 
-    private func transact<T>(_ change: (inout [ManagedAppEntry]) throws -> T) throws -> T {
+    private func transact<T>(retryLock: Bool = false, _ change: (inout [ManagedAppEntry]) throws -> T) throws -> T {
         let directory = try storageDirectory()
         if try !Self.hasPrivateDirectory(directory) {
             try FileManager.default.createDirectory(
@@ -278,7 +388,12 @@ final class ManagedAppStore: ObservableObject {
             guard descriptor >= 0 else { throw ManagedAppStoreError.locationUnavailable }
             defer { close(descriptor) }
             try Self.checkPrivateFile(descriptor)
-            guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw ManagedAppStoreError.busy }
+            var retries = retryLock ? 4 : 0
+            while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+                guard errno == EWOULDBLOCK, retries > 0 else { throw ManagedAppStoreError.busy }
+                retries -= 1
+                usleep(25_000)
+            }
 
             let previous = try readArchive(in: directory)
             var entries = previous
@@ -301,7 +416,7 @@ final class ManagedAppStore: ObservableObject {
         do {
             try Self.checkPrivateFile(descriptor)
             let archive = try JSONDecoder().decode(Archive.self, from: handle.readToEnd() ?? Data())
-            guard archive.version == 1, Set(archive.apps.map(\.id)).count == archive.apps.count else {
+            guard [1, 2].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
                 throw ManagedAppStoreError.unreadable
             }
             for app in archive.apps {
@@ -313,9 +428,15 @@ final class ManagedAppStore: ObservableObject {
                       Set(app.records.map(\.id)).count == app.records.count else {
                     throw ManagedAppStoreError.unreadable
                 }
+                try Self.validateLedger(app, archiveVersion: archive.version)
                 for record in app.records {
                     let saved = try Self.recordEnvelope(record.portable, in: app.manifest, workspaceID: record.workspaceID)
-                    guard saved.id == record.id else { throw ManagedAppStoreError.unreadable }
+                    guard saved.id == record.id, saved.reference == record.reference else { throw ManagedAppStoreError.unreadable }
+                    if app.manifest.recordReference != nil {
+                        guard let reference = record.reference, app.referenceLedger?.claims[reference] == record.id else {
+                            throw ManagedAppStoreError.unreadable
+                        }
+                    }
                 }
             }
             return archive.apps
@@ -324,8 +445,25 @@ final class ManagedAppStore: ObservableObject {
         }
     }
 
+    private static func validateLedger(_ app: ManagedAppEntry, archiveVersion: Int) throws {
+        guard let policy = app.manifest.recordReference else {
+            if app.referenceLedger != nil { throw ManagedAppStoreError.unreadable }
+            return
+        }
+        guard archiveVersion == 2, let ledger = app.referenceLedger, (1...12).contains(policy.minimumWidth),
+              Set(ledger.claims.values).count == ledger.claims.count else { throw ManagedAppStoreError.unreadable }
+        var highest = 0
+        for (reference, owner) in ledger.claims {
+            guard UUID(uuidString: owner) != nil, let number = policy.number(in: reference) else {
+                throw ManagedAppStoreError.unreadable
+            }
+            highest = max(highest, number)
+        }
+        guard ledger.highWater == highest else { throw ManagedAppStoreError.unreadable }
+    }
+
     private func writeArchive(_ apps: [ManagedAppEntry], in directory: URL) throws {
-        let data = try JSONEncoder().encode(Archive(version: 1, apps: apps))
+        let data = try JSONEncoder().encode(Archive(version: 2, apps: apps))
         let staging = directory.appendingPathComponent(".store-\(UUID().uuidString).tmp")
         let descriptor = open(staging.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw ManagedAppStoreError.locationUnavailable }
@@ -346,6 +484,10 @@ final class ManagedAppStore: ObservableObject {
               UUID(uuidString: envelope.id) != nil, envelope.app == manifest.id,
               envelope.appRevision == manifest.revision,
               manifest.workspaces.contains(where: { $0.id == workspaceID && $0.record == envelope.definition }) else {
+            throw ManagedAppStoreError.invalidRecord
+        }
+        if let reference = envelope.reference,
+           manifest.recordReference?.number(in: reference) == nil {
             throw ManagedAppStoreError.invalidRecord
         }
         return envelope
