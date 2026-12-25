@@ -1566,11 +1566,14 @@ public partial class MainWindow : Window
     private void SmokeDesktopLibrary(string fixture, string formFixture)
     {
         const string shipmentId = "VF-22222222-2222-4222-8222-222222222222";
+        const string southShipmentId = "VF-55555555-5555-4555-8555-555555555555";
         const string gateSnippetId = "VF-33333333-3333-4333-8333-333333333333";
         const string handoffSnippetId = "VF-66666666-6666-4666-8666-666666666666";
         const string handoffText = "Dispatch handoff — keep {{reference}} literal.\nUse bay 4.";
         const string dispatchEmail = "To: dispatch@example.test\nCc: audit@example.test\nSubject: Dispatch 000042\n\n" +
             "Your package 000042 has shipped.\nUse the north entrance.";
+        const string dockEmail = "Bcc: archive@example.test\nTo: warehouse@example.test\n\nBay 4 is ready.\nUse the north entrance.";
+        string[] compatibleTemplates = ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1592,11 +1595,56 @@ public partial class MainWindow : Window
                 }
                 var panel = (StackPanel)dialog.Content;
                 var picker = panel.Children.OfType<ComboBox>().Single();
+                if (menu == OpenImportedTemplateMenu &&
+                    !picker.Items.OfType<Choice>().Select(item => item.Id).SequenceEqual(compatibleTemplates))
+                    throw new InvalidOperationException("The template picker did not match the compatible shelf entries.");
                 picker.SelectedItem = picker.Items.OfType<Choice>().Single(item => item.Id == id);
                 panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(button => button.IsDefault)
                     .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             });
             menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }
+
+        void VerifyField(string id, string value)
+        {
+            InteractWithNextDialog(dialog =>
+            {
+                var panel = (StackPanel)dialog.Content;
+                panel.Children.OfType<TextBox>().Single().Text = value;
+                panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(button => button.IsDefault)
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            });
+            editors[id].Verify!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (form?.Fields.Single(field => field.Id == id).Status != "verified")
+                throw new InvalidOperationException("The imported template field could not be verified.");
+        }
+
+        void CopyReview(string expected)
+        {
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (smokeClipboard != expected)
+                throw new InvalidOperationException("The imported form did not copy its expected output.");
+        }
+
+        void DiscardDraft()
+        {
+            if (!HasPendingEdits()) throw new InvalidOperationException("Expected the fictional draft to have unsaved changes.");
+            InteractWithNextDialog(dialog =>
+            {
+                var actions = ((StackPanel)dialog.Content).Children.OfType<WrapPanel>().Single();
+                actions.Children.OfType<Button>().Single(button => Equals(button.Content, T("Discard changes", "放弃更改")))
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            });
+            CloseMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (form is not null) throw new InvalidOperationException("Discard did not close the fictional draft.");
+        }
+
+        static void CheckShelfMenus(MainWindow window, bool available)
+        {
+            if (window.ImportDesktopMenu.IsEnabled == available || window.OpenImportedTemplateMenu.IsEnabled != available ||
+                window.OpenImportedRecordMenu.IsEnabled != available || window.CopyImportedSnippetMenu.IsEnabled != available ||
+                window.RollBackDesktopImportMenu.IsEnabled != available)
+                throw new InvalidOperationException("The File menu did not reflect the availability of the Desktop import.");
         }
 
         static void CheckAppearance(MainWindow window, bool imported)
@@ -1635,6 +1683,7 @@ public partial class MainWindow : Window
                 {
                     reopened.LoadPath(formFixture);
                     CheckAppearance(reopened, imported);
+                    CheckShelfMenus(reopened, available: File.Exists(path));
                 }
                 finally { reopened.Close(); }
             }
@@ -1657,18 +1706,17 @@ public partial class MainWindow : Window
             }
             ImportDesktopLibrary(libraryPath);
             var (_, migration) = new DesktopLibraryImport(shelfPath, engine).Browse();
-            if (!migration.Templates.Select(item => item.Id)
-                    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email" }) ||
+            if (!migration.Templates.Select(item => item.Id).SequenceEqual(compatibleTemplates) ||
                 migration.Records is not { Length: 2 } records ||
                 !records.Any(item => item.Id == shipmentId && item.Name == "North Depot shipment") ||
+                !records.Any(item => item.Id == southShipmentId && item.Name == "South Annex shipment") ||
                 migration.Snippets is not { Length: 2 } snippets ||
                 !snippets.Any(item => item.Id == gateSnippetId && item.Name == "Gate note" && item.Folder == "") ||
                 !snippets.Any(item => item.Id == handoffSnippetId && item.Name == "Dispatch handoff" &&
                     item.Folder == "Fulfillment / Dispatch workspace") ||
-                migration.Skipped != 0 || Status.Text != ImportSummary(migration) ||
-                ImportDesktopMenu.IsEnabled || !OpenImportedTemplateMenu.IsEnabled ||
-                !OpenImportedRecordMenu.IsEnabled || !CopyImportedSnippetMenu.IsEnabled || !RollBackDesktopImportMenu.IsEnabled)
+                migration.Skipped != 1 || Status.Text != ImportSummary(migration))
                 throw new InvalidOperationException("Desktop import did not persist the expected shelf and counts.");
+            CheckShelfMenus(this, available: true);
             CheckAppearance(this, imported: true);
             CheckReopenedAppearance(shelfPath, imported: true);
             PreviewOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -1691,6 +1739,26 @@ public partial class MainWindow : Window
             if (form?.Title != "Packing slip" || !form.Fields.Select(field => field.Id).SequenceEqual(new[] { "reference", "destination" }) ||
                 form.Fields.Any(field => field.Value is not null) || path is not null)
                 throw new InvalidOperationException("Opening an imported template did not start a clean local draft.");
+            ((TextBox)editors["reference"].Control).Text = "000184";
+            ((TextBox)editors["destination"].Control).Text = "North Depot";
+            CopyReview("Pack 000184 for North Depot.");
+            DiscardDraft();
+
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-note");
+            if (form?.Title != "Dispatch note" || form.Fields.Any(field => field.Value is not null || field.Status == "verified"))
+                throw new InvalidOperationException("The imported source template retained its saved responses or verification.");
+            ((TextBox)editors["reference"].Control).Text = "000184";
+            ((TextBox)editors["destination"].Control).Text = "North Depot";
+            VerifyField("reference", "000184");
+            CopyReview("Dispatch 000184 to North Depot.");
+            DiscardDraft();
+
+            ChooseFromShelf(OpenImportedTemplateMenu, "dock-email");
+            if (form?.Title != "Dock email" || form.Fields.Single() is not { Id: "bay", Value: null })
+                throw new InvalidOperationException("The subjectless imported email did not open as a blank form.");
+            ((TextBox)editors["bay"].Control).Text = "4";
+            CopyReview(dockEmail);
+            DiscardDraft();
 
             ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-email");
             if (form?.Title != "Dispatch email" || form.Fields.Single() is not { Id: "reference", Value: null } ||
@@ -1701,16 +1769,7 @@ public partial class MainWindow : Window
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard != previousClipboard || !form.Fields.Single().NeedsCheck)
                 throw new InvalidOperationException("An unverified imported email could be copied.");
-            InteractWithNextDialog(dialog =>
-            {
-                var panel = (StackPanel)dialog.Content;
-                panel.Children.OfType<TextBox>().Single().Text = "000042";
-                panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(button => button.IsDefault)
-                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            });
-            editors["reference"].Verify!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            if (form?.Fields.Single().Status != "verified")
-                throw new InvalidOperationException("The imported email field could not be verified.");
+            VerifyField("reference", "000042");
             Tabs.SelectedItem = OutputTab;
             void ClickOutputAction(string label)
             {
@@ -1736,6 +1795,15 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Reopening the saved email lost its verification or draft text.");
             var settingsWithEmailCopy = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithEmailCopy = settings.Recent.ToArray();
+
+            ChooseFromShelf(OpenImportedRecordMenu, southShipmentId);
+            if (form?.Title != "South Annex shipment" || editors["reference"].Value() != "000043" ||
+                editors["destination"].Value() != "South Annex" ||
+                editors["remarks"].Value()?.Replace("\r\n", "\n") != "Handle with care\nRoute by rail." ||
+                editors["other"].Value() is not null || path is not null)
+                throw new InvalidOperationException("The second imported record lost its multiline or missing values.");
+            CopyReview("Dispatch 000043 to South Annex.");
+            if (HasPendingEdits()) throw new InvalidOperationException("Opening and copying the second record changed its values.");
 
             ChooseFromShelf(OpenImportedRecordMenu, shipmentId);
             CheckAppearance(this, imported: true);
@@ -1799,8 +1867,8 @@ public partial class MainWindow : Window
             RollBack(confirm: true);
             CheckAppearance(this, imported: false);
             CheckReopenedAppearance(shelfPath, imported: false);
-            if (desktopImport.Exists || !ImportDesktopMenu.IsEnabled || OpenImportedTemplateMenu.IsEnabled ||
-                OpenImportedRecordMenu.IsEnabled || CopyImportedSnippetMenu.IsEnabled || RollBackDesktopImportMenu.IsEnabled ||
+            CheckShelfMenus(this, available: false);
+            if (desktopImport.Exists ||
                 !File.ReadAllBytes(libraryPath).SequenceEqual(original) || !File.ReadAllBytes(savedCopy).SequenceEqual(savedBytes) ||
                 !File.ReadAllBytes(savedEmailCopy).SequenceEqual(savedEmailBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
@@ -1819,6 +1887,21 @@ public partial class MainWindow : Window
             savedEmailEngine.Send(new { action = "open", content = Files.Read(savedEmailCopy), name = "Dispatch email" });
             if (savedEmailEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != dispatchEmail)
                 throw new InvalidOperationException("The saved email draft could not be prepared after rollback.");
+
+            ImportDesktopLibrary(libraryPath);
+            CheckAppearance(this, imported: true);
+            CheckShelfMenus(this, available: true);
+            if (!File.ReadAllBytes(shelfPath).SequenceEqual(shelfBefore) ||
+                !File.ReadAllBytes(libraryPath).SequenceEqual(original) ||
+                System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback ||
+                !HasPendingEdits() || editors["destination"].Value() != "Pending fictional depot")
+                throw new InvalidOperationException("Re-import did not restore the original shelf or disturbed the active draft.");
+            DiscardDraft();
+            ChooseFromShelf(OpenImportedRecordMenu, shipmentId);
+            if (form?.Title != "North Depot shipment" || editors["reference"].Value() != "000042" ||
+                editors["destination"].Value() != "North Depot" || path is not null)
+                throw new InvalidOperationException("Re-import opened an edited record instead of the original values.");
+            CopyReview("Dispatch 000042 to North Depot.");
         }
         finally
         {

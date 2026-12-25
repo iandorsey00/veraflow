@@ -201,7 +201,7 @@ var migration = Send(new { action = "desktop-library-prepare", content = desktop
 const string shipmentId = "VF-22222222-2222-4222-8222-222222222222";
 const string gateSnippetId = "VF-33333333-3333-4333-8333-333333333333";
 const string handoffSnippetId = "VF-66666666-6666-4666-8666-666666666666";
-Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Length: 2 } &&
+Check(migration.Migration!.Skipped == 1 && migration.Migration.Records is { Length: 2 } &&
     migration.Migration.Records.Any(item => item.Id == shipmentId && item is
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
@@ -215,11 +215,13 @@ Check(migration.Migration.Preferences is { Theme: "DARK", HideLivePreview: true 
     "Desktop import lost its supported appearance preferences.");
 var shelf = migration.Content!;
 var restored = Send(new { action = "desktop-library-browse", content = shelf }).Migration!;
-Check(restored.Skipped == 0 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
+Check(restored.Skipped == 1 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
     restored.Records!.SequenceEqual(migration.Migration.Records!) &&
     restored.Snippets!.SequenceEqual(migration.Migration.Snippets!) && restored.Preferences == migration.Migration.Preferences &&
-    !shelf.Contains("000099"),
+    !shelf.Contains("000099") && !shelf.Contains("Compare the fictional label <label> exactly."),
     "The shelf changed its inventory or retained saved template responses.");
+Reject(new { action = "desktop-library-template", content = shelf, id = "exact-match-note" },
+    "The shelf exposed the skipped template with a non-default verification policy.");
 using var shelfJson = JsonDocument.Parse(shelf);
 Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 5, "An email draft import used the wrong shelf version.");
 var olderTemplates = shelfJson.RootElement.GetProperty("templates").EnumerateArray().Where(template =>
