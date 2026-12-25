@@ -1,4 +1,22 @@
 import type { Comparison } from "./model";
+
+export function parseComparison(value: unknown): Comparison {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw Error("invalidImport");
+  const { mode, caseSensitive, unicode, punctuation, collapseLines, ...extra } =
+    value as Record<string, unknown>;
+  if (
+    Object.keys(extra).length ||
+    (mode !== "exact" && mode !== "whitespace") ||
+    typeof caseSensitive !== "boolean" ||
+    typeof unicode !== "boolean" ||
+    typeof punctuation !== "boolean" ||
+    typeof collapseLines !== "boolean"
+  )
+    throw Error("invalidImport");
+  return { mode, caseSensitive, unicode, punctuation, collapseLines };
+}
+
 export function normalize(value: string, rules: Comparison): string {
   let result = value.replace(/\r\n?/g, "\n");
   if (rules.unicode) result = result.normalize("NFC");

@@ -1,6 +1,7 @@
 import { sourceDefinitionText } from "./source";
 import { templateControls, validateExtraFields } from "./template";
-import { defaultEmailOrder, type Comparison, type Template } from "./model";
+import { parseComparison } from "./compare";
+import { defaultEmailOrder, type Template } from "./model";
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 function keys(v: Record<string, unknown>, allowed: string[]) {
@@ -14,19 +15,6 @@ function string(v: unknown, max = 1024 * 1024): string {
 function bool(v: unknown): boolean {
   if (typeof v !== "boolean") throw Error("invalidImport");
   return v;
-}
-function comparison(v: unknown): Comparison {
-  if (!object(v)) throw Error("invalidImport");
-  keys(v, ["mode", "caseSensitive", "unicode", "punctuation", "collapseLines"]);
-  if (v.mode !== "exact" && v.mode !== "whitespace")
-    throw Error("invalidImport");
-  return {
-    mode: v.mode,
-    caseSensitive: bool(v.caseSensitive),
-    unicode: bool(v.unicode),
-    punctuation: bool(v.punctuation),
-    collapseLines: bool(v.collapseLines),
-  };
 }
 export function parseTemplateArchive(json: string): Template[] {
   if (new TextEncoder().encode(json).length > 16 * 1024 * 1024)
@@ -71,7 +59,7 @@ export function parseTemplateArchive(json: string): Template[] {
       content: string(v.content),
       fieldOrder: v.fieldOrder.map((n) => string(n, 1000)),
       verificationEnabled: bool(v.verificationEnabled),
-      comparison: comparison(v.comparison),
+      comparison: parseComparison(v.comparison),
     };
     if (v.typingVerification !== undefined)
       t.typingVerification = bool(v.typingVerification);

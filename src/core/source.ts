@@ -1,4 +1,6 @@
 import { parseSourceMetadata, sourceHeader } from "./source-header";
+import { parseComparison } from "./compare";
+import type { Comparison } from "./model";
 import { filenamePatternError } from "./filenames";
 import { isEmailHeader } from "./email-draft";
 import { readRecordState, type RecordState } from "./record-state";
@@ -96,6 +98,7 @@ type Source = {
   title?: string;
   instructions?: string;
   verifyByDefault?: boolean;
+  comparison?: Comparison;
   workflow?: SourceWorkflow;
   responses: ReadonlyMap<string, string | null>;
   verification: ReadonlyMap<string, VerificationWorkflow>;
@@ -311,6 +314,7 @@ function metadata(text: string) {
         "title",
         "instructions",
         "verify-by-default",
+        "comparison",
         "fields",
         "workflow",
         "responses",
@@ -343,6 +347,16 @@ function metadata(text: string) {
   const verifyByDefault = header["verify-by-default"];
   if (verifyByDefault !== undefined && typeof verifyByDefault !== "boolean")
     fail('"verify-by-default" must be true or false.');
+  let comparison: Comparison | undefined;
+  if (header.comparison !== undefined) {
+    try {
+      comparison = parseComparison(header.comparison);
+    } catch {
+      fail(
+        '"comparison" needs an exact or whitespace mode and boolean caseSensitive, unicode, punctuation, and collapseLines settings.',
+      );
+    }
+  }
   const syntax = header.syntax;
   if (syntax !== undefined && syntax !== "plain")
     fail('"syntax" must be "plain" when present.');
@@ -545,6 +559,7 @@ function metadata(text: string) {
     title,
     instructions,
     verifyByDefault,
+    comparison,
     workflow,
     syntax,
     responses,
@@ -570,6 +585,7 @@ function metadata(text: string) {
     | "title"
     | "instructions"
     | "verifyByDefault"
+    | "comparison"
     | "workflow"
     | "responses"
     | "verification"
@@ -1056,6 +1072,7 @@ export function parseSource(text: string): Source {
     title,
     instructions,
     verifyByDefault,
+    comparison,
     workflow,
     syntax,
     responses,
@@ -1075,6 +1092,7 @@ export function parseSource(text: string): Source {
         title: undefined,
         instructions: undefined,
         verifyByDefault: undefined,
+        comparison: undefined,
         workflow: undefined,
         syntax: undefined,
         delivery: defaultDelivery,
@@ -1379,6 +1397,7 @@ export function parseSource(text: string): Source {
     title,
     instructions,
     verifyByDefault,
+    comparison,
     workflow,
     responses,
     verification,
@@ -1395,11 +1414,16 @@ export function sourceWithHeader(
 ) {
   return `--- veraflow 2\n${JSON.stringify(header, null, 2)}\n---\n${body}`;
 }
-export function sourceDefinitionText(text: string, title?: string) {
-  parseSource(text);
+export function sourceDefinitionText(
+  text: string,
+  title?: string,
+  fallbackComparison?: Comparison,
+) {
+  const parsed = parseSource(text);
+  const comparison = parsed.comparison ? undefined : fallbackComparison;
   const source = text.replace(/^\uFEFF/, "");
   const header = sourceHeader(source);
-  if (!header && !title) return text;
+  if (!header && !title && !comparison) return text;
   const metadata = header
     ? object(parseSourceMetadata(header.metadata, fail))
     : { syntax: "plain" };
@@ -1407,6 +1431,7 @@ export function sourceDefinitionText(text: string, title?: string) {
     !Object.hasOwn(metadata, "responses") &&
     !Object.hasOwn(metadata, "verification") &&
     !Object.hasOwn(metadata, "recordState") &&
+    !comparison &&
     (!title || title === metadata.title)
   )
     return text;
@@ -1415,6 +1440,7 @@ export function sourceDefinitionText(text: string, title?: string) {
   delete metadata.verification;
   delete metadata.recordState;
   if (title) metadata.title = title;
+  if (comparison) metadata.comparison = comparison;
   const definition = sourceWithHeader(metadata, header?.body ?? source);
   parseSource(definition);
   return definition;

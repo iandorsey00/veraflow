@@ -283,7 +283,11 @@ export function startSession(
     };
   });
   const s: Session = {
-    template: clone(template),
+    template: clone(
+      source?.comparison
+        ? { ...template, comparison: source.comparison }
+        : template,
+    ),
     controls,
     fields,
     active: 0,

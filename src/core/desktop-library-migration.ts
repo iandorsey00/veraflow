@@ -112,13 +112,16 @@ function nativeOutput(parts: { text: string; name?: string }[]) {
 }
 
 function toNativeForm(template: Template): string {
+  const comparison = usesDefaultComparison(template)
+    ? undefined
+    : template.comparison;
   if (template.placeholderStyle === "source") {
-    const content = sourceDefinitionText(template.content, template.name);
-    const source = supportedForm(content);
-    const verify = source.fields.some(
-      (name) => source.controls.get(name)?.verify ?? source.verifyByDefault,
+    const content = sourceDefinitionText(
+      template.content,
+      template.name,
+      comparison,
     );
-    if (verify && !usesDefaultComparison(template)) throw Error(snapshotError);
+    supportedForm(content);
     return content;
   }
 
@@ -130,7 +133,6 @@ function toNativeForm(template: Template): string {
   }));
   if (
     template.extraFields?.length ||
-    (verify && !usesDefaultComparison(template)) ||
     sections.some(({ tokens }) =>
       tokens.some(({ directive }) => directive?.control || directive?.choices),
     )
@@ -160,6 +162,7 @@ function toNativeForm(template: Template): string {
       title: template.name,
       workflow: "form",
       "verify-by-default": verify,
+      ...(comparison && { comparison }),
       fields: Object.fromEntries(
         names.map((name) => [name, { type: "textarea" }]),
       ),
@@ -298,7 +301,7 @@ export function prepareDesktopLibraryMigration(
   const skipped = library.templates.length - templates.length;
   const content = JSON.stringify({
     format,
-    version: 5,
+    version: 6,
     templates,
     skipped,
     workspace,
@@ -321,11 +324,10 @@ function readMigration(text: string, clone?: typeof structuredClone) {
   const { templates, skipped, version } = snapshot;
   if (
     snapshot.format !== format ||
-    (version !== 1 &&
-      version !== 2 &&
-      version !== 3 &&
-      version !== 4 &&
-      version !== 5) ||
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1 ||
+    version > 6 ||
     (version < 4 && snapshot.preferences !== undefined) ||
     !Array.isArray(templates) ||
     (version === 1 &&
@@ -371,6 +373,7 @@ function readMigration(text: string, clone?: typeof structuredClone) {
     const form = supportedForm(raw.content);
     if (version < 5 && form.outputs.some(({ emailDraft }) => emailDraft))
       throw Error(snapshotError);
+    if (version < 6 && form.comparison) throw Error(snapshotError);
     ids.add(label.id);
     return { ...label, content: raw.content };
   });
