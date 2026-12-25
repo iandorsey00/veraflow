@@ -100,6 +100,12 @@ Ticket {{ticket_id}}
 {{country}}
 ```
 
+### Text verification comparison
+
+An optional `comparison` object in the header supplies the form's text verification rules. Include `mode` (`exact` or `whitespace`) and the Boolean settings `caseSensitive`, `unicode`, `punctuation`, and `collapseLines`. Imported forms carry over the Desktop policy through **Save Copy**. Forms without the object use the client's existing default. Choice fields verify by option ID.
+
+With `mode: "exact"`, spacing stays significant. Line endings normalize to LF. Enable `unicode` to compare canonically equivalent Unicode text, disable `caseSensitive` to ignore case, or enable `punctuation` to ignore punctuation. The `collapseLines` setting applies in whitespace mode.
+
 ### Conditions
 
 Use `{{when condition: 'text' else: 'other text'}}` for a phrase within a line. Either single or double ASCII quotes can enclose a branch. Placeholders inside a branch are expanded only when that branch is selected. Spaces and line breaks outside the quotes, inside the statement, are formatting. Put `\n` inside a string when the output needs a line break. Omit `else` to emit nothing when the condition is false.

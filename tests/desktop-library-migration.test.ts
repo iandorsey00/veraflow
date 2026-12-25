@@ -9,7 +9,7 @@ import {
   prepareDesktopLibraryMigration,
   readDesktopLibrarySnippet,
 } from "../src/core/desktop-library-migration";
-import { parseSource } from "../src/core/source";
+import { parseSource, sourceWithHeader } from "../src/core/source";
 import { renderTemplate } from "../src/core/template";
 import { parseTemplateArchive } from "../src/core/transfer";
 import { renderTemplateValues, startUnifiedForm } from "../src/core/session";
@@ -31,6 +31,7 @@ const summary = {
     { id: "dispatch-note", name: "Dispatch note", folder: "Dispatch" },
     { id: "dispatch-email", name: "Dispatch email", folder: "Dispatch" },
     { id: "dock-email", name: "Dock email", folder: "Dispatch" },
+    { id: "exact-match-note", name: "Exact-match note", folder: "Dispatch" },
   ],
   records: [
     {
@@ -53,7 +54,7 @@ const summary = {
     },
   ],
   preferences: { theme: "DARK", hideLivePreview: true },
-  skipped: 1,
+  skipped: 0,
 };
 
 test("Desktop migration preserves template order and checks while leaving saved responses and unrelated data in Desktop", () => {
@@ -65,7 +66,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
   );
   assert.doesNotMatch(
     migration.content,
-    /disabled-bcc|disabled-subject|disabled-cc|alwaysOnTop|000099|exact-match-note|Compare the fictional label/,
+    /disabled-bcc|disabled-subject|disabled-cc|alwaysOnTop|000099/,
   );
   const { content } = openDesktopLibraryTemplate(
     migration.content,
@@ -76,13 +77,13 @@ test("Desktop migration preserves template order and checks while leaving saved 
   assert.equal(form.responses.size, 0);
   assert.equal(form.verification.size, 0);
   assert.throws(
-    () => openDesktopLibraryTemplate(migration.content, "exact-match-note"),
+    () => openDesktopLibraryTemplate(migration.content, "missing-template"),
     /desktopMigrationTemplateMissing/,
   );
 });
 
-test("the skipped comparison template is valid in Desktop and keeps its capture rule", () => {
-  const [skipped] = parseTemplateArchive(
+test("migrated notes carry the Desktop comparison policy without saved responses", () => {
+  const [legacy] = parseTemplateArchive(
     JSON.stringify({
       format: "veraflow-templates",
       version: 1,
@@ -91,19 +92,59 @@ test("the skipped comparison template is valid in Desktop and keeps its capture 
       ),
     }),
   );
-  assert.equal(skipped.comparison.mode, "exact");
-  assert.equal(skipped.comparison.collapseLines, false);
-  assert.equal(skipped.verificationEnabled, true);
+  const { content: shelf } = prepareDesktopLibraryMigration(library);
+  const { content } = openDesktopLibraryTemplate(shelf, legacy.id);
+  const form = parseSource(content);
+  assert.equal(legacy.comparison.mode, "exact");
+  assert.deepEqual(form.comparison, legacy.comparison);
+  assert.equal(form.verifyByDefault, true);
+  assert.equal(form.responses.size, 0);
+  assert.equal(form.verification.size, 0);
   assert.equal(
-    renderTemplateValues(skipped, new Map([["label", "DEMO  04"]]))[0].text,
+    renderTemplateValues(legacy, new Map([["label", "DEMO  04"]]))[0].text,
     "Compare the fictional label DEMO  04 exactly.",
+  );
+
+  const desktop = JSON.parse(library);
+  const sourceTemplate = desktop.templates[1];
+  sourceTemplate.comparison = { ...legacy.comparison };
+  const { content: sourceShelf } = prepareDesktopLibraryMigration(
+    JSON.stringify(desktop),
+  );
+  const source = parseSource(
+    openDesktopLibraryTemplate(sourceShelf, sourceTemplate.id).content,
+  );
+  assert.deepEqual(source.comparison, legacy.comparison);
+  assert.equal(source.responses.size, 0);
+  assert.equal(source.verification.size, 0);
+
+  const authoredComparison = { ...legacy.comparison, unicode: false };
+  sourceTemplate.content = sourceWithHeader(
+    { comparison: authoredComparison },
+    "Dispatch {{reference}}.",
+  );
+  const { content: authoredShelf } = prepareDesktopLibraryMigration(
+    JSON.stringify(desktop),
+  );
+  const authored = openDesktopLibraryTemplate(authoredShelf, sourceTemplate.id);
+  assert.deepEqual(
+    parseSource(authored.content).comparison,
+    authoredComparison,
+  );
+
+  assert.throws(
+    () =>
+      parseSource(
+        content.replace('"caseSensitive": true', '"caseSensitive": "true"'),
+      ),
+    /invalidSource/,
   );
 });
 
 test("Workspace record copies preserve identity, refs, exact values, and column order", () => {
   const migration = prepareDesktopLibraryMigration(library);
   const snapshot = JSON.parse(migration.content);
-  assert.equal(snapshot.version, 5);
+  assert.equal(snapshot.version, 6);
   assert.deepEqual(
     snapshot.workspace.tables,
     JSON.parse(library).workspace.tables,
@@ -147,7 +188,7 @@ test("Workspace record copies preserve identity, refs, exact values, and column 
   );
 });
 
-test("versions 1 through 4 stay readable and record-only libraries can migrate", () => {
+test("versions 1 through 5 stay readable and record-only libraries can migrate", () => {
   const { content } = prepareDesktopLibraryMigration(library);
   const {
     workspace: { snippets, ...workspace },
@@ -203,6 +244,19 @@ test("versions 1 through 4 stay readable and record-only libraries can migrate",
   );
   assert.throws(
     () => browseDesktopLibraryMigration(JSON.stringify({ ...v4, templates })),
+    /invalidDesktopMigration/,
+  );
+  const v5 = { ...v4, version: 5, templates: templates.slice(0, 4) };
+  assert.deepEqual(
+    browseDesktopLibraryMigration(JSON.stringify(v5)).migration,
+    {
+      ...summary,
+      templates: summary.templates.slice(0, 4),
+      skipped: 1,
+    },
+  );
+  assert.throws(
+    () => browseDesktopLibraryMigration(JSON.stringify({ ...v5, templates })),
     /invalidDesktopMigration/,
   );
   assert.throws(
@@ -496,7 +550,7 @@ test("Desktop migration rejects unknown versions, duplicate IDs, empty plans, an
   );
   const desktop = JSON.parse(library);
   desktop.templates = [desktop.templates[2]];
-  desktop.templates[0].comparison.mode = "exact";
+  desktop.templates[0].extraFields = ["Capture-only note"];
   desktop.preferences = { globalShortcuts: true };
   delete desktop.workspace;
   assert.throws(
@@ -588,6 +642,54 @@ test("both native bridges open migrated forms and read snippets beside an active
     const saved = parseSource(afterSnippet);
     assert.equal(saved.responses.get("reference"), "000042");
     assert.match(saved.instructions ?? "", /Dispatch manifest: MN-0042/);
+  }
+});
+
+test("both native bridges retain exact comparison and verification in a saved migrated form", async () => {
+  const { content: shelf } = prepareDesktopLibraryMigration(library);
+  const { content } = openDesktopLibraryTemplate(shelf, "exact-match-note");
+  for (const [createBridge, mac] of [
+    [createWindowsBridge, false],
+    [createMacBridge, true],
+  ] as const) {
+    const bridge = createBridge();
+    const send = async (action: string, fields: Record<string, unknown> = {}) =>
+      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+    const edit = (value: string) =>
+      send(
+        "edit",
+        mac ? { field: "label", value } : { values: [["label", value]] },
+      );
+    const verify = (value: string) => send("verify", { field: "label", value });
+    const opened = await send("open", { name: "Exact-match note", content });
+    assert.equal(opened.form.fields[0].value, null);
+    assert.equal((await edit("DEMO  04")).changed, true);
+    for (const variant of ["DEMO 04", "demo  04", "DEMO  04!"]) {
+      const mismatch = await verify(variant);
+      assert.equal(mismatch.matched, false);
+      assert.equal(mismatch.form.fields[0].status, "mismatch");
+      assert.equal(mismatch.form.fields[0].value, "DEMO  04");
+      assert.ok((await send("prepare-output")).error);
+    }
+    assert.equal((await verify("DEMO  04")).matched, true);
+    const rendered = "Compare the fictional label DEMO  04 exactly.";
+    assert.equal((await send("prepare-output")).output.clipboardText, rendered);
+    const saved = await send("save");
+    assert.deepEqual(
+      parseSource(saved.content).comparison,
+      parseSource(content).comparison,
+    );
+    const reopened = await send("open", {
+      name: "Saved exact note",
+      content: saved.content,
+    });
+    assert.equal(reopened.form.fields[0].status, "verified");
+    assert.equal((await send("prepare-output")).output.clipboardText, rendered);
+
+    // Desktop's exact mode still honors the configured NFC and newline normalization.
+    assert.equal((await edit("DE\u0301MO  05\r\nNorth")).changed, true);
+    assert.equal((await verify("DÉMO 05\nNorth")).matched, false);
+    assert.equal((await verify("DÉMO  05\nNorth")).matched, true);
   }
 });
 
