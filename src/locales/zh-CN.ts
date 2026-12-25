@@ -1,5 +1,14 @@
 import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
+  invalidAppPackage: "VeraFlow App 软件包无效。请检查版本、标识符和引用。",
+  appNeedsBlankForm:
+    "App 模板必须是可复用的 .vf 表单，且不含已保存的答案、核验或记录状态。",
+  appUnsupportedAction: "此 App 运行环境仅支持生成本地文本的操作。",
+  appUnknownWorkspace: "请选择 App 软件包中列出的工作区。",
+  invalidAppRecord: "VeraFlow App 记录文件无效。",
+  appRecordLimit: "保存的 App 记录超出文件大小限制。",
+  appRecordBinding: "App 记录与此 App 修订版或记录定义不匹配。",
+  appActionUnavailable: "所选工作区无法执行此操作。",
   invalidPdfDestination: "请检查 PDF 目标名称、修订版和映射。",
   pdfPageGeometry: "该 PDF 的页数或页面几何设置不受支持。",
   pdfPlacementInvalid: "请检查放置区域的页码、边界和文本设置。",

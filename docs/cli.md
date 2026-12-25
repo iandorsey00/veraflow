@@ -39,6 +39,35 @@ See [configurable destinations](configurable-destinations.md) for configuration,
 
 Use the [Destination builder](destination-builder.md) to select controls, map fields, and export a destination interactively.
 
+## Portable Apps and local Actions
+
+An App package is a strict JSON file with `format: "veraflow-app"`, `version: 1`, an `id`, and an `x.y.z` release. It includes four lists.
+
+| List         | Fields and references                                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `templates`  | `id` and `source`. Embed the complete blank `.vf` form as a string with `workflow: "form"`.                                        |
+| `records`    | `id` and `template`. The template supplies field definitions, verification rules, and named outputs.                               |
+| `actions`    | `id`, `record`, `effect: "local"`, `kind: "render"`, and `output`. The output is the ID of a text output in the record’s template. |
+| `workspaces` | `id`, `label`, `record`, and `actions`. The action IDs must refer to the same record definition.                                   |
+
+Run these commands with the fictional dispatch App. The first command lists the available Workspaces and Actions. Each Record save uses a new file, and edits carry the original Record ID forward.
+
+```sh
+./scripts/veraflow app-validate examples/apps/dispatch.app.json
+
+./scripts/veraflow app-create-record examples/apps/dispatch.app.json outbound \
+  --record examples/source/dispatch-record.json5 --output dispatch-draft.json
+
+printf '%s\n' '{"destination":"South Depot"}' | \
+  ./scripts/veraflow app-update-record examples/apps/dispatch.app.json dispatch-draft.json - \
+    --output dispatch-edited.json
+
+./scripts/veraflow app-action examples/apps/dispatch.app.json outbound prepare-note \
+  --record dispatch-edited.json --output dispatch-note.txt
+```
+
+`app-create-record` can omit `--record` to start with a blank form and its template defaults. `app-update-record` accepts the same flat JSON and JSON5 values as other commands. The private record file carries the existing VeraFlow working form and provenance. Keep the matching package with your record files for backup and restore. The runner checks the package revision and Record definition when reopening a Record. Moving a Record to a changed App package requires migration support. Actions respect the `.vf` completeness and verification rules. This CLI implementation renders to stdout or a new private file. External capabilities and verification through the App commands require later runtime support.
+
 ## Use with automation or an AI tool
 
 Start with `--help --json` for the command catalog and `inspect` to discover a form’s field IDs, choice IDs, verification requirements, and output IDs. For extraction, provide `fields` output and the relevant text to the extractor. Validate the returned candidate file and review its proposed values and evidence. Pass your accepted values as a flat record to `merge`, `prefill`, or `render`. Candidate and comparison results describe evidence. Verification still follows the form’s rules. [Candidate format](veraflow-language-reference.md#candidate-exchange-v1)

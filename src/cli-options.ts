@@ -39,6 +39,27 @@ type Option = keyof typeof options;
 type Command = { args: string[]; flags: Option[]; description: string };
 
 const commands = {
+  "app-validate": {
+    args: ["app"],
+    flags: [],
+    description: "Validate a portable App and list its Workspaces and Actions.",
+  },
+  "app-create-record": {
+    args: ["app", "workspace-id"],
+    flags: ["record", "output"],
+    description:
+      "Save a new private Record for a Workspace, optionally with flat record values.",
+  },
+  "app-update-record": {
+    args: ["app", "app-record", "values"],
+    flags: ["output"],
+    description: "Save an updated private snapshot of an App Record.",
+  },
+  "app-action": {
+    args: ["app", "workspace-id", "action-id"],
+    flags: ["record", "output"],
+    description: "Render a local Workspace Action using a saved App Record.",
+  },
   "workflow-doctor": {
     args: [],
     flags: ["state", "json", "live"],

@@ -12,6 +12,15 @@ import {
   parseCommand,
 } from "./cli-options";
 import { savePdf } from "./cli-pdf";
+import {
+  appAction,
+  appInputLimit,
+  appRecordSession,
+  appWorkspace,
+  readAppPackage,
+  readAppRecord,
+  saveAppRecord,
+} from "./core/app-package";
 import { compareSourceText } from "./core/batch";
 import {
   candidateFields,
@@ -30,11 +39,7 @@ import {
   maxCSVBytes,
   spreadsheetText,
 } from "./core/csv";
-import {
-  defaultComparison,
-  defaultPreferences,
-  type Session,
-} from "./core/model";
+import type { Session } from "./core/model";
 import {
   planRecordValues,
   prefilledContent,
@@ -44,15 +49,14 @@ import {
   recordValues,
 } from "./core/source-record";
 import {
-  activateFormStep,
   applyRecordChanges,
   fieldRequiresVerification,
   formAttention,
   prepareSections,
-  prepareWorkflow,
   sectionText,
+  selectFormOutput,
   spreadsheetRow,
-  startSession,
+  startUnifiedForm,
 } from "./core/session";
 import { parseSource } from "./core/source";
 import { recordGaps } from "./core/gaps";
@@ -119,19 +123,7 @@ async function readForm(filename: string) {
 }
 
 function formSession(form: Form) {
-  const session = startSession({
-    id: "cli",
-    name: form.title,
-    folder: "",
-    fieldOrder: [],
-    placeholderStyle: "source",
-    content: form.content,
-    verificationEnabled: defaultPreferences.verificationDefault,
-    comparison: defaultComparison,
-  });
-  session.unifiedForm = true;
-  prepareWorkflow(session, true);
-  return session;
+  return startUnifiedForm("cli", form.title, form.content);
 }
 
 async function readRecord(filename: string) {
@@ -219,18 +211,8 @@ async function writePrivateFile(file: string, content: string) {
   }
 }
 
-function selectOutput(session: Session, source: Form["source"], id: string) {
-  if (source.steps)
-    activateFormStep(
-      session,
-      source.steps.findIndex((step) => step.outputs.includes(id)),
-      id,
-    );
-  else session.outputId = id;
-}
-
-function prepareOutput(session: Session, source: Form["source"], id: string) {
-  selectOutput(session, source, id);
+function prepareOutput(session: Session, id: string) {
+  selectFormOutput(session, id);
   try {
     return prepareSections(session);
   } catch (reason) {
@@ -255,7 +237,7 @@ function renderedOutputs(
 ) {
   let length = 0;
   return ids.map((id) => {
-    const sections = prepareOutput(session, source, id);
+    const sections = prepareOutput(session, id);
     for (const { text } of sections) length += text.length;
     if (length > 16 * recordInputLimit)
       throw new CliError(
@@ -390,6 +372,63 @@ async function main(args: string[]) {
     return;
   }
   switch (name) {
+    case "app-validate": {
+      const { id, release, revision, workspaces } = await readAppPackage(
+        await readText(first, appInputLimit),
+      );
+      json({ id, release, revision, workspaces: [...workspaces.values()] });
+      return;
+    }
+    case "app-create-record":
+    case "app-update-record": {
+      if (!values.output)
+        throw new CliError(
+          "usage",
+          "Use --output to save a private App Record.",
+        );
+      const app = await readAppPackage(await readText(first, appInputLimit));
+      const existing =
+        name === "app-update-record"
+          ? readAppRecord(app, await readText(second, appInputLimit))
+          : undefined;
+      const definition =
+        existing?.definition ?? appWorkspace(app, second).record;
+      const session = existing?.session ?? appRecordSession(app, definition);
+      const input = existing ? third : values.record;
+      if (input !== undefined)
+        applyRecordChanges(
+          session,
+          planRecordValues(session, await readRecord(input)),
+        );
+      const { id, text } = saveAppRecord(
+        app,
+        definition,
+        prefilledContent(session),
+        existing?.id,
+      );
+      await writePrivateFile(values.output, text);
+      json({ id, definition });
+      return;
+    }
+    case "app-action": {
+      if (!values.record)
+        throw new CliError("usage", "Use --record with a saved App Record.");
+      const app = await readAppPackage(await readText(first, appInputLimit));
+      const { session, definition } = readAppRecord(
+        app,
+        await readText(values.record, appInputLimit),
+      );
+      const action = appAction(app, second, third, definition);
+      const [output] = renderedOutputs(
+        session,
+        parseSource(session.template.content),
+        [action.output],
+      );
+      const content = sectionText(output.sections);
+      if (values.output) await writePrivateFile(values.output, content);
+      else process.stdout.write(content);
+      return;
+    }
     case "inspect":
       json(inspectForm(await readForm(first)));
       return;
@@ -565,7 +604,7 @@ async function main(args: string[]) {
       }
       const session = await filledSession(form, values.record);
       const ids = outputIds(form.source, values["output-id"], values.all);
-      for (const id of ids) prepareOutput(session, form.source, id);
+      for (const id of ids) prepareOutput(session, id);
       json({ valid: true, outputIds: ids });
       return;
     }
@@ -652,7 +691,7 @@ async function main(args: string[]) {
       const form = await readForm(second);
       const session = await filledSession(form, first);
       const [id] = outputIds(form.source, values["output-id"]);
-      selectOutput(session, form.source, id);
+      selectFormOutput(session, id);
       const cells = [...spreadsheetRow(session)];
       if (format === "json")
         json({

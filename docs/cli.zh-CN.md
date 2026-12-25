@@ -51,6 +51,10 @@
 
 在工作流中通过[目标配置向导](destination-builder.zh-CN.md)学习如何以交互方式选取控件、配置映射并导出目标。
 
+## 可移植 App 与本地操作
+
+使用 `app-validate` 查看 App 软件包中的工作区及其操作。`app-create-record` 根据工作区的表单定义创建私有记录，`app-update-record` 将修改后的记录保存到新文件并保留原记录 ID。`app-action` 从已保存的记录生成工作区允许的文本输出，并遵循 `.vf` 表单的完整性与核验规则。备份记录时请一并保留匹配的 App 软件包。[软件包格式和虚构调度示例](cli.md#portable-apps-and-local-actions)
+
 ## 收集与审阅工作记录
 
 用 `gaps FORM [--record RECORD] [--output-id ID | --step N]` 分析缺项。资料未填完整时仍正常输出，退出状态为 0。收集交换可用 `collection-request`、`collection-inspect`、`collection-respond`、`collection-review`、`collection-apply` 和 `collection-close`。生成请求时用 `--output PRIVATE.vf` 保存私有工作记录，标准输出仅包含可分享的请求。审阅后加 `--accept` 才能应用，输出应另存为新文件。用 `map SOURCE MAPPING` 生成扁平记录，加 `--form FORM` 可生成保留来源的预填表单。

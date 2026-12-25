@@ -1,4 +1,16 @@
 export const en = {
+  invalidAppPackage:
+    "Invalid VeraFlow App package. Check its version, identifiers, and references.",
+  appNeedsBlankForm:
+    "An App template must be a reusable .vf form without saved responses, checks, or record state.",
+  appUnsupportedAction:
+    "This App runtime supports local text rendering actions only.",
+  appUnknownWorkspace: "Choose a workspace listed in the App package.",
+  invalidAppRecord: "Invalid VeraFlow App Record file.",
+  appRecordLimit: "The saved App Record exceeds the file size limit.",
+  appRecordBinding:
+    "The App Record does not match this App revision or record definition.",
+  appActionUnavailable: "That action is unavailable in the selected workspace.",
   invalidPdfDestination:
     "Check the PDF destination name, revision and mappings.",
   pdfPageGeometry: "The PDF has an unsupported page count or page geometry.",

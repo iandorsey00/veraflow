@@ -1,0 +1,43 @@
+{
+  "format": "veraflow-app",
+  "version": 1,
+  "id": "example.dispatch",
+  "release": "1.0.0",
+  "templates": [
+    {
+      "id": "dispatch-note",
+      "source": "--- veraflow 2\n{\n  title: 'Dispatch note',\n  workflow: 'form',\n  fields: {reference: {type: 'text'}, contact: {type: 'text'}, destination: {type: 'text'}, packages: {type: 'text'}, priority: {type: 'text', optional: true}, notes: {type: 'textarea', optional: true}, tracking: {type: 'text', optional: true}},\n}\n---\n{{#output note 'Dispatch note'}}\nDispatch {{reference}} to {{destination}} for {{contact}} ({{packages}} packages).\n{{/output}}\n\n{{#output desk 'Front desk copy'}}\nExpect {{packages}} packages for {{contact}}.\n{{/output}}\n"
+    }
+  ],
+  "records": [{ "id": "shipment", "template": "dispatch-note" }],
+  "actions": [
+    {
+      "id": "prepare-note",
+      "record": "shipment",
+      "effect": "local",
+      "kind": "render",
+      "output": "note"
+    },
+    {
+      "id": "prepare-desk-copy",
+      "record": "shipment",
+      "effect": "local",
+      "kind": "render",
+      "output": "desk"
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "outbound",
+      "label": "Outbound dispatch",
+      "record": "shipment",
+      "actions": ["prepare-note"]
+    },
+    {
+      "id": "front-desk",
+      "label": "Front desk",
+      "record": "shipment",
+      "actions": ["prepare-desk-copy"]
+    }
+  ]
+}

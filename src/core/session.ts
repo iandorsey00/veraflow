@@ -19,7 +19,13 @@ import {
   textLayoutError,
   validControlValue,
 } from "./form";
-import type { Session, Template, EmailHeader } from "./model";
+import {
+  defaultComparison,
+  defaultPreferences,
+  type Session,
+  type Template,
+  type EmailHeader,
+} from "./model";
 import { fieldId, type RecordOrigin } from "./record-state";
 export function verificationRequired(s: Session) {
   return s.typing
@@ -81,6 +87,17 @@ export function activateFormStep(
     (field) => own.has(field.name) && active?.has(field.name),
   );
   s.active = Math.max(index, 0);
+}
+
+export function selectFormOutput(s: Session, id: string) {
+  const steps = sessionSteps(s);
+  if (steps)
+    activateFormStep(
+      s,
+      steps.findIndex((step) => step.outputs.includes(id)),
+      id,
+    );
+  else s.outputId = id;
 }
 
 export function noteStepPrepared(s: Session, output = s.outputId) {
@@ -290,6 +307,22 @@ export function startSession(template: Template): Session {
     else s.mode = "ready";
   }
   return s;
+}
+
+export function startUnifiedForm(id: string, name: string, content: string) {
+  const session = startSession({
+    id,
+    name,
+    content,
+    folder: "",
+    fieldOrder: [],
+    placeholderStyle: "source",
+    comparison: defaultComparison,
+    verificationEnabled: defaultPreferences.verificationDefault,
+  });
+  session.unifiedForm = true;
+  prepareWorkflow(session, true);
+  return session;
 }
 
 // A check in one workflow does not satisfy the other workflow's verification rule.
