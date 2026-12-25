@@ -206,7 +206,7 @@ Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Leng
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
     .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
-        "dispatch-routing", "dispatch-priority", "dispatch-seal", "dispatch-alert" }),
+        "dispatch-routing", "dispatch-priority", "dispatch-seal", "dispatch-alert", "dispatch-weight" }),
     "Desktop import lost a compatible template, email draft, or Workspace record.");
 Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
@@ -285,6 +285,8 @@ Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispa
     "A version 5 shelf exposed the newly supported checkbox template.");
 Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-alert" },
     "A version 5 shelf exposed the newly supported switch template.");
+Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-weight" },
+    "A version 5 shelf exposed the newly supported number template.");
 var appearanceOnly = Send(new {
     action = "desktop-library-prepare",
     content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
@@ -428,6 +430,32 @@ Check(FieldValue(savedAlert, "reference") == "000152" &&
     savedAlert.Fields.Single(field => field.Id == "alerts") is { Kind: "boolean", Value: "true", DefaultValue: "false" } &&
     Send(new { action = "prepare-output" }).Output?.ClipboardText == alertsOnOutput,
     "The standalone alert copy lost its reference, on state, default, or output.");
+const string weightOutput = "Reference 000153\nWeight: 0012.50 kg\nAllowance: 0.50 kg";
+var weight = Send(new { action = "desktop-library-template", content = shelf, id = "dispatch-weight" });
+var weightForm = Open(weight.Content!);
+Check(weightForm.Title == "Dispatch weight" &&
+    weightForm.Fields.Select(field => field.Id).SequenceEqual(new[] { "weight", "allowance", "reference" }) &&
+    weightForm.Fields[0] is { Kind: "number", Optional: false, Value: null } &&
+    weightForm.Fields[1] is { Kind: "number", Optional: true, Value: "0.50" } &&
+    weightForm.Fields[2].Value is null,
+    "The imported weight form lost its field order, blank answers, or exact numeric default.");
+Send(new { action = "edit", values = Values(("reference", "000153")) });
+Reject(new { action = "prepare-output" }, "A missing required weight allowed output.");
+foreach (var invalidWeight in new[] { "12kg", "1e309" })
+{
+    Reject(new { action = "edit", values = Values(("weight", invalidWeight)) },
+        $"The migrated number field accepted {invalidWeight}.");
+    Reject(new { action = "prepare-output" }, "Rejecting an invalid weight left usable output.");
+}
+Send(new { action = "edit", values = Values(("weight", "0012.50")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == weightOutput,
+    "The migrated number form normalized the entered weight or its default allowance.");
+var savedWeight = Open(Send(new { action = "save" }).Content!);
+Check(FieldValue(savedWeight, "reference") == "000153" &&
+    savedWeight.Fields[0] is { Kind: "number", Value: "0012.50" } &&
+    savedWeight.Fields[1] is { Kind: "number", Optional: true, Value: "0.50" } &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == weightOutput,
+    "The standalone weight copy lost its exact numbers, reference, or output.");
 var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
 var shipmentForm = Open(shipment.Content!);
 Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
@@ -450,4 +478,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop template dropdowns, radios, checkboxes, and switches, exact comparison, email drafts, records, snippets, appearance, and older shelves");
+Console.WriteLine("PASS Desktop template dropdowns, radios, checkboxes, switches, and numbers, exact comparison, email drafts, records, snippets, appearance, and older shelves");

@@ -1598,9 +1598,10 @@ public partial class MainWindow : Window
         const string sealAppliedOutput = "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch.";
         const string alertsOffOutput = "Reference 000152\nAlerts: Quiet mode\nHandoff: Log dispatch locally.";
         const string alertsOnOutput = "Reference 000152\nAlerts: Dispatch alerts enabled\nHandoff: Notify the next shift.";
+        const string weightOutput = "Reference 000153\nWeight: 0012.50 kg\nAllowance: 0.50 kg";
         string[] compatibleTemplates =
             ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing",
-                "dispatch-priority", "dispatch-seal", "dispatch-alert"];
+                "dispatch-priority", "dispatch-seal", "dispatch-alert", "dispatch-weight"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1719,6 +1720,19 @@ public partial class MainWindow : Window
             CheckAlert(!current, "000152");
         }
 
+        static void CheckWeight(MainWindow window, string? weight, string? reference)
+        {
+            if (window.form is not { Title: "Dispatch weight" } draft ||
+                !draft.Fields.Select(field => field.Id).SequenceEqual(new[] { "weight", "allowance", "reference" }) ||
+                draft.Fields[0] is not { Kind: "number", Optional: false } || draft.Fields[0].Value != weight ||
+                draft.Fields[1] is not { Kind: "number", Optional: true, Value: "0.50" } ||
+                draft.Fields[2].Value != reference ||
+                window.editors["weight"].Control is not TextBox || window.editors["weight"].Value() != weight ||
+                window.editors["allowance"].Control is not TextBox || window.editors["allowance"].Value() != "0.50" ||
+                window.editors["reference"].Control is not TextBox || window.editors["reference"].Value() != reference)
+                throw new InvalidOperationException("Dispatch weight lost its editor types, field order, reference or exact number values.");
+        }
+
         void ClickOutputAction(string label)
         {
             OutputPanel.Children.OfType<Button>().Concat(
@@ -1803,6 +1817,7 @@ public partial class MainWindow : Window
             var savedPriorityCopy = Path.Combine(temp.FullName, "dispatch-priority.veraflow");
             var savedSealCopy = Path.Combine(temp.FullName, "dispatch-seal.veraflow");
             var savedAlertCopy = Path.Combine(temp.FullName, "dispatch-alert.veraflow");
+            var savedWeightCopy = Path.Combine(temp.FullName, "dispatch-weight.veraflow");
             void AttemptSave(string target)
             {
                 smokeSaveCopyPath = target;
@@ -2022,6 +2037,29 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Saving Dispatch alert changed prior recents or lost its on state.");
             var savedAlertBytes = File.ReadAllBytes(savedAlertCopy);
 
+            var recentsBeforeWeightCopy = settings.Recent.ToArray();
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-weight");
+            CheckWeight(this, weight: null, reference: null);
+            ((TextBox)editors["reference"].Control).Text = "000153";
+            var clipboardBeforeInvalidWeight = smokeClipboard;
+            foreach (var invalidWeight in new[] { "", "12kg" })
+            {
+                ((TextBox)editors["weight"].Control).Text = invalidWeight;
+                Feedback("");
+                CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (output is not null || smokeClipboard != clipboardBeforeInvalidWeight || Status.Text.Length == 0 ||
+                    form!.Fields[0].Value is not null || ((TextBox)editors["weight"].Control).Text != invalidWeight)
+                    throw new InvalidOperationException("A missing or malformed weight was accepted, copied, or lost from the editor.");
+            }
+            ((TextBox)editors["weight"].Control).Text = "0012.50";
+            CopyReview(weightOutput);
+            CheckWeight(this, weight: "0012.50", reference: "000153");
+            AttemptSave(savedWeightCopy);
+            if (HasPendingEdits() || !File.Exists(savedWeightCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedWeightCopy).SequenceEqual(recentsBeforeWeightCopy))
+                throw new InvalidOperationException("Saving Dispatch weight changed prior recents or lost its values.");
+            var savedWeightBytes = File.ReadAllBytes(savedWeightCopy);
+
             var settingsWithTemplateCopies = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithTemplateCopies = settings.Recent.ToArray();
 
@@ -2101,6 +2139,12 @@ public partial class MainWindow : Window
                 reopened.CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 if (reopened.smokeClipboard != alertsOnOutput)
                     throw new InvalidOperationException("The standalone Dispatch alert copy lost its output after rollback.");
+
+                reopened.LoadPath(savedWeightCopy);
+                CheckWeight(reopened, weight: "0012.50", reference: "000153");
+                reopened.CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (reopened.smokeClipboard != weightOutput)
+                    throw new InvalidOperationException("The standalone Dispatch weight copy lost its output after rollback.");
             });
             CheckShelfMenus(this, available: false);
             if (desktopImport.Exists ||
@@ -2111,6 +2155,7 @@ public partial class MainWindow : Window
                 !File.ReadAllBytes(savedPriorityCopy).SequenceEqual(savedPriorityBytes) ||
                 !File.ReadAllBytes(savedSealCopy).SequenceEqual(savedSealBytes) ||
                 !File.ReadAllBytes(savedAlertCopy).SequenceEqual(savedAlertBytes) ||
+                !File.ReadAllBytes(savedWeightCopy).SequenceEqual(savedWeightBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -2177,6 +2222,8 @@ public partial class MainWindow : Window
             CheckSeal(applied: false, reference: null);
             ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-alert");
             CheckAlert(enabled: false, reference: null);
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-weight");
+            CheckWeight(this, weight: null, reference: null);
         }
         finally
         {
