@@ -24,7 +24,9 @@ test("the same fictional App Record crosses Windows, macOS, and the CLI with its
     value: digest,
     configurable: true,
   });
-  t.after(() => Reflect.deleteProperty(globalThis, "hostSha256"));
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "hostSha256");
+  });
   const windows = requests(createWindowsBridge());
   const mac = requests(createMacBridge(false, digest));
   const paths = { app, record };
@@ -47,6 +49,10 @@ test("the same fictional App Record crosses Windows, macOS, and the CLI with its
     windowsRecord.form.outputs.map(({ id }: { id: string }) => id),
     ["desk"],
   );
+  assert.deepEqual(
+    windowsRecord.form.items.map(({ id }: { id: string }) => id),
+    ["contact", "packages"],
+  );
   assert.ok((await windows("output", { id: "note" })).error);
   assert.match(
     (await windows("prepare-output")).output.clipboardText,
@@ -65,6 +71,10 @@ test("the same fictional App Record crosses Windows, macOS, and the CLI with its
   assert.deepEqual(
     macRecord.form.outputs.map(({ id }: { id: string }) => id),
     ["note"],
+  );
+  assert.deepEqual(
+    macRecord.form.items.map(({ id }: { id: string }) => id),
+    ["reference", "contact", "destination", "packages"],
   );
   assert.ok((await mac("output", { id: "desk" })).error);
   assert.match(

@@ -845,7 +845,10 @@ export type GuidedItem = {
   manual: boolean;
 };
 
-export function guidedItems(s: Session): GuidedItem[] {
+export function guidedItems(
+  s: Session,
+  { outputOnly = false }: { outputOnly?: boolean } = {},
+): GuidedItem[] {
   const parsed = parseSource(s.template.content);
   const output = sourceOutput(parsed, s.outputId);
   const values = sessionValues(s);
@@ -904,7 +907,7 @@ export function guidedItems(s: Session): GuidedItem[] {
     };
   }
   if (!output.sectioned) {
-    const active = activeSourceFields(s);
+    const active = outputOnly ? selectedOutputFields(s) : activeSourceFields(s);
     return s.fields
       .filter(({ name }) => active?.has(name))
       .map(({ name, value }) => {
