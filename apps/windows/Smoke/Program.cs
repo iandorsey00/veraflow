@@ -62,25 +62,25 @@ Check(FieldValue(cleared, "ID") is null, "Explicit clearing was not applied.");
 Console.WriteLine("PASS review, verification, output, saved copy, and clearing");
 
 Open(Example("profiles/troubleshooting-demo.veraflow"));
-var profile = Example("profiles/maxhub-access-order-detail-sales-model.vfsp");
-Check(Send(new { action = "profile", definition = profile }).Profile!.Keys.Contains("sales_model"), "The MAXHUB profile did not load.");
+var profile = Example("profiles/service-cases-catalog-model.vfsp");
+Check(Send(new { action = "profile", definition = profile }).Profile!.Keys.Contains("catalog_model"), "The fictional catalog-model profile did not load.");
 Reject(new { action = "profile", definition = profile.Replace("\"version\": 1", "\"version\": 88") }, "An unsupported profile version was accepted.");
-var html = "Version:1.0\r\nStartHTML:0000000000\r\n" + Example("profiles/access-order-detail-demo.html");
+var html = "Version:1.0\r\nStartHTML:0000000000\r\n" + Example("profiles/service-cases-demo.html");
 var preview = Send(new { action = "profile-paste", definition = profile, text = "Wrapped and unusable", html }).Preview!;
-Check(preview.Records.Length == 2 && preview.Records[0].Key == "DEMO-01", "The Access Details table was not matched.");
+Check(preview.Records.Length == 2 && preview.Records[0].Key == "DEMO-01", "The service-cases table was not matched.");
 Check(preview.Records[0].Cells["serial_number"].Quote == "001234" &&
-    preview.Records[0].Cells["sales_model"].Quote == "SALES-01" &&
+    preview.Records[0].Cells["catalog_model"].Quote == "CATALOG-01" &&
     !preview.Records[1].Cells.ContainsKey("serial_number"), "Cells shifted or the wrong model column was used.");
-var mapping = Values(("serial_number", "Serial number"), ("sales_model", "Model number"));
+var mapping = Values(("serial_number", "Serial number"), ("catalog_model", "Model number"));
 var selected = Send(new { action = "profile-row", index = 1, mapping }).Candidates!;
-Check(selected.Length == 1 && selected[0].Alternatives[0].Value == "SALES-02", "Row selection included another record's values.");
-Reject(new { action = "profile-row", index = 0, mapping = Values(("sales_model", "Stale Field")) }, "A stale mapping was accepted.");
-var duplicate = Send(new { action = "profile-paste", definition = profile, text = "", html = html.Replace("<th>Product Model</th>", "<th>Sales Model</th>") }).Preview!;
-Check(duplicate.Records.All(row => !row.Cells.ContainsKey("sales_model")), "A duplicate Sales Model header produced a value.");
+Check(selected.Length == 1 && selected[0].Alternatives[0].Value == "CATALOG-02", "Row selection included another record's values.");
+Reject(new { action = "profile-row", index = 0, mapping = Values(("catalog_model", "Stale Field")) }, "A stale mapping was accepted.");
+var duplicate = Send(new { action = "profile-paste", definition = profile, text = "", html = html.Replace("<th>Hardware Model</th>", "<th>Catalog Model</th>") }).Preview!;
+Check(duplicate.Records.All(row => !row.Cells.ContainsKey("catalog_model")), "A duplicate catalog-model header produced a value.");
 var grid = """
-    <h3>Access Details (1)</h3>
-    <div role="grid"><div role="row"><span role="columnheader">Detail #</span><span role="columnheader">SN</span><span role="columnheader">Sales Model</span></div>
-    <div role="row"><span role="gridcell">DEMO-10</span><span role="gridcell">000123</span><span role="gridcell">SALES-10</span></div></div>
+    <h3>Service Cases (1)</h3>
+    <div role="grid"><div role="row"><span role="columnheader">Case Ref</span><span role="columnheader">Device Serial</span><span role="columnheader">Catalog Model</span></div>
+    <div role="row"><span role="gridcell">DEMO-10</span><span role="gridcell">000123</span><span role="gridcell">CATALOG-10</span></div></div>
     """;
 Check(Send(new { action = "profile-paste", definition = profile, text = "", html = grid }).Preview!
     .Records.Single().Cells["serial_number"].Quote == "000123", "The semantic grid lost its columns.");
@@ -148,3 +148,50 @@ var closed = Send(new { action = "collection-close", selected = new[] { requestI
 Open(closed.Content!);
 Reject(new { action = "collection-review", text = Response() }, "A closed request accepted another response.");
 Console.WriteLine("PASS local collection requests, private working copies, response review, duplicate detection, and closure");
+
+string AppExample(string name) => File.ReadAllText(Path.Combine(root, "examples", "apps", name));
+var dispatchApp = AppExample("dispatch.app.json");
+var dispatchRecord = AppExample("dispatch.record.json");
+EngineReply OpenApp(string workspace, string record) =>
+    Send(new { action = "open-app-record", app = dispatchApp, record, workspace });
+var workspaces = Send(new { action = "inspect-app-record", app = dispatchApp, record = dispatchRecord }).AppWorkspaces!;
+Check(workspaces.Select(item => item.Id).SequenceEqual(new[] { "outbound", "front-desk" }),
+    "The eligible workspaces are missing or reordered.");
+var frontDesk = OpenApp("front-desk", dispatchRecord).Form!;
+Check(frontDesk.AppRecord is { AppId: "example.dispatch", WorkspaceId: "front-desk", WorkspaceLabel: "Front desk" } &&
+    frontDesk.Outputs.Single().Id == "desk" && frontDesk.OutputId == "desk" && FieldValue(frontDesk, "reference") == "000184",
+    "The App binding, scoped default output, or record values were lost.");
+Reject(new { action = "output", id = "note" }, "An output outside the workspace was selected.");
+Reject(new { action = "plan-append", text = "reference\n" }, "An App Record opened a legacy CSV action.");
+Reject(new { action = "collection-questions" }, "An App Record opened a legacy collection action.");
+Reject(new { action = "open-app-record", app = dispatchApp, record = dispatchRecord, workspace = "missing" },
+    "An unknown workspace was opened.");
+Reject(new { action = "inspect-app-record", app = dispatchApp, record = "{}" }, "An invalid Record passed inspection.");
+Reject(new { action = "open-json", text = dispatchRecord, name = "Record" }, "An App Record flattened into an ordinary form.");
+Reject(new { action = "open-json", text = dispatchApp, name = "App" }, "An App package flattened into an ordinary form.");
+Reject(new { action = "open", content = "--- veraflow 99\n{}\n---\n", name = "Bad template" },
+    "An unsupported ordinary template was opened.");
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText is { } deskText &&
+    deskText.Contains("Expect 3 packages") && !deskText.Contains("North Depot"),
+    "A failed open disturbed App scope or an excluded output rendered.");
+var appEdit = Send(new { action = "edit", values = Values(("packages", "5")) }).Form!;
+Check(appEdit.AppRecord == frontDesk.AppRecord &&
+    appEdit.Items.Select(item => item.Id).SequenceEqual(new[] { "contact", "packages" }),
+    "An edit lost the App context or guided material exceeded the workspace scope.");
+var appSave = Send(new { action = "save" });
+using var originalRecord = JsonDocument.Parse(dispatchRecord);
+using var savedRecord = JsonDocument.Parse(appSave.Content!);
+Check(appSave.Filename!.EndsWith(".json") &&
+    new[] { "format", "version", "id", "app", "appRevision", "definition" }.All(key =>
+        savedRecord.RootElement.GetProperty(key).GetRawText() == originalRecord.RootElement.GetProperty(key).GetRawText()),
+    "Save Copy changed the version or App Record identity.");
+var outbound = OpenApp("outbound", appSave.Content!).Form!;
+Check(outbound.Outputs.Single().Id == "note" && FieldValue(outbound, "packages") == "5" &&
+    Send(new { action = "prepare-output" }).Output!.ClipboardText.Contains("(5 packages)"),
+    "The saved Record did not reopen with the updated values and new workspace scope.");
+Check(Open(formSource).AppRecord is null && Send(new { action = "save" }).Filename!.EndsWith(".veraflow"),
+    "Opening an ordinary form kept the App context.");
+OpenApp("front-desk", dispatchRecord);
+Send(new { action = "close" });
+Reject(new { action = "save" }, "Closing an App Record left it available for saving.");
+Console.WriteLine("PASS explicit App Record open, workspace scope, retained state, Save Copy, and ordinary form reset");

@@ -78,6 +78,7 @@ public sealed record Field(
     Choice[] Options, string? Value, string Status, bool NeedsValue, bool NeedsCheck);
 public sealed record FormStep(string Title, int Index, int Count, bool Ready);
 public sealed record CsvPosition(int Index, int Count);
+public sealed record AppRecordBinding(string AppId, string RecordId, string WorkspaceId, string WorkspaceLabel);
 public sealed record GuidedItem(
     string Id, string Label, string Status, string StatusLabel, string? Text, bool? Boolean, bool Manual)
 {
@@ -87,7 +88,7 @@ public sealed record GuidedItem(
 public sealed record FormSnapshot(
     string Title, string? Instructions, string Workflow, bool Snippets, bool ReadOnly,
     Field[] Fields, Choice[] Outputs, string? OutputId, string? OutputInstructions,
-    GuidedItem[] Items, FormStep? Step, CsvPosition? Csv);
+    GuidedItem[] Items, FormStep? Step, CsvPosition? Csv, AppRecordBinding? AppRecord);
 public sealed record SourceInfo(string? Title, string? Workflow, string? Csv, string? Append);
 public sealed record OutputFile(string Text, string Filename);
 public sealed record OutputSection(string Id, string Label, string Text);
@@ -111,4 +112,4 @@ public sealed record EngineReply(
     PreparedOutput? Output, string? Content, string? Filename, Profile? Profile, SourcePreview? Preview,
     Candidate[]? Candidates, AppendPlan? Append, string[]? Required,
     CollectionQuestion[]? Questions, CollectionChange[]? CollectionChanges, CollectionRequest[]? CollectionRequests,
-    OutputFile? CollectionFile, OutputPreview? OutputPreview);
+    OutputFile? CollectionFile, OutputPreview? OutputPreview, Choice[]? AppWorkspaces);

@@ -19,6 +19,7 @@ public partial class MainWindow : Window
 {
     private const double SideBySideWidth = 900;
     private sealed record Editor(Control Control, Func<string?> Value, TextBlock State, Button? Verify);
+    private sealed record AppRecordFiles(string AppPath, string RecordPath);
     private readonly LocalSettings settings;
     private readonly FormEngine engine = new(Chinese);
     private readonly Dictionary<string, Editor> editors = new(StringComparer.Ordinal);
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
     private bool previewNeedsCommit;
     private string? previewProblem;
     private string? path;
+    private AppRecordFiles? appRecordFiles;
     private bool dirty;
     private bool updating;
     private bool closingConfirmed;
@@ -71,6 +73,7 @@ public partial class MainWindow : Window
         Title = T("VeraFlow for Windows", "Windows 版核流");
         FileMenu.Header = T("_File", "文件");
         OpenMenu.Header = T("_Open Form…", "打开表单…");
+        OpenAppRecordMenu.Header = T("Open _App Record…", "打开 App 记录…");
         NewMenu.Header = T("_New Form…", "新建表单…");
         OpenJsonMenu.Header = T("Open _JSON / JSON5…", "打开 JSON / JSON5…");
         SaveMenu.Header = T("_Save Copy…", "保存副本…");
@@ -89,9 +92,10 @@ public partial class MainWindow : Window
         HelpMenu.Header = T("_Help", "帮助");
         AboutMenu.Header = T("_About VeraFlow…", "关于核流…");
         OpenWelcome.Content = OpenButton.Content = T("Open Form…", "打开表单…");
+        OpenAppRecordWelcome.Content = T("Open App Record…", "打开 App 记录…");
         OpenRecentButton.Content = OpenRecentWelcome.Content = T("Open Recent", "打开最近使用的表单");
         WelcomeTitle.Text = T("Open a form", "打开表单");
-        WelcomeHelp.Text = T("Open a VeraFlow file or return to a recent form.", "打开核流文件，或返回最近使用的表单。");
+        WelcomeHelp.Text = T("Open a form or App Record, or return to a recent form.", "打开表单或 App 记录，或返回最近使用的表单。");
         NewWelcome.Content = T("New Form…", "新建表单…");
         ExtractButton.Content = T("Extract from source…", "从来源提取…");
         SaveButton.Content = T("Save Copy…", "保存副本…");
@@ -180,9 +184,59 @@ public partial class MainWindow : Window
         if (picker.ShowDialog(this) == true) LoadPath(picker.FileName);
     }
 
-    private void ShowForm(FormSnapshot snapshot, string? sourcePath, bool newForm = false)
+    private void PickAppRecord()
+    {
+        var package = new OpenFileDialog
+        {
+            Filter = "JSON (*.json)|*.json",
+            Title = T("Choose an App package", "选择 App 软件包")
+        };
+        if (package.ShowDialog(this) != true) return;
+        var picker = new OpenFileDialog
+        {
+            Filter = "JSON (*.json)|*.json",
+            Title = T("Choose an App Record", "选择 App 记录")
+        };
+        if (picker.ShowDialog(this) != true) return;
+        var input = new AppRecordFiles(Path.GetFullPath(package.FileName), Path.GetFullPath(picker.FileName));
+        var app = Files.Read(input.AppPath, Files.AppInputLimit);
+        var record = Files.Read(input.RecordPath, Files.AppInputLimit);
+        var workspaces = engine.Send(new { action = "inspect-app-record", app, record }).AppWorkspaces!;
+        var selected = SelectAppWorkspace(workspaces);
+        if (selected is null || !CanLeave()) return;
+        OpenAppRecord(input, app, record, selected);
+    }
+
+    private string? SelectAppWorkspace(Choice[] workspaces)
+    {
+        if (workspaces.Length == 1) return workspaces[0].Id;
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        var picker = new ComboBox { ItemsSource = workspaces, DisplayMemberPath = nameof(Choice.Label) };
+        Label(panel, T("Workspace", "工作区"), picker);
+        panel.Children.Add(picker);
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        panel.Children.Add(actions);
+        var dialog = Dialog(this, T("Choose a workspace", "选择工作区"), panel);
+        var open = Button(T("Open Record", "打开记录"), () => dialog.DialogResult = true);
+        open.IsDefault = true;
+        open.IsEnabled = false;
+        picker.SelectionChanged += (_, _) => open.IsEnabled = picker.SelectedItem is Choice;
+        actions.Children.Add(new Button { Content = Cancel, IsCancel = true, Margin = new Thickness(0, 0, 8, 6) });
+        actions.Children.Add(open);
+        dialog.Loaded += (_, _) => picker.Focus();
+        return dialog.ShowDialog() == true && picker.SelectedItem is Choice choice ? choice.Id : null;
+    }
+
+    private void OpenAppRecord(AppRecordFiles input, string app, string record, string workspace)
+    {
+        var snapshot = engine.Send(new { action = "open-app-record", app, record, workspace }).Form!;
+        ShowForm(snapshot, input.RecordPath, appFiles: input);
+    }
+
+    private void ShowForm(FormSnapshot snapshot, string? sourcePath, bool newForm = false, AppRecordFiles? appFiles = null)
     {
         path = sourcePath;
+        appRecordFiles = appFiles;
         form = snapshot;
         output = null;
         outputPreview = null;
@@ -192,7 +246,7 @@ public partial class MainWindow : Window
         dirty = newForm;
         editors.Clear();
         Render();
-        if (sourcePath is not null)
+        if (sourcePath is not null && appFiles is null)
         {
             settings.Remember(sourcePath, snapshot.Title);
             SaveSettings();
@@ -229,6 +283,7 @@ public partial class MainWindow : Window
         engine.Send(new { action = "close" });
         form = null;
         path = null;
+        appRecordFiles = null;
         dirty = false;
         output = null;
         outputPreview = null;
@@ -244,14 +299,37 @@ public partial class MainWindow : Window
         if (form is null || form.Snippets) return false;
         CommitEditors();
         var result = engine.Send(new { action = "save" });
-        var picker = new SaveFileDialog { Filter = "VeraFlow (*.veraflow)|*.veraflow", FileName = result.Filename, DefaultExt = ".veraflow" };
+        var linked = form.AppRecord is not null;
+        var picker = new SaveFileDialog
+        {
+            Filter = linked ? "JSON (*.json)|*.json" : "VeraFlow (*.veraflow)|*.veraflow",
+            FileName = result.Filename,
+            DefaultExt = linked ? ".json" : ".veraflow",
+            OverwritePrompt = !linked
+        };
         if (picker.ShowDialog(this) != true || picker.FileName is not { Length: > 0 } selectedPath) return false;
-        if (path is not null && StringComparer.OrdinalIgnoreCase.Equals(Path.GetFullPath(selectedPath), path))
-            throw new IOException(T("Choose a different file for the copy.", "请选择不同的文件保存副本。"));
-        Files.Write(selectedPath, result.Content!);
-        RememberCopy(selectedPath);
-        Feedback(T("Saved a prefilled copy.", "已保存预填副本。"));
+        SaveCopyTo(selectedPath, result);
         return true;
+    }
+
+    private void SaveCopyTo(string selectedPath, EngineReply result)
+    {
+        var target = Path.GetFullPath(selectedPath);
+        if (appRecordFiles is { } inputs)
+        {
+            if (!Path.GetExtension(target).Equals(".json", StringComparison.OrdinalIgnoreCase))
+                throw new IOException(T("Save the App Record as a .json file.", "请将 App 记录保存为 .json 文件。"));
+            if (StringComparer.OrdinalIgnoreCase.Equals(target, inputs.AppPath) ||
+                StringComparer.OrdinalIgnoreCase.Equals(target, inputs.RecordPath))
+                throw new IOException(T("Choose a new file for the App Record copy.", "请选择新文件保存 App 记录副本。"));
+        }
+        if (path is not null && StringComparer.OrdinalIgnoreCase.Equals(target, path))
+            throw new IOException(T("Choose a different file for the copy.", "请选择不同的文件保存副本。"));
+        Files.Write(target, result.Content!, overwrite: appRecordFiles is null);
+        RememberCopy(target);
+        Feedback(form?.AppRecord is null
+            ? T("Saved a prefilled copy.", "已保存预填副本。")
+            : T("Saved an App Record copy.", "已保存 App 记录副本。"));
     }
 
     private void RememberCopy(string selectedPath)
@@ -270,7 +348,7 @@ public partial class MainWindow : Window
             if (settings.SelectedProfiles.TryGetValue(oldIdentity, out var selected))
                 settings.SelectedProfiles[identity] = selected;
         }
-        settings.Remember(path, form?.Title);
+        if (form?.AppRecord is null) settings.Remember(path, form?.Title);
         dirty = false;
         SaveSettings();
     }
@@ -333,9 +411,12 @@ public partial class MainWindow : Window
             Workspace.Visibility = form is null ? Visibility.Collapsed : Visibility.Visible;
             SaveMenu.IsEnabled = form is { Snippets: false };
             CloseMenu.IsEnabled = form is not null;
+            DesktopMenu.IsEnabled = form?.AppRecord is null;
             ToolsMenu.IsEnabled = form is { Snippets: false };
             if (form is null) return;
             FormTitle.Text = form.Title;
+            AppWorkspace.Text = form.AppRecord?.WorkspaceLabel ?? "";
+            AppWorkspace.Visibility = form.AppRecord is null ? Visibility.Collapsed : Visibility.Visible;
             FormInstructions.Text = form.Instructions ?? "";
             FormInstructions.Visibility = string.IsNullOrWhiteSpace(form.Instructions) ? Visibility.Collapsed : Visibility.Visible;
             ExtractButton.Visibility = form.ReadOnly || form.Snippets ? Visibility.Collapsed : Visibility.Visible;
@@ -347,8 +428,9 @@ public partial class MainWindow : Window
             OutputTab.Visibility = GuidedTab.Visibility = form.Snippets ? Visibility.Collapsed : Visibility.Visible;
             ReviewOutputActions.Visibility = form is { Snippets: false, OutputId: not null }
                 ? Visibility.Visible : Visibility.Collapsed;
-            AppendMenu.IsEnabled = !form.ReadOnly;
-            CollectionMenu.IsEnabled = ResponseMenu.IsEnabled = RequestsMenu.IsEnabled = !form.ReadOnly;
+            ExportMenu.IsEnabled = SpreadsheetMenu.IsEnabled = form.AppRecord is null;
+            AppendMenu.IsEnabled = CollectionMenu.IsEnabled = ResponseMenu.IsEnabled = RequestsMenu.IsEnabled =
+                !form.ReadOnly && form.AppRecord is null;
             var index = form.Csv?.Index ?? form.Step?.Index;
             var count = form.Csv?.Count ?? form.Step?.Count;
             Navigation.Visibility = index is null ? Visibility.Collapsed : Visibility.Visible;
@@ -966,6 +1048,7 @@ public partial class MainWindow : Window
         catch (Exception error) { e.Cancel = true; Feedback(error.Message); }
     }
     private void OpenClick(object sender, RoutedEventArgs e) => Run(PickForm);
+    private void OpenAppRecordClick(object sender, RoutedEventArgs e) => Run(PickAppRecord);
     private void OpenRecentClick(object sender, RoutedEventArgs e)
     {
         PopulateRecentMenu();
@@ -1068,8 +1151,8 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("A wide Review should show a highlighted placeholder beside the incomplete form.");
         var directory = Path.GetDirectoryName(Path.GetFullPath(source))!;
         new SourceDialog(this, engine, settings, null).SmokePaste(
-            Files.Read(Path.Combine(directory, "maxhub-access-order-detail-sales-model.vfsp")),
-            Files.Read(Path.Combine(directory, "access-order-detail-demo.html")));
+            Files.Read(Path.Combine(directory, "service-cases-catalog-model.vfsp")),
+            Files.Read(Path.Combine(directory, "service-cases-demo.html")));
         CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         if (smokeClipboard is not null || Tabs.SelectedItem != ReviewTab || Status.Text.Length == 0)
             throw new InvalidOperationException("Copy Output should stay on Review when a required value is missing.");
@@ -1158,5 +1241,67 @@ public partial class MainWindow : Window
         CloseForm();
         if (!cancelAligned || form is null || !HasPendingEdits())
             throw new InvalidOperationException("Cancel should align with the save actions and keep the edited form open.");
+
+        SmokeAppRecord(Path.GetFullPath(Path.Combine(directory, "..", "..", "apps")));
+    }
+
+    private void SmokeAppRecord(string examples)
+    {
+        var inputs = new AppRecordFiles(Path.Combine(examples, "dispatch.app.json"), Path.Combine(examples, "dispatch.record.json"));
+        var app = Files.Read(inputs.AppPath, Files.AppInputLimit);
+        var record = Files.Read(inputs.RecordPath, Files.AppInputLimit);
+        var workspaces = engine.Send(new { action = "inspect-app-record", app, record }).AppWorkspaces!;
+        var requiredSelection = false;
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            var dialog = OwnedWindows.OfType<Window>().Single(window => window.IsVisible);
+            try
+            {
+                var panel = (StackPanel)dialog.Content;
+                var picker = panel.Children.OfType<ComboBox>().Single();
+                var open = panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(button => button.IsDefault);
+                requiredSelection = !open.IsEnabled && picker.SelectedItem is null && picker.Items.Count == 2;
+                picker.SelectedItem = workspaces.Single(workspace => workspace.Id == "front-desk");
+                open.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            finally { if (dialog.IsVisible) dialog.DialogResult = false; }
+        }));
+        var selected = SelectAppWorkspace(workspaces);
+        if (!requiredSelection || selected != "front-desk" || SelectAppWorkspace([workspaces[0]]) != "outbound")
+            throw new InvalidOperationException("App workspace selection did not require a choice when both were eligible.");
+
+        OpenAppRecord(inputs, app, record, selected);
+        UpdateLayout();
+        if (form?.AppRecord is not { WorkspaceId: "front-desk" } ||
+            form.Outputs.Single().Id != "desk" || AppWorkspace.Text != "Front desk" ||
+            Tabs.SelectedItem != ReviewTab || ExportMenu.IsEnabled || DesktopMenu.IsEnabled)
+            throw new InvalidOperationException("The App Record did not appear in its selected Review workspace.");
+        Run(() => OpenAppRecord(inputs, app, "{}", selected));
+        if (form?.AppRecord?.WorkspaceId != "front-desk" || !editors.ContainsKey("packages"))
+            throw new InvalidOperationException("A rejected App Record replaced the working record.");
+        ((TextBox)editors["packages"].Control).Text = "6";
+        CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (smokeClipboard?.Contains("Expect 6 packages") != true || smokeClipboard.Contains("North Depot"))
+            throw new InvalidOperationException("Review copied the wrong workspace output.");
+
+        var temp = Directory.CreateTempSubdirectory("veraflow-app-record-smoke-");
+        try
+        {
+            var saved = engine.Send(new { action = "save" });
+            var target = Path.Combine(temp.FullName, saved.Filename!);
+            Files.Write(target, "Existing fictional file");
+            Run(() => SaveCopyTo(target, saved));
+            if (Files.Read(target) != "Existing fictional file" || !HasPendingEdits())
+                throw new InvalidOperationException("An existing file was overwritten or saving cleared pending edits on failure.");
+            target = Path.Combine(temp.FullName, "app-record-copy.json");
+            SaveCopyTo(target, saved);
+            OpenAppRecord(new AppRecordFiles(inputs.AppPath, target), app, Files.Read(target), "outbound");
+            UpdateLayout();
+            if (form?.AppRecord?.WorkspaceId != "outbound" || form.Outputs.Single().Id != "note" ||
+                editors["packages"].Value() != "6" || Files.Read(inputs.RecordPath) != record ||
+                settings.Recent.Any(recent => recent.Path == inputs.RecordPath || recent.Path == target))
+                throw new InvalidOperationException("The App Record copy lost edits, changed its source, or entered the ordinary recent forms list.");
+        }
+        finally { temp.Delete(recursive: true); }
     }
 }

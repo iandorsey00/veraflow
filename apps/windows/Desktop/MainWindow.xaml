@@ -8,6 +8,7 @@
   <Menu DockPanel.Dock="Top">
    <MenuItem x:Name="FileMenu" Header="_File">
     <MenuItem x:Name="OpenMenu" Header="_Open Form…" Click="OpenClick" InputGestureText="Ctrl+O"/>
+    <MenuItem x:Name="OpenAppRecordMenu" Header="Open _App Record…" Click="OpenAppRecordClick"/>
     <MenuItem x:Name="NewMenu" Header="_New Form…" Click="NewClick"/>
     <MenuItem x:Name="OpenJsonMenu" Header="Open _JSON / JSON5…" Click="JsonClick"/>
     <Separator/>
@@ -43,6 +44,7 @@
       <TextBlock x:Name="WelcomeHelp" Text="Open a VeraFlow file or return to a recent form." Style="{StaticResource Caption}" Margin="0,7,0,16"/>
       <WrapPanel>
        <Button x:Name="OpenWelcome" Click="OpenClick" Margin="0,0,8,6">Open Form…</Button>
+       <Button x:Name="OpenAppRecordWelcome" Click="OpenAppRecordClick" Margin="0,0,8,6">Open App Record…</Button>
        <Button x:Name="OpenRecentWelcome" Click="OpenRecentClick" Margin="0,0,8,6">Open Recent</Button>
        <Button x:Name="NewWelcome" Click="NewClick" Margin="0,0,0,6">New Form…</Button>
       </WrapPanel>
@@ -51,6 +53,7 @@
     <DockPanel x:Name="Workspace" Visibility="Collapsed">
      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,13">
       <TextBlock x:Name="FormTitle" Style="{StaticResource PageTitle}"/>
+      <TextBlock x:Name="AppWorkspace" Style="{StaticResource Caption}" Margin="0,5,0,0" Visibility="Collapsed"/>
       <TextBlock x:Name="FormInstructions" Style="{StaticResource Caption}" Margin="0,5,0,3"/>
       <WrapPanel Margin="0,7,0,0">
        <Button x:Name="OpenButton" Click="OpenClick" Margin="0,0,7,5">Open Form…</Button>
