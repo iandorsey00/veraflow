@@ -205,7 +205,8 @@ Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Leng
     migration.Migration.Records.Any(item => item.Id == shipmentId && item is
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
-    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing" }),
+    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
+        "dispatch-routing", "dispatch-priority" }),
     "Desktop import lost a compatible template, email draft, or Workspace record.");
 Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
@@ -259,24 +260,27 @@ var v4 = Send(new { action = "desktop-library-browse", content = v4Shelf }).Migr
 Check(v4.Templates.SequenceEqual(legacySummaries) && v4.Records!.SequenceEqual(restored.Records!) &&
     v4.Snippets!.SequenceEqual(restored.Snippets!) && v4.Preferences == restored.Preferences,
     "A version 4 shelf lost its templates, records, snippets, or appearance preferences.");
+string[] v5Ids = ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email"];
 var v5Shelf = JsonSerializer.Serialize(new {
     format = shelfJson.RootElement.GetProperty("format").GetString(),
     version = 5,
     templates = shelfJson.RootElement.GetProperty("templates").EnumerateArray().Where(template =>
-        template.GetProperty("id").GetString() is not ("exact-match-note" or "dispatch-routing")).ToArray(),
+        v5Ids.Contains(template.GetProperty("id").GetString())).ToArray(),
     skipped = 1,
     workspace,
     preferences = shelfJson.RootElement.GetProperty("preferences"),
 });
 var v5 = Send(new { action = "desktop-library-browse", content = v5Shelf }).Migration!;
 Check(v5.Skipped == 1 &&
-    v5.Templates.SequenceEqual(restored.Templates.Where(template => template.Id is not ("exact-match-note" or "dispatch-routing"))) &&
+    v5.Templates.SequenceEqual(restored.Templates.Where(template => v5Ids.Contains(template.Id))) &&
     v5.Records!.SequenceEqual(restored.Records!) && v5.Snippets!.SequenceEqual(restored.Snippets!) &&
     v5.Preferences == restored.Preferences, "A version 5 shelf lost its migrated library entries.");
 Reject(new { action = "desktop-library-template", content = v5Shelf, id = "exact-match-note" },
     "A version 5 shelf exposed the previously skipped comparison template.");
 Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-routing" },
     "A version 5 shelf exposed the newly supported dropdown template.");
+Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-priority" },
+    "A version 5 shelf exposed the newly supported radio template.");
 var appearanceOnly = Send(new {
     action = "desktop-library-prepare",
     content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
@@ -356,6 +360,25 @@ var savedRouting = Open(Send(new { action = "save" }).Content!);
 Check(FieldValue(savedRouting, "reference") == "000147" && FieldValue(savedRouting, "route") == "freight" &&
     Send(new { action = "prepare-output" }).Output?.ClipboardText == freightRoutingOutput,
     "The standalone routing copy lost its reference, route, or output.");
+const string routineOutput = "Reference 000148\nPriority: Routine dispatch\nQueue: Standard lane.";
+const string urgentOutput = "Reference 000148\nPriority: Urgent dispatch\nQueue: Expedited lane.";
+var priority = Send(new { action = "desktop-library-template", content = shelf, id = "dispatch-priority" });
+var priorityForm = Open(priority.Content!);
+Check(priorityForm.Title == "Dispatch priority" && FieldValue(priorityForm, "reference") is null &&
+    priorityForm.Fields.Single(field => field.Id == "priority") is { Kind: "radio", Value: "routine" } priorityChoice &&
+    priorityChoice.Options.SequenceEqual(new[] { new Choice("routine", "Routine dispatch"), new Choice("urgent", "Urgent dispatch") }),
+    "The imported priority form lost the radio default, IDs, labels, or order.");
+Send(new { action = "edit", values = Values(("reference", "000148")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == routineOutput,
+    "The default priority choice did not render its label and queue.");
+Send(new { action = "edit", values = Values(("priority", "urgent")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == urgentOutput,
+    "The changed priority choice did not render its label and queue.");
+var savedPriority = Open(Send(new { action = "save" }).Content!);
+Check(FieldValue(savedPriority, "reference") == "000148" &&
+    savedPriority.Fields.Single(field => field.Id == "priority") is { Kind: "radio", Value: "urgent" } &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == urgentOutput,
+    "The standalone priority copy lost its reference, choice, or output.");
 var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
 var shipmentForm = Open(shipment.Content!);
 Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
@@ -378,4 +401,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop template dropdowns, exact comparison, email drafts, records, snippets, appearance, and older shelves");
+Console.WriteLine("PASS Desktop template dropdowns and radios, exact comparison, email drafts, records, snippets, appearance, and older shelves");

@@ -716,13 +716,15 @@ public partial class MainWindow : Window
             {
                 case TextBox text: text.TextChanged += (_, _) => InvalidatePreview(); break;
                 case ComboBox choices: choices.SelectionChanged += (_, _) => InvalidatePreview(); break;
+                case RadioChoices radios: radios.SelectionChanged += (_, _) => InvalidatePreview(); break;
                 case CheckBox check: check.Click += (_, _) => InvalidatePreview(); break;
             }
             control.LostKeyboardFocus += (_, _) =>
             {
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
                 {
-                    if (!updating && editors.TryGetValue(field.Id, out var current) && current.Control == control)
+                    if (!updating && (control is not RadioChoices || !control.IsKeyboardFocusWithin) &&
+                        editors.TryGetValue(field.Id, out var current) && current.Control == control)
                         Run(() => CommitEditors());
                 }));
             };
@@ -731,6 +733,11 @@ public partial class MainWindow : Window
 
     private static (Control Control, Func<string?> Value) BuildEditor(Field field)
     {
+        if (field.Kind == "radio")
+        {
+            var radios = new RadioChoices(field);
+            return (radios, () => radios.Value);
+        }
         switch (field.Options.Length > 0 ? "choice" : field.Kind)
         {
             case "choice":
@@ -1577,8 +1584,10 @@ public partial class MainWindow : Window
         const string exactLabelOutput = "Compare the fictional label DEMO  04 exactly.";
         const string localRoutingOutput = "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.";
         const string freightRoutingOutput = "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.";
+        const string routineOutput = "Reference 000148\nPriority: Routine dispatch\nQueue: Standard lane.";
+        const string urgentOutput = "Reference 000148\nPriority: Urgent dispatch\nQueue: Expedited lane.";
         string[] compatibleTemplates =
-            ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing"];
+            ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing", "dispatch-priority"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1642,6 +1651,21 @@ public partial class MainWindow : Window
                 picker.SelectedItem is not Choice selection || selection != choices.Single(choice => choice.Id == route))
                 throw new InvalidOperationException("The migrated routing form lost its dropdown order, selected route, or reference.");
             return picker;
+        }
+
+        RadioChoices CheckPriority(string priority, string? reference)
+        {
+            var choices = new[] { new Choice("routine", "Routine dispatch"), new Choice("urgent", "Urgent dispatch") };
+            if (form?.Title != "Dispatch priority" || editors["priority"].Control is not RadioChoices radios ||
+                editors["reference"].Control is not TextBox || editors["reference"].Value() != reference)
+                throw new InvalidOperationException("The migrated priority form did not show radio choices and its expected reference.");
+            var buttons = radios.Items.OfType<RadioButton>().ToArray();
+            if (!buttons.Select(button => button.Tag).SequenceEqual(choices) ||
+                !buttons.Select(button => (button.Content as TextBlock)?.Text).SequenceEqual(choices.Select(choice => choice.Label)) ||
+                radios.Value != priority || buttons.Count(button => button.IsChecked == true) != 1 ||
+                buttons.Single(button => button.IsTabStop).Tag is not Choice entry || entry.Id != priority)
+                throw new InvalidOperationException("The radio labels, selection, or keyboard entry point did not match the priority field.");
+            return radios;
         }
 
         void ClickOutputAction(string label)
@@ -1724,6 +1748,7 @@ public partial class MainWindow : Window
             var savedEmailCopy = Path.Combine(temp.FullName, "dispatch-email.veraflow");
             var savedExactCopy = Path.Combine(temp.FullName, "exact-match-note.veraflow");
             var savedRoutingCopy = Path.Combine(temp.FullName, "dispatch-routing.veraflow");
+            var savedPriorityCopy = Path.Combine(temp.FullName, "dispatch-priority.veraflow");
             void AttemptSave(string target)
             {
                 smokeSaveCopyPath = target;
@@ -1861,6 +1886,42 @@ public partial class MainWindow : Window
             CheckRouting("freight", "000147");
             smokeClipboard = null;
             CopyReview(freightRoutingOutput);
+
+            var recentsBeforePriorityCopy = settings.Recent.ToArray();
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-priority");
+            CheckPriority("routine", reference: null);
+            ((TextBox)editors["reference"].Control).Text = "000148";
+            CopyReview(routineOutput);
+            var priority = CheckPriority("routine", "000148");
+            UpdateLayout();
+            var routine = priority.Items.OfType<RadioButton>().Single(button => button.IsChecked == true);
+            var other = new RadioChoices(form!.Fields.Single(field => field.Id == "priority"));
+            if (other.Items.OfType<RadioButton>().First().GroupName == routine.GroupName)
+                throw new InvalidOperationException("Independent radio fields shared a group.");
+            priority.IsEnabled = false;
+            if (priority.Items.OfType<RadioButton>().Any(button => button.IsEnabled))
+                throw new InvalidOperationException("Disabling the radio field left an option editable.");
+            priority.IsEnabled = true;
+            var source = PresentationSource.FromVisual(routine) ?? throw new InvalidOperationException("The radio buttons were not rendered.");
+            var nextChoice = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Right)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            };
+            routine.RaiseEvent(nextChoice);
+            if (!nextChoice.Handled || other.Value != "routine")
+                throw new InvalidOperationException("The radio arrow action failed or selected another field.");
+            CheckPriority("urgent", "000148");
+            CopyReview(urgentOutput);
+            AttemptSave(savedPriorityCopy);
+            if (HasPendingEdits() || !File.Exists(savedPriorityCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedPriorityCopy).SequenceEqual(recentsBeforePriorityCopy))
+                throw new InvalidOperationException("Saving Dispatch priority changed prior recents or lost its selection.");
+            var savedPriorityBytes = File.ReadAllBytes(savedPriorityCopy);
+            LoadPath(savedPriorityCopy);
+            CheckPriority("urgent", "000148");
+            smokeClipboard = null;
+            CopyReview(urgentOutput);
+
             var settingsWithTemplateCopies = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithTemplateCopies = settings.Recent.ToArray();
 
@@ -1941,6 +2002,7 @@ public partial class MainWindow : Window
                 !File.ReadAllBytes(savedEmailCopy).SequenceEqual(savedEmailBytes) ||
                 !File.ReadAllBytes(savedExactCopy).SequenceEqual(savedExactBytes) ||
                 !File.ReadAllBytes(savedRoutingCopy).SequenceEqual(savedRoutingBytes) ||
+                !File.ReadAllBytes(savedPriorityCopy).SequenceEqual(savedPriorityBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -1972,6 +2034,12 @@ public partial class MainWindow : Window
                 savedRouting.Fields.Single(field => field.Id == "reference").Value != "000147" ||
                 savedRoutingEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != freightRoutingOutput)
                 throw new InvalidOperationException("The standalone routing copy lost its values or output after rollback.");
+            var savedPriorityEngine = new FormEngine(Chinese);
+            var savedPriority = savedPriorityEngine.Send(new { action = "open", content = Files.Read(savedPriorityCopy), name = "Dispatch priority" }).Form;
+            if (savedPriority?.Fields.Single(field => field.Id == "priority") is not { Kind: "radio", Value: "urgent" } ||
+                savedPriority.Fields.Single(field => field.Id == "reference").Value != "000148" ||
+                savedPriorityEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != urgentOutput)
+                throw new InvalidOperationException("The standalone priority copy lost its values or output after rollback.");
 
             ImportDesktopLibrary(libraryPath);
             CheckAppearance(this, imported: true);
@@ -1989,6 +2057,8 @@ public partial class MainWindow : Window
             CopyReview("Dispatch 000042 to North Depot.");
             ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-routing");
             CheckRouting("local", reference: null);
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-priority");
+            CheckPriority("routine", reference: null);
         }
         finally
         {
