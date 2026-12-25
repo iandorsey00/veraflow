@@ -29,24 +29,7 @@ struct FormsView: View {
             if let form = model.form {
                 document(form)
             } else {
-                NavigationSplitView {
-                    sidebar
-                        .navigationSplitViewColumnWidth(min: 190, ideal: 235, max: 310)
-                } detail: {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Forms").font(.system(size: 32, weight: .semibold))
-                        Text("Open a VeraFlow form to review its fields and prepare answers.")
-                            .foregroundStyle(.secondary)
-                        Button("Open Form…", action: model.chooseForm)
-                            .buttonStyle(.borderedProminent)
-                        Button("Open App Record…", action: model.chooseAppRecord)
-                        Button("New App Record…", action: model.chooseNewAppRecord)
-                        Spacer()
-                    }
-                    .padding(28)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
-                .navigationSplitViewStyle(.balanced)
+                welcome
             }
         }
         .background(paneBackground)
@@ -79,6 +62,29 @@ struct FormsView: View {
             Button("OK", role: .cancel) { model.problem = nil }
         } message: {
             Text(model.problem ?? "")
+        }
+    }
+
+    private var welcome: some View {
+        HStack(spacing: 0) {
+            sidebar.frame(width: 235)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Forms")
+                        .font(.system(size: 32, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Open a VeraFlow form to review its fields and prepare answers.")
+                        .foregroundStyle(.secondary)
+                    Button("Open Form…", action: model.chooseForm)
+                        .buttonStyle(.borderedProminent)
+                    Button("Open App Record…", action: model.chooseAppRecord)
+                    Button("New App Record…", action: model.chooseNewAppRecord)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(28)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
