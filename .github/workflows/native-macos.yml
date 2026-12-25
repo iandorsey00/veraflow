@@ -8,7 +8,9 @@ on:
       - "src/core/**"
       - "src/locales/**"
       - "src-tauri/icons/icon.icns"
+      - "examples/apps/**"
       - "examples/source/**"
+      - "tests/native-app-record.test.ts"
       - "package-lock.json"
       - ".github/workflows/native-macos.yml"
   workflow_dispatch:
@@ -38,7 +40,7 @@ jobs:
       - run: npm ci
       - name: Check the shared bridge and JavaScriptCore
         run: |
-          node --import tsx --test tests/macos-bridge.test.ts
+          node --import tsx --test tests/macos-bridge.test.ts tests/native-app-record.test.ts
           ./apps/macos/test.sh
       - name: Build and verify the macOS preview bundle
         run: |
