@@ -33,6 +33,36 @@ permissions:
   contents: read
 
 jobs:
+  managed-preview:
+    name: Managed App acceptance (Apple Silicon)
+    if: github.ref_name == 'codex/managed-mac-apps' && github.event_name == 'push' && inputs.lane == ''
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Rehearse managed App and existing native workflows
+        run: |
+          xcodebuild -version
+          ./apps/macos/test.sh
+      - name: Build and verify the managed App preview
+        run: |
+          ./apps/macos/build.sh
+          app="apps/macos/.build/VeraFlow Swift.app"
+          test "$(xcrun lipo -archs "$app/Contents/MacOS/VeraFlowMac")" = arm64
+          codesign --verify --strict "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-Managed-Mac-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-Managed-Mac-arm64
+          path: ${{ runner.temp }}/VeraFlow-Managed-Mac-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
+
   dispatch-acceptance:
     name: Native acceptance (Intel macOS)
     if: inputs.lane != 'preview'

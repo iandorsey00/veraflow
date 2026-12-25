@@ -155,7 +155,9 @@ struct ManagedAppsView: View {
             Spacer()
             if model.form != nil {
                 Menu {
-                    Button(action: model.exportRecord) {
+                    Button {
+                        model.exportRecord()
+                    } label: {
                         Label("Export Record…", systemImage: "square.and.arrow.up")
                     }
                 } label: {
@@ -216,7 +218,7 @@ struct ManagedAppsView: View {
             if let primary {
                 card(primary, prominent: primary.kind == .create)
             }
-            LazyVGrid(columns: WorkbenchStyle.actionGrid, alignment: .leading, spacing: 14) {
+            WorkbenchTwoColumnCards {
                 ForEach(Array(experience.home.cards.dropFirst()), id: \.id) { action in card(action) }
             }
             if !recent.isEmpty {
@@ -251,7 +253,7 @@ struct ManagedAppsView: View {
                     Text("No records yet").font(.title3.weight(.semibold))
                     Text("Start a record from Home or bring in a portable copy.").foregroundStyle(.secondary)
                     HStack {
-                        Button("Go to Home", action: model.showHome).buttonStyle(.borderedProminent)
+                        Button("Go to Home") { model.showHome() }.buttonStyle(.borderedProminent)
                         Button("Import Record…") { model.chooseRecordToImport(in: workspace.id) }
                     }
                     .padding(.top, 4)
@@ -314,7 +316,7 @@ struct ManagedAppsView: View {
             WorkbenchHeading(title: workspace.label, summary: model.record?.subtitle ?? design.summary, icon: design.icon)
             recordStatus(remaining: remaining)
             if !design.links.isEmpty {
-                LazyVGrid(columns: WorkbenchStyle.actionGrid, alignment: .leading, spacing: 12) {
+                WorkbenchTwoColumnCards {
                     ForEach(design.links, id: \.id) { link in
                         WorkbenchCard(title: link.title, summary: model.layout(link.workspace)?.summary,
                                       icon: link.icon, compact: true) {
@@ -354,7 +356,7 @@ struct ManagedAppsView: View {
             if model.saveProblem != nil {
                 Label("Draft could not be saved", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
-                Button("Retry", action: model.retrySave).controlSize(.small)
+                Button("Retry") { model.retrySave() }.controlSize(.small)
             } else {
                 Label("Saved on this Mac", systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
@@ -458,7 +460,10 @@ struct ManagedAppsView: View {
     @ViewBuilder
     private func outputSelection(_ form: FormSnapshot) -> some View {
         if form.outputs.count > 1 {
-            Picker("Output", selection: Binding(get: { form.outputId ?? "" }, set: model.selectOutput)) {
+            Picker("Output", selection: Binding(
+                get: { form.outputId ?? "" },
+                set: { value in model.selectOutput(value) }
+            )) {
                 ForEach(form.outputs) { output in Text(output.label).tag(output.id) }
             }
         } else if let first = form.outputs.first {
@@ -468,9 +473,9 @@ struct ManagedAppsView: View {
 
     private var outputButtons: some View {
         HStack(spacing: 10) {
-            Button("Prepare Output", action: model.prepareOutput)
+            Button("Prepare Output") { model.prepareOutput() }
                 .buttonStyle(.borderedProminent)
-            if model.output != nil { Button("Copy", action: model.copyOutput) }
+            if model.output != nil { Button("Copy") { model.copyOutput() } }
         }
     }
 }
@@ -496,6 +501,23 @@ private struct WorkbenchHeading: View {
             Spacer(minLength: 0)
         }
         .padding(.bottom, 4)
+    }
+}
+
+private struct WorkbenchTwoColumnCards<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2),
+                      alignment: .leading, spacing: 14) { content }
+                .frame(minWidth: 490)
+            VStack(spacing: 14) { content }
+        }
     }
 }
 
