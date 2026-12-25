@@ -45,3 +45,5 @@ npm ci
 ```
 
 The app is published to `apps\windows\.build\win-x64`. Use `-Runtime win-arm64` for a Windows on Arm package. Run `-Smoke` on a machine matching the selected architecture.
+
+Set `VERAFLOW_DISPATCH_INPUT` to the absolute path of a fictional CLI-created Dispatch Record with the reference, contact, destination, and package count filled in. Set `VERAFLOW_DISPATCH_OUTPUT` to the absolute path of a new `.json` file to retain the copy made by the Windows Save Copy button for CLI verification. Without these variables, the smoke test uses the checked-in Dispatch Record and saves its copy in a temporary directory.

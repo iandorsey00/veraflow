@@ -22,7 +22,12 @@ public partial class App : Application
             {
                 window.Loaded += (_, _) =>
                 {
-                    try { window.Smoke(e.Args[1]); Shutdown(0); }
+                    try
+                    {
+                        window.Smoke(e.Args[1], Environment.GetEnvironmentVariable("VERAFLOW_DISPATCH_INPUT"),
+                            Environment.GetEnvironmentVariable("VERAFLOW_DISPATCH_OUTPUT"));
+                        Shutdown(0);
+                    }
                     catch (Exception error) { ReportSmokeFailure(error); Shutdown(1); }
                 };
             }
