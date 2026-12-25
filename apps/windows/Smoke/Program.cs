@@ -201,11 +201,12 @@ var migration = Send(new { action = "desktop-library-prepare", content = desktop
 const string shipmentId = "VF-22222222-2222-4222-8222-222222222222";
 const string gateSnippetId = "VF-33333333-3333-4333-8333-333333333333";
 const string handoffSnippetId = "VF-66666666-6666-4666-8666-666666666666";
-Check(migration.Migration!.Skipped == 1 && migration.Migration.Records is { Length: 2 } &&
+Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Length: 2 } &&
     migration.Migration.Records.Any(item => item.Id == shipmentId && item is
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
-    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note" }), "Desktop import lost a supported template or accepted the email.");
+    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email" }),
+    "Desktop import lost a compatible template, email draft, or Workspace record.");
 Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
     new(handoffSnippetId, "Dispatch handoff", "Fulfillment / Dispatch workspace"),
@@ -214,35 +215,50 @@ Check(migration.Migration.Preferences is { Theme: "DARK", HideLivePreview: true 
     "Desktop import lost its supported appearance preferences.");
 var shelf = migration.Content!;
 var restored = Send(new { action = "desktop-library-browse", content = shelf }).Migration!;
-Check(restored.Skipped == 1 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
+Check(restored.Skipped == 0 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
     restored.Records!.SequenceEqual(migration.Migration.Records!) &&
     restored.Snippets!.SequenceEqual(migration.Migration.Snippets!) && restored.Preferences == migration.Migration.Preferences &&
     !shelf.Contains("000099"),
     "The shelf changed its inventory or retained saved template responses.");
 using var shelfJson = JsonDocument.Parse(shelf);
-Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 4, "An appearance import used the wrong shelf version.");
+Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 5, "An email draft import used the wrong shelf version.");
+var olderTemplates = shelfJson.RootElement.GetProperty("templates").EnumerateArray().Where(template =>
+    template.GetProperty("id").GetString() is "legacy-packing-slip" or "dispatch-note").ToArray();
+var legacySummaries = restored.Templates.Where(template => template.Id is "legacy-packing-slip" or "dispatch-note");
 var v1Shelf = JsonSerializer.Serialize(new {
     format = shelfJson.RootElement.GetProperty("format").GetString(),
     version = 1,
-    templates = shelfJson.RootElement.GetProperty("templates"),
+    templates = olderTemplates,
     skipped = 1,
 });
 var v1 = Send(new { action = "desktop-library-browse", content = v1Shelf }).Migration!;
-Check(v1.Templates.SequenceEqual(restored.Templates) && (v1.Records?.Length ?? 0) == 0 &&
+Check(v1.Templates.SequenceEqual(legacySummaries) && (v1.Records?.Length ?? 0) == 0 &&
     (v1.Snippets?.Length ?? 0) == 0 && v1.Preferences is { Theme: null, HideLivePreview: null },
     "A version 1 shelf stopped opening or supplied appearance preferences.");
 var workspace = shelfJson.RootElement.GetProperty("workspace");
 var v2Shelf = JsonSerializer.Serialize(new {
     format = shelfJson.RootElement.GetProperty("format").GetString(),
     version = 2,
-    templates = shelfJson.RootElement.GetProperty("templates"),
+    templates = olderTemplates,
     skipped = 1,
     workspace = new { folders = workspace.GetProperty("folders"), tables = workspace.GetProperty("tables") },
 });
 var v2 = Send(new { action = "desktop-library-browse", content = v2Shelf }).Migration!;
-Check(v2.Templates.SequenceEqual(restored.Templates) && v2.Records!.SequenceEqual(restored.Records!) &&
+Check(v2.Templates.SequenceEqual(legacySummaries) && v2.Records!.SequenceEqual(restored.Records!) &&
     (v2.Snippets?.Length ?? 0) == 0 && v2.Preferences is { Theme: null, HideLivePreview: null },
     "A version 2 shelf stopped opening or supplied appearance preferences.");
+var v4Shelf = JsonSerializer.Serialize(new {
+    format = shelfJson.RootElement.GetProperty("format").GetString(),
+    version = 4,
+    templates = olderTemplates,
+    skipped = 1,
+    workspace,
+    preferences = shelfJson.RootElement.GetProperty("preferences"),
+});
+var v4 = Send(new { action = "desktop-library-browse", content = v4Shelf }).Migration!;
+Check(v4.Templates.SequenceEqual(legacySummaries) && v4.Records!.SequenceEqual(restored.Records!) &&
+    v4.Snippets!.SequenceEqual(restored.Snippets!) && v4.Preferences == restored.Preferences,
+    "A version 4 shelf lost its templates, records, snippets, or appearance preferences.");
 var appearanceOnly = Send(new {
     action = "desktop-library-prepare",
     content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
@@ -251,12 +267,41 @@ Check(appearanceOnly.Templates.Length == 0 && appearanceOnly.Preferences is { Th
     "A supported preferences-only library did not import.");
 Reject(new { action = "desktop-library-prepare", content = """{"version":1,"templates":[],"preferences":{}}""" },
     "A Desktop library with no compatible entries produced a shelf.");
-Reject(new { action = "desktop-library-template", content = shelf, id = "dispatch-email" }, "The skipped email was openable.");
+Reject(new { action = "desktop-library-template", content = v4Shelf, id = "dispatch-email" },
+    "A pre-email shelf exposed an email template.");
 var packing = Send(new { action = "desktop-library-template", content = shelf, id = "legacy-packing-slip" });
 Check(Open(packing.Content!).Fields.All(field => field.Value is null), "The packing slip reopened with values.");
 Send(new { action = "edit", values = Values(("reference", "000184"), ("destination", "North Depot")) });
 Check(Send(new { action = "prepare-output" }).Output!.ClipboardText == "Pack 000184 for North Depot.",
     "The migrated packing slip rendered differently.");
+var dispatch = Send(new { action = "desktop-library-template", content = shelf, id = "dispatch-email" });
+Check(Open(dispatch.Content!).Fields.Single() is { Id: "reference", Value: null }, "The migrated Dispatch email was not a blank form.");
+Check(Send(new { action = "edit", values = Values(("reference", "000042")) }).Form!.Fields.Single().NeedsCheck,
+    "The migrated Dispatch email lost its reference verification requirement.");
+Reject(new { action = "prepare-output" }, "An unverified imported email could be prepared.");
+Check(Send(new { action = "verify", field = "reference", value = "000042" }).Matched == true,
+    "The migrated Dispatch email could not be verified.");
+const string dispatchDraft = "To: dispatch@example.test\nCc: audit@example.test\nSubject: Dispatch 000042\n\n" +
+    "Your package 000042 has shipped.\nUse the north entrance.";
+var dispatchOutput = Send(new { action = "prepare-output" }).Output!;
+Check(dispatchOutput.ClipboardText == dispatchDraft && dispatchOutput.TextFile.Text == dispatchDraft &&
+    dispatchOutput.Sections.Select(section => section.Id).SequenceEqual(new[] { "to", "cc", "subject", "body" }) &&
+    dispatchOutput.Sections.Select(section => section.Label).SequenceEqual(new[] { "To", "Cc", "Subject", "Body" }),
+    "The migrated Dispatch email lost header order, address text, or body formatting.");
+var savedDispatch = Send(new { action = "save" });
+Check(Open(savedDispatch.Content!).Fields.Single() is { Value: "000042", Status: "verified" } &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == dispatchDraft,
+    "The saved Dispatch email lost the verified value or email draft formatting.");
+var dock = Send(new { action = "desktop-library-template", content = shelf, id = "dock-email" });
+Check(Open(dock.Content!).Fields.Single() is { Id: "bay", Value: null }, "The migrated Dock email was not a blank form.");
+Check(Send(new { action = "edit", values = Values(("bay", "4")) }).Form!.Fields.Single().NeedsCheck == false,
+    "The Dock email gained an unexpected verification requirement.");
+const string dockDraft = "Bcc: archive@example.test\nTo: warehouse@example.test\n\nBay 4 is ready.\nUse the north entrance.";
+var dockOutput = Send(new { action = "prepare-output" }).Output!;
+Check(dockOutput.ClipboardText == dockDraft && dockOutput.TextFile.Text == dockDraft &&
+    dockOutput.Sections.Select(section => section.Id).SequenceEqual(new[] { "bcc", "to", "body" }) &&
+    dockOutput.Sections.Select(section => section.Label).SequenceEqual(new[] { "Bcc", "To", "Body" }),
+    "The Dock email lost its addresses, custom header order, or subjectless draft text.");
 var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
 var shipmentForm = Open(shipment.Content!);
 Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
@@ -279,4 +324,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop template, record, literal snippet, and appearance migration with older shelves");
+Console.WriteLine("PASS Desktop template and email drafts, records, snippets, appearance, and older shelves");

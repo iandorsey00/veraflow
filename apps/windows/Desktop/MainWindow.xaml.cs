@@ -1569,6 +1569,8 @@ public partial class MainWindow : Window
         const string gateSnippetId = "VF-33333333-3333-4333-8333-333333333333";
         const string handoffSnippetId = "VF-66666666-6666-4666-8666-666666666666";
         const string handoffText = "Dispatch handoff — keep {{reference}} literal.\nUse bay 4.";
+        const string dispatchEmail = "To: dispatch@example.test\nCc: audit@example.test\nSubject: Dispatch 000042\n\n" +
+            "Your package 000042 has shipped.\nUse the north entrance.";
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1645,16 +1647,25 @@ public partial class MainWindow : Window
 
             desktopImport = new(shelfPath, engine);
             var savedCopy = Path.Combine(temp.FullName, "saved-copy.veraflow");
+            var savedEmailCopy = Path.Combine(temp.FullName, "dispatch-email.veraflow");
+            void AttemptSave(string target)
+            {
+                smokeSaveCopyPath = target;
+                Feedback("");
+                SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                smokeSaveCopyPath = null;
+            }
             ImportDesktopLibrary(libraryPath);
             var (_, migration) = new DesktopLibraryImport(shelfPath, engine).Browse();
-            if (!migration.Templates.Select(item => item.Id).SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note" }) ||
+            if (!migration.Templates.Select(item => item.Id)
+                    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email" }) ||
                 migration.Records is not { Length: 2 } records ||
                 !records.Any(item => item.Id == shipmentId && item.Name == "North Depot shipment") ||
                 migration.Snippets is not { Length: 2 } snippets ||
                 !snippets.Any(item => item.Id == gateSnippetId && item.Name == "Gate note" && item.Folder == "") ||
                 !snippets.Any(item => item.Id == handoffSnippetId && item.Name == "Dispatch handoff" &&
                     item.Folder == "Fulfillment / Dispatch workspace") ||
-                migration.Skipped != 1 || Status.Text != ImportSummary(migration) ||
+                migration.Skipped != 0 || Status.Text != ImportSummary(migration) ||
                 ImportDesktopMenu.IsEnabled || !OpenImportedTemplateMenu.IsEnabled ||
                 !OpenImportedRecordMenu.IsEnabled || !CopyImportedSnippetMenu.IsEnabled || !RollBackDesktopImportMenu.IsEnabled)
                 throw new InvalidOperationException("Desktop import did not persist the expected shelf and counts.");
@@ -1681,25 +1692,63 @@ public partial class MainWindow : Window
                 form.Fields.Any(field => field.Value is not null) || path is not null)
                 throw new InvalidOperationException("Opening an imported template did not start a clean local draft.");
 
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-email");
+            if (form?.Title != "Dispatch email" || form.Fields.Single() is not { Id: "reference", Value: null } ||
+                System.Text.Json.JsonSerializer.Serialize(settings) != originalSettings)
+                throw new InvalidOperationException("Opening the imported email did not start a clean independent draft.");
+            var previousClipboard = smokeClipboard;
+            ((TextBox)editors["reference"].Control).Text = "000042";
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (smokeClipboard != previousClipboard || !form.Fields.Single().NeedsCheck)
+                throw new InvalidOperationException("An unverified imported email could be copied.");
+            InteractWithNextDialog(dialog =>
+            {
+                var panel = (StackPanel)dialog.Content;
+                panel.Children.OfType<TextBox>().Single().Text = "000042";
+                panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(button => button.IsDefault)
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            });
+            editors["reference"].Verify!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (form?.Fields.Single().Status != "verified")
+                throw new InvalidOperationException("The imported email field could not be verified.");
+            Tabs.SelectedItem = OutputTab;
+            void ClickOutputAction(string label)
+            {
+                OutputPanel.Children.OfType<Button>().Concat(
+                    OutputPanel.Children.OfType<WrapPanel>().SelectMany(panel => panel.Children.OfType<Button>()))
+                    .Single(button => Equals(button.Content, label)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            ClickOutputAction(T("Prepare Output", "准备输出"));
+            if (output?.ClipboardText != dispatchEmail || output.TextFile.Text != dispatchEmail ||
+                !output.Sections.Select(section => section.Id).SequenceEqual(new[] { "to", "cc", "subject", "body" }))
+                throw new InvalidOperationException("The imported email prepared unexpected headers or draft text.");
+            ClickOutputAction(T("Copy Entire Output", "复制全部输出"));
+            if (smokeClipboard != dispatchEmail)
+                throw new InvalidOperationException("The full imported email draft did not copy as prepared.");
+            AttemptSave(savedEmailCopy);
+            if (HasPendingEdits() || !File.Exists(savedEmailCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedEmailCopy).SequenceEqual(originalRecents))
+                throw new InvalidOperationException("Saving the imported email changed previous recents or lost edits.");
+            var savedEmailBytes = File.ReadAllBytes(savedEmailCopy);
+            LoadPath(savedEmailCopy);
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (form?.Fields.Single() is not { Value: "000042", Status: "verified" } || smokeClipboard != dispatchEmail)
+                throw new InvalidOperationException("Reopening the saved email lost its verification or draft text.");
+            var settingsWithEmailCopy = System.Text.Json.JsonSerializer.Serialize(settings);
+            var recentsWithEmailCopy = settings.Recent.ToArray();
+
             ChooseFromShelf(OpenImportedRecordMenu, shipmentId);
             CheckAppearance(this, imported: true);
             if (form?.Title != "North Depot shipment" || editors["reference"].Value() != "000042" ||
                 editors["destination"].Value() != "North Depot" || path is not null ||
                 form.Instructions?.Contains("Dispatch manifest") != true || !form.Instructions.Contains("MN-0042") ||
-                System.Text.Json.JsonSerializer.Serialize(settings) != originalSettings)
+                System.Text.Json.JsonSerializer.Serialize(settings) != settingsWithEmailCopy)
                 throw new InvalidOperationException("Opening the imported record lost its values or changed the native settings.");
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard != "Dispatch 000042 to North Depot.")
                 throw new InvalidOperationException("The migrated record did not prepare its expected output.");
 
             ((TextBox)editors["destination"].Control).Text = "Fictional saved depot";
-            void AttemptSave(string target)
-            {
-                smokeSaveCopyPath = target;
-                Feedback("");
-                SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                smokeSaveCopyPath = null;
-            }
             AttemptSave(libraryPath);
             if (Status.Text.Length == 0 || !HasPendingEdits() || !File.ReadAllBytes(libraryPath).SequenceEqual(original))
                 throw new InvalidOperationException("Save Copy accepted the original Desktop library path.");
@@ -1710,7 +1759,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Save Copy overwrote an existing file.");
             AttemptSave(savedCopy);
             if (HasPendingEdits() || !File.Exists(savedCopy) ||
-                !settings.Recent.Where(recent => recent.Path != savedCopy).SequenceEqual(originalRecents))
+                !settings.Recent.Where(recent => recent.Path != savedCopy).SequenceEqual(recentsWithEmailCopy))
                 throw new InvalidOperationException("Saving an imported record copy changed the previous recent forms or lost edits.");
             var savedBytes = File.ReadAllBytes(savedCopy);
             var settingsBeforeRollback = System.Text.Json.JsonSerializer.Serialize(settings);
@@ -1753,6 +1802,7 @@ public partial class MainWindow : Window
             if (desktopImport.Exists || !ImportDesktopMenu.IsEnabled || OpenImportedTemplateMenu.IsEnabled ||
                 OpenImportedRecordMenu.IsEnabled || CopyImportedSnippetMenu.IsEnabled || RollBackDesktopImportMenu.IsEnabled ||
                 !File.ReadAllBytes(libraryPath).SequenceEqual(original) || !File.ReadAllBytes(savedCopy).SequenceEqual(savedBytes) ||
+                !File.ReadAllBytes(savedEmailCopy).SequenceEqual(savedEmailBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -1765,6 +1815,10 @@ public partial class MainWindow : Window
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard != "Dispatch 000042 to Pending fictional depot.")
                 throw new InvalidOperationException("The active record lost its pending edit after rollback.");
+            var savedEmailEngine = new FormEngine(Chinese);
+            savedEmailEngine.Send(new { action = "open", content = Files.Read(savedEmailCopy), name = "Dispatch email" });
+            if (savedEmailEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != dispatchEmail)
+                throw new InvalidOperationException("The saved email draft could not be prepared after rollback.");
         }
         finally
         {
