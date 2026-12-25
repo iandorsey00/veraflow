@@ -30,6 +30,7 @@ jobs:
           node scripts/native-dispatch-acceptance.mjs seed $env:VERAFLOW_DISPATCH_INPUT
           ./apps/windows/build.ps1 -Smoke
           node scripts/native-dispatch-acceptance.mjs check $env:VERAFLOW_DISPATCH_INPUT $env:VERAFLOW_DISPATCH_OUTPUT
+          Copy-Item LICENSE apps/windows/.build/win-x64/LICENSE
       - uses: actions/upload-artifact@v4
         with:
           name: VeraFlow-Native-Windows-x64

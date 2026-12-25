@@ -33,6 +33,7 @@ mac_zip='VeraFlow-Native-macOS-Intel.zip'
 unzip -tq "$bundle_dir/$windows_zip"
 cp -- "$mac_archive" "$bundle_dir/$mac_zip"
 printf '# VeraFlow native test candidate\n\n[Open the test instructions](docs/native-test-candidate.md).\n' > "$bundle_dir/README.md"
+install -Dm644 "$repo_dir/LICENSE" "$bundle_dir/LICENSE"
 install -Dm644 "$repo_dir/docs/native-test-candidate.md" "$bundle_dir/docs/native-test-candidate.md"
 install -Dm644 "$repo_dir/docs/native-library-migration.md" "$bundle_dir/docs/native-library-migration.md"
 install -Dm644 "$repo_dir/docs/signing.md" "$bundle_dir/docs/signing.md"
@@ -43,7 +44,7 @@ install -Dm644 "$repo_dir/examples/apps/dispatch.record.json" "$bundle_dir/examp
 (
   cd -- "$bundle_dir"
   printf 'Revision: %s\nWindows: %s\nmacOS: %s\n' "$revision" "$windows_image" "$mac_image" > BUILD.txt
-  sha256sum "$windows_zip" "$mac_zip" BUILD.txt README.md \
+  sha256sum "$windows_zip" "$mac_zip" BUILD.txt README.md LICENSE \
     docs/native-test-candidate.md docs/native-library-migration.md docs/signing.md \
     examples/migration/desktop-library.json examples/apps/dispatch.app.json \
     examples/apps/dispatch.record.json > SHA256SUMS.txt
