@@ -26,8 +26,8 @@ permissions:
 
 jobs:
   dispatch-acceptance:
-    name: Dispatch Record acceptance (hosted macOS)
-    runs-on: macos-latest
+    name: Native acceptance (Intel macOS)
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +36,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Check native Save Copy against the CLI
+      - name: Check native Dispatch and Desktop library migration
         run: |
           xcodebuild -version
           node --import tsx --test tests/desktop-library-migration.test.ts
@@ -50,11 +50,11 @@ jobs:
           ./apps/macos/build.sh
           app="apps/macos/.build/VeraFlow Swift.app"
           codesign --verify --strict "$app"
-          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-macOS-Dispatch-Acceptance.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-macOS-Intel-Acceptance.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: VeraFlow-macOS-Dispatch-Acceptance
-          path: ${{ runner.temp }}/VeraFlow-macOS-Dispatch-Acceptance.zip
+          name: VeraFlow-macOS-Intel-Acceptance
+          path: ${{ runner.temp }}/VeraFlow-macOS-Intel-Acceptance.zip
           if-no-files-found: error
           retention-days: 14
 
