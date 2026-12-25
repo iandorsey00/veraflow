@@ -11,6 +11,7 @@ struct DesktopMigrationTests {
     private let sealedOutput = "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch."
     private let quietOutput = "Reference 000152\nAlerts: Quiet mode\nHandoff: Log dispatch locally."
     private let alertOutput = "Reference 000152\nAlerts: Dispatch alerts enabled\nHandoff: Notify the next shift."
+    private let weightOutput = "Reference 000153\nWeight: 0012.50 kg\nAllowance: 0.50 kg"
 
     @Test func importsDesktopItemsAndRollsBackWithoutChangingUserFiles() throws {
         let environment = ProcessInfo.processInfo.environment
@@ -41,6 +42,7 @@ struct DesktopMigrationTests {
         let savedPriority = directory.appendingPathComponent("dispatch-priority.veraflow")
         let savedSeal = directory.appendingPathComponent("dispatch-seal.veraflow")
         let savedAlert = directory.appendingPathComponent("dispatch-alert.veraflow")
+        let savedWeight = directory.appendingPathComponent("dispatch-weight.veraflow")
         let savedRecord = directory.appendingPathComponent("dispatch-record.veraflow")
         let recordID = "VF-22222222-2222-4222-8222-222222222222"
         let southRecordID = "VF-55555555-5555-4555-8555-555555555555"
@@ -75,11 +77,11 @@ struct DesktopMigrationTests {
         #expect(result.skipped == 0)
         #expect(result.templates.map(\.id) == [
             "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
-            "dispatch-routing", "dispatch-priority", "dispatch-seal", "dispatch-alert",
+            "dispatch-routing", "dispatch-priority", "dispatch-seal", "dispatch-alert", "dispatch-weight",
         ])
         #expect(result.templates.map(\.name) == [
             "Packing slip", "Dispatch note", "Dispatch email", "Dock email", "Exact-match note", "Dispatch routing",
-            "Dispatch priority", "Dispatch seal", "Dispatch alert",
+            "Dispatch priority", "Dispatch seal", "Dispatch alert", "Dispatch weight",
         ])
         #expect(result.templates.allSatisfy { $0.folder == "Dispatch" })
         let workspacePath = "Fulfillment / Dispatch workspace"
@@ -111,6 +113,7 @@ struct DesktopMigrationTests {
         #expect(snapshotText.contains("dispatch-priority"))
         #expect(snapshotText.contains("dispatch-seal"))
         #expect(snapshotText.contains("dispatch-alert"))
+        #expect(snapshotText.contains("dispatch-weight"))
         let snapshotJSON = try #require(JSONSerialization.jsonObject(with: originalSnapshot) as? [String: Any])
         #expect(snapshotJSON["version"] as? Int == 6)
         let displaySettings = try #require(snapshotJSON["preferences"] as? [String: Any])
@@ -190,6 +193,10 @@ struct DesktopMigrationTests {
         saveDestination = savedAlert
         try #require(reopened.saveCopy())
 
+        try exerciseDispatchWeight(reopened, clipboard: clipboard)
+        saveDestination = savedWeight
+        try #require(reopened.saveCopy())
+
         try renderImportedDispatchNote(reopened)
         saveDestination = savedDispatchNote
         try #require(reopened.saveCopy())
@@ -255,7 +262,8 @@ struct DesktopMigrationTests {
         #expect(exportedOutput?.clipboardText == "Dispatch 000042 to East Depot.")
         let savedFiles = [
             savedDispatchNote, savedTemplate, savedRecord, savedDraftText,
-            savedDispatchEmail, savedDockEmail, savedExactNote, savedRouting, savedPriority, savedSeal, savedAlert,
+            savedDispatchEmail, savedDockEmail, savedExactNote, savedRouting, savedPriority,
+            savedSeal, savedAlert, savedWeight,
         ]
         let savedBytes = try savedFiles.map { try Data(contentsOf: $0) }
 
@@ -330,6 +338,12 @@ struct DesktopMigrationTests {
         #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == "000152")
         afterRollback.copyCurrentOutput(to: clipboard)
         #expect(clipboard.string(forType: .string) == alertOutput)
+        afterRollback.open(savedWeight)
+        #expect(afterRollback.form?.title == "Dispatch weight")
+        #expect(afterRollback.form?.fields.map(\.id) == ["weight", "allowance", "reference"])
+        #expect(afterRollback.form?.fields.map(\.value) == ["0012.50", "0.50", "000153"])
+        afterRollback.copyCurrentOutput(to: clipboard)
+        #expect(clipboard.string(forType: .string) == weightOutput)
 
         let reimported = try #require(afterRollback.importDesktopLibrary(source))
         #expect(reimported.skipped == result.skipped)
@@ -351,6 +365,9 @@ struct DesktopMigrationTests {
         #expect(afterRollback.form?.title == "Dispatch alert")
         #expect(afterRollback.form?.fields.first(where: { $0.id == "alerts" })?.value == "false")
         #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
+        afterRollback.openImportedDesktopItem(.template, id: "dispatch-weight")
+        #expect(afterRollback.form?.title == "Dispatch weight")
+        #expect(afterRollback.form?.fields.map(\.value) == [nil, "0.50", nil])
         afterRollback.openImportedDesktopItem(.template, id: "exact-match-note")
         #expect(afterRollback.form?.title == "Exact-match note")
         #expect(afterRollback.form?.fields.first?.value == nil)
@@ -425,6 +442,48 @@ struct DesktopMigrationTests {
         try exerciseExactComparison(afterRollback, label: "DEMO  05", clipboard: clipboard)
         let exactNoteAfterReopening = try Data(contentsOf: savedExactNote)
         #expect(exactNoteAfterReopening == exactNoteBytes)
+    }
+
+    private func exerciseDispatchWeight(_ model: FormModel, clipboard: NSPasteboard) throws {
+        model.openImportedDesktopItem(.template, id: "dispatch-weight")
+        #expect(model.form?.title == "Dispatch weight")
+        #expect(model.form?.fields.map(\.id) == ["weight", "allowance", "reference"])
+        let weight = try #require(model.form?.fields.first(where: { $0.id == "weight" }))
+        let allowance = try #require(model.form?.fields.first(where: { $0.id == "allowance" }))
+        let reference = try #require(model.form?.fields.first(where: { $0.id == "reference" }))
+        #expect(weight.kind == "number")
+        #expect(!weight.optional)
+        #expect(weight.needsValue)
+        #expect(weight.value == nil)
+        #expect(allowance.kind == "number")
+        #expect(allowance.optional)
+        #expect(allowance.value == "0.50")
+        #expect(reference.value == nil)
+
+        let previousClipboard = clipboard.string(forType: .string)
+        model.draftValue("000153", for: reference)
+        model.copyCurrentOutput(to: clipboard)
+        #expect(model.form?.fields.first(where: { $0.id == "reference" })?.value == "000153")
+        #expect(model.preparedOutput == nil)
+        #expect(model.problem != nil)
+        #expect(clipboard.string(forType: .string) == previousClipboard)
+
+        model.problem = nil
+        model.draftValue("12kg", for: weight)
+        model.copyCurrentOutput(to: clipboard)
+        #expect(model.drafts[weight.id]?.text == "12kg")
+        #expect(model.drafts[weight.id]?.error != nil)
+        #expect(model.form?.fields.first?.value == nil)
+        #expect(model.preparedOutput == nil)
+        #expect(model.problem != nil)
+        #expect(clipboard.string(forType: .string) == previousClipboard)
+
+        model.draftValue("0012.50", for: weight)
+        model.copyCurrentOutput(to: clipboard)
+        #expect(model.drafts[weight.id] == nil)
+        #expect(model.form?.fields.first?.value == "0012.50")
+        #expect(model.preparedOutput?.clipboardText == weightOutput)
+        #expect(clipboard.string(forType: .string) == weightOutput)
     }
 
     private func exerciseDispatchAlert(_ model: FormModel, clipboard: NSPasteboard) throws {
