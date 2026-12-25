@@ -4,6 +4,9 @@ on:
     paths:
       - "apps/macos/**"
       - "scripts/build-macos-engine.mjs"
+      - "scripts/native-dispatch-acceptance.mjs"
+      - "scripts/veraflow"
+      - "src/cli*.ts"
       - "src/macos-bridge.ts"
       - "src/core/**"
       - "src/locales/**"
@@ -20,6 +23,38 @@ permissions:
   contents: read
 
 jobs:
+  dispatch-acceptance:
+    name: Dispatch Record acceptance (hosted macOS)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check native Save Copy against the CLI
+        run: |
+          xcodebuild -version
+          export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
+          export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
+          node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
+          ./apps/macos/test.sh
+          node scripts/native-dispatch-acceptance.mjs check "$VERAFLOW_DISPATCH_INPUT" "$VERAFLOW_DISPATCH_OUTPUT"
+      - name: Build the hosted acceptance app
+        run: |
+          ./apps/macos/build.sh
+          app="apps/macos/.build/VeraFlow Swift.app"
+          codesign --verify --strict "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-macOS-Dispatch-Acceptance.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-macOS-Dispatch-Acceptance
+          path: ${{ runner.temp }}/VeraFlow-macOS-Dispatch-Acceptance.zip
+          if-no-files-found: error
+          retention-days: 14
+
   preview:
     runs-on: xcode-27
     timeout-minutes: 20

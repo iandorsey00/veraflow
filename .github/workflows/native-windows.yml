@@ -6,6 +6,9 @@ on:
     paths:
       - "apps/windows/**"
       - "scripts/build-windows-engine.mjs"
+      - "scripts/native-dispatch-acceptance.mjs"
+      - "scripts/veraflow"
+      - "src/cli*.ts"
       - "src/core/**"
       - "src/locales/**"
       - "src-tauri/icons/icon.ico"
@@ -18,6 +21,9 @@ on:
     paths:
       - "apps/windows/**"
       - "scripts/build-windows-engine.mjs"
+      - "scripts/native-dispatch-acceptance.mjs"
+      - "scripts/veraflow"
+      - "src/cli*.ts"
       - "src/core/**"
       - "src/locales/**"
       - "src-tauri/icons/icon.ico"
@@ -48,7 +54,13 @@ jobs:
       - run: node --import tsx --test tests/native-app-record.test.ts
       - name: Build and run the native Windows preview
         shell: pwsh
-        run: ./apps/windows/build.ps1 -Smoke
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:VERAFLOW_DISPATCH_INPUT = Join-Path $env:RUNNER_TEMP 'dispatch-cli.record.json'
+          $env:VERAFLOW_DISPATCH_OUTPUT = Join-Path $env:RUNNER_TEMP 'dispatch-windows.record.json'
+          node scripts/native-dispatch-acceptance.mjs seed $env:VERAFLOW_DISPATCH_INPUT
+          ./apps/windows/build.ps1 -Smoke
+          node scripts/native-dispatch-acceptance.mjs check $env:VERAFLOW_DISPATCH_INPUT $env:VERAFLOW_DISPATCH_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: VeraFlow-Native-Windows-x64
