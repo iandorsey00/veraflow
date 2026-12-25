@@ -79,7 +79,7 @@ struct VeraFlowMacApp: App {
                         .disabled(!model.hasDesktopImport)
                     Button("Copy Imported Snippet…", action: model.chooseImportedDesktopSnippet)
                         .disabled(!model.hasDesktopImport)
-                    Button("Roll Back Desktop Import…", action: model.confirmDesktopImportRollback)
+                    Button("Roll Back Desktop Import…") { model.confirmDesktopImportRollback() }
                         .disabled(!model.hasDesktopImport)
                     Divider()
                     Button(action: model.closeForm) {
