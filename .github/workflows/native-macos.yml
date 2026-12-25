@@ -10,6 +10,7 @@ on:
       - "src-tauri/icons/icon.icns"
       - "examples/apps/**"
       - "examples/source/**"
+      - "tests/macos-bridge.test.ts"
       - "tests/native-app-record.test.ts"
       - "package-lock.json"
       - ".github/workflows/native-macos.yml"

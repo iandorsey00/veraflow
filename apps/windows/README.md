@@ -4,7 +4,7 @@ The native Windows preview shares VeraFlow’s source language and record engine
 
 ## Try the preview
 
-Download **VeraFlow-Native-Windows-x64** from the latest successful [native Windows branch build](https://github.com/iandorsey00/veraflow/actions/workflows/native-windows.yml?query=branch%3Acodex%2Fwindows-native) to try the layout described here. Extract the entire ZIP and run **VeraFlow.Windows.exe**. This is an unsigned, self-contained preview for x64 Windows. Keep the files from the ZIP together. An installed copy of VeraFlow Desktop can run alongside it. [Published v0.1.0 preview](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0)
+Build this checkout to try App Records. The earlier unsigned x64 preview is available on GitHub. Extract the entire preview ZIP and run **VeraFlow.Windows.exe**. Keep the application files together. An installed copy of VeraFlow Desktop can run alongside the preview. [Build from source](#build-from-source) · [Published v0.1.0 preview](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0)
 
 - Open `.veraflow`, `.vf`, `.csv`, `.json`, or `.json5` with **Ctrl+O** or by dropping a file into the window. Use **Ctrl+S** to save a prefilled copy.
 - Fill and verify a record under **Review**. The preview pane appears beside the fields in a wide window and opens below them with **Show Preview** in a narrow window. It highlights placeholders for missing required answers and refreshes when you finish editing a field. Once the output passes verification, use **Copy Output** or **Ctrl+Enter** to copy it, or use the preview to copy sections and export text. **Guided Entry** transfers answers one at a time.
