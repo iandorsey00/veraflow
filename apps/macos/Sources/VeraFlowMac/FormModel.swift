@@ -12,6 +12,8 @@ struct FieldDraft {
 
 @MainActor
 final class FormModel: ObservableObject {
+    typealias SaveDestinationPicker = @MainActor (String, UTType) -> URL?
+
     @Published private(set) var form: FormSnapshot?
     @Published private(set) var preparedOutput: PreparedOutput?
     @Published private(set) var outputPreview: OutputPreview?
@@ -26,15 +28,21 @@ final class FormModel: ObservableObject {
     @Published var notice: String?
 
     private let preferences: UserDefaults
+    private let pickSaveDestination: SaveDestinationPicker
     private static let recentKey = "recentFormPaths"
     private static let recentTitleKey = "recentFormTitles"
     private static let recentLimit = 12
     private var engine: FormEngine?
     private var outputPreviewVisible = false
 
-    init(preferences: UserDefaults = .standard, engine: FormEngine? = nil) {
+    init(
+        preferences: UserDefaults = .standard,
+        engine: FormEngine? = nil,
+        pickSaveDestination: SaveDestinationPicker? = nil
+    ) {
         self.preferences = preferences
         self.engine = engine
+        self.pickSaveDestination = pickSaveDestination ?? Self.showSavePanel
         let paths = preferences.stringArray(forKey: Self.recentKey) ?? []
         var seen = Set<String>()
         var files: [URL] = []
@@ -424,12 +432,16 @@ final class FormModel: ObservableObject {
         form = snapshot
     }
 
-    private func saveFile(text: String, filename: String, type: UTType) throws -> URL? {
+    private static func showSavePanel(filename: String, type: UTType) -> URL? {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = filename
         panel.allowedContentTypes = [type]
         panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func saveFile(text: String, filename: String, type: UTType) throws -> URL? {
+        guard let url = pickSaveDestination(filename, type) else { return nil }
         let file = url.standardizedFileURL
         guard file.pathExtension.lowercased() == (filename as NSString).pathExtension.lowercased() else {
             throw type == veraFlowForm ? FormError.unsupportedFile : FormError.saveFailed
