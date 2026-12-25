@@ -35,6 +35,7 @@ try {
                 $details = Get-Content -Raw $smokeLog
                 throw "The Windows UI smoke test exited with code $($app.ExitCode). ${details}"
             }
+            Write-Output "PASS Windows UI smoke, including Desktop library migration and rollback."
         }
         finally {
             Remove-Item -LiteralPath $smokeLog
