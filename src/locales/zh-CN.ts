@@ -71,7 +71,7 @@ export const zh: Record<keyof typeof en, string> = {
   destinationTimedOut: "目标未在限定时间内完成。",
   providerQuota: "Google Forms 限制了请求速率。后台进程将在稍后重试轮询。",
   providerConnectorUnavailable:
-    "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",
+    "请在核流的 integrations/forms-rest 目录安装依赖。",
   providerConnectorIncompatible:
     "请使用 VeraFlow Integrations v0.2.0 的 Forms REST 适配器，再重启工作进程。",
   providerInvalidAnswer: "Google Forms 答复未通过核流校验。请复核并更正答复。",

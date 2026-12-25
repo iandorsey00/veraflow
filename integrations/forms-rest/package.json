@@ -1,0 +1,13 @@
+{
+  "name": "veraflow-forms-rest",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "google-auth-library": "11.3.4"
+  }
+}

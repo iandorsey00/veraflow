@@ -6,26 +6,20 @@
 
 ## 设置与授权
 
-工作进程和命令行从核流源码运行。请使用 **v0.35.0**，相邻目录使用 **VeraFlow Integrations v0.2.0**。使用包含第 5.2 阶段修改的源码可运行 `workflow-doctor`，命令行也会自动查找工作进程。桌面版可打开工作流面板，仍需单独运行工作进程。持久工作区的配置见[操作指南](workflow-operations.zh-CN.md)。
-
-如果需要下载两个源码目录，请在没有同名目录的上一级目录中运行：
-
-```sh
-git clone --branch v0.35.0 https://github.com/iandorsey00/veraflow.git veraflow
-git clone --branch v0.2.0 https://github.com/iandorsey00/veraflow-integrations.git veraflow-integrations
-cd veraflow
-```
+工作进程和命令行从核流源码运行。源码中的 `integrations/forms-rest` 目录包含 Forms REST 适配器。桌面版可打开工作流面板，仍需单独运行工作进程。持久工作区的配置见[操作指南](workflow-operations.zh-CN.md)。
 
 1. 在你控制的 Google Cloud 项目中启用 **Google Forms API**。配置 OAuth 同意屏幕。如果项目使用 External Testing，请将账号加入测试用户。下载 **桌面应用** OAuth 客户端 JSON 并妥善保管。
-2. 使用 Node.js 24，两个源码目录应相邻。先停止旧的工作流进程，再从核流源码目录运行：
+2. 使用 Node.js 24。先停止旧的工作流进程，再从核流源码目录运行以下命令。
 
    ```sh
    npm ci
-   (cd ../veraflow-integrations/forms-rest && npm ci)
+   npm ci --prefix integrations/forms-rest
    scripts/veraflow workflow-worker
    ```
 
 3. 复用所选工作区中已有的连接。首次配置时，在工作进程所在的设备上用常用浏览器打开本机工作流地址。在 **Google Forms 连接** 中选择 **配置连接**，选择桌面 OAuth 客户端 JSON。选择 **连接 Google 账号**，通过 **在浏览器中继续使用 Google** 完成授权。返回工作流并选择 **测试连接**。需要浏览器自动化时再单独安装 Playwright Chromium。
+
+从相邻的 VeraFlow Integrations v0.2.0 源码目录升级时，请用同一个系统账号和工作区启动工作进程，以复用保存的连接。安装 `integrations/forms-rest` 内的适配器之前，工作进程可使用已安装的相邻适配器。
 
 适配器使用带 PKCE 和回环回调的 Google 桌面 OAuth，只申请 `drive.file`。客户端资料及刷新令牌保存在系统凭据存储中。本机数据库只保存连接 ID、表单与问题映射及工作流状态。授权有效时，后台进程重启后可自动续期。**断开当前会话** 会暂停轮询并保留凭据。**移除配置** 会删除核流的本机凭据。已有问卷仍关联原连接。可在 Google 账号中管理授权。 [Google 桌面 OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)
 

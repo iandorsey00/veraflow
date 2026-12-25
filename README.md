@@ -41,7 +41,7 @@ For recurring questionnaires, [local workflow automation](docs/workflow-automati
 
 For routine and remote use, see the [operating guide](docs/workflow-operations.md) for workspace setup, readiness, collection choices, and a reusable assistant handoff.
 
-Use Google Forms REST when a connected provider fits the task. Workflows uses the VeraFlow v0.35.0 source and Node.js 24, with adjacent VeraFlow Integrations v0.2.0 for Forms REST. Install Playwright Chromium separately for website automation. [Setup and manual Apps Script alternative](docs/questionnaire-connection.md)
+Use Google Forms REST when a connected provider fits the task. Workflows uses the VeraFlow source and Node.js 24, with optional Forms REST dependencies in `integrations/forms-rest`. Install Playwright Chromium separately for website automation. [Setup and manual Apps Script alternative](docs/questionnaire-connection.md)
 
 See [configurable destinations](docs/configurable-destinations.md) for configuration, authorization, and browser review.
 

@@ -241,7 +241,7 @@ const nextSteps: Record<string, string> = {
   "review-workspace-permissions":
     "Check that the state directory and database are private to the operator.",
   "check-adapter-setup":
-    "For Google Forms, check the adjacent VeraFlow Integrations v0.2.0 checkout and its Forms REST dependencies.",
+    "For Google Forms, run npm ci --prefix integrations/forms-rest from the VeraFlow checkout.",
   "start-worker":
     "Start veraflow workflow-worker for the selected workspace if you need Google Forms.",
   "check-worker-connection":

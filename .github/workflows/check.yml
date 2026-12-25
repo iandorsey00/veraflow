@@ -11,6 +11,27 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  google-integrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            integrations/package-lock.json
+            integrations/forms-rest/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix integrations
+      - run: npm ci --prefix integrations/forms-rest
+      - run: npm run --prefix integrations check
+      - run: npm run --prefix integrations check:contract -- --current
+      - run: npm test --prefix integrations/forms-rest
+      - run: node --import tsx --test tests/google-forms-rest.test.ts
+        env:
+          VERAFLOW_TEST_FORMS_REST: "1"
   desktop:
     strategy:
       fail-fast: false

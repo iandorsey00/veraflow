@@ -6,21 +6,38 @@ import {
   normalizeCollectionAnswer,
   readCollectionRequest,
 } from "../src/core/collection";
+import {
+  googleFormsInstallation,
+  googleFormsProvider,
+} from "../src/workflow/google-forms";
 
 const included = process.env.VERAFLOW_TEST_FORMS_REST === "1";
+const integration = new URL("../integrations/", import.meta.url);
+const adapter = new URL("forms-rest/index.mjs", integration);
+const requestFixture = new URL("examples/collection-request.json", integration);
+
+test(
+  "the worker loads the Forms adapter from this source checkout",
+  { skip: !included },
+  async () => {
+    assert.deepEqual(googleFormsInstallation(), {
+      status: "supported",
+      version: "0.2.0",
+    });
+    await assert.rejects(googleFormsProvider().configure("fictional", "{}"), {
+      message: "providerInvalidCredentials",
+    });
+  },
+);
 
 test(
   "official Forms wire mapping round-trips the existing eight-type native fixture",
   { skip: !included },
   async () => {
-    const sibling = new URL("../../veraflow-integrations/", import.meta.url);
     const { itemsFor, mappingFor, normalizeResponse, GoogleFormsRest } =
-      await import(new URL("forms-rest/index.mjs", sibling).href);
+      await import(adapter.href);
     const request = readCollectionRequest(
-      await readFile(
-        new URL("examples/collection-request.json", sibling),
-        "utf8",
-      ),
+      await readFile(requestFixture, "utf8"),
     );
     const items = itemsFor(request);
     const form = {
@@ -183,20 +200,9 @@ test(
   "Forms creation checkpoints the draft before batching and closure retains the response endpoint",
   { skip: !included },
   async () => {
-    const { GoogleFormsRest } = await import(
-      new URL(
-        "../../veraflow-integrations/forms-rest/index.mjs",
-        import.meta.url,
-      ).href
-    );
+    const { GoogleFormsRest } = await import(adapter.href);
     const request = readCollectionRequest(
-      await readFile(
-        new URL(
-          "../../veraflow-integrations/examples/collection-request.json",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
+      await readFile(requestFixture, "utf8"),
     );
     const workflowTitle = "Fictional employment intake / 就业信息采集示例";
     const form = {

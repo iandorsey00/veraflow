@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   createCollectionResponse,
   type CollectionRequest,
@@ -156,11 +157,13 @@ test("latest attempt follows claim order and full diagnostic JSON can be copied"
 
 function exportedResponse(request: CollectionRequest) {
   const checkout = process.env.VERAFLOW_INTEGRATIONS_TEST_CHECKOUT;
-  if (!checkout)
-    return JSON.stringify(createCollectionResponse(request, answers));
-  // Optional contract run through the separately maintained Apps Script adapter.
+  const fixture = checkout
+    ? resolve(checkout, "tests/helpers/google.cjs")
+    : fileURLToPath(
+        new URL("../../integrations/tests/helpers/google.cjs", import.meta.url),
+      );
   const require = createRequire(import.meta.url);
-  const { mockGoogle } = require(resolve(checkout, "tests/helpers/google.cjs"));
+  const { mockGoogle } = require(fixture);
   const { adapter, world } = mockGoogle();
   const result = adapter.ingestRequest(JSON.stringify(request));
   const form = world.forms.get(result.formId);
@@ -196,9 +199,7 @@ async function demoSetup(
   const dashboard = await startDashboard(db, worker, 0, provider);
   const signal = new AbortController();
   await testInfo.attach("local-workflow-mode", {
-    body: process.env.VERAFLOW_INTEGRATIONS_TEST_CHECKOUT
-      ? "Apps Script adapter with mocked Google services"
-      : "Native response fixture",
+    body: "Fictional questionnaire responses using local fixtures",
     contentType: "text/plain",
   });
   return {
