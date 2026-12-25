@@ -9,6 +9,8 @@ struct DesktopMigrationTests {
     private let freightOutput = "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4."
     private let urgentOutput = "Reference 000148\nPriority: Urgent dispatch\nQueue: Expedited lane."
     private let sealedOutput = "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch."
+    private let quietOutput = "Reference 000152\nAlerts: Quiet mode\nHandoff: Log dispatch locally."
+    private let alertOutput = "Reference 000152\nAlerts: Dispatch alerts enabled\nHandoff: Notify the next shift."
 
     @Test func importsDesktopItemsAndRollsBackWithoutChangingUserFiles() throws {
         let environment = ProcessInfo.processInfo.environment
@@ -38,6 +40,7 @@ struct DesktopMigrationTests {
         let savedRouting = directory.appendingPathComponent("dispatch-routing.veraflow")
         let savedPriority = directory.appendingPathComponent("dispatch-priority.veraflow")
         let savedSeal = directory.appendingPathComponent("dispatch-seal.veraflow")
+        let savedAlert = directory.appendingPathComponent("dispatch-alert.veraflow")
         let savedRecord = directory.appendingPathComponent("dispatch-record.veraflow")
         let recordID = "VF-22222222-2222-4222-8222-222222222222"
         let southRecordID = "VF-55555555-5555-4555-8555-555555555555"
@@ -72,11 +75,11 @@ struct DesktopMigrationTests {
         #expect(result.skipped == 0)
         #expect(result.templates.map(\.id) == [
             "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
-            "dispatch-routing", "dispatch-priority", "dispatch-seal",
+            "dispatch-routing", "dispatch-priority", "dispatch-seal", "dispatch-alert",
         ])
         #expect(result.templates.map(\.name) == [
             "Packing slip", "Dispatch note", "Dispatch email", "Dock email", "Exact-match note", "Dispatch routing",
-            "Dispatch priority", "Dispatch seal",
+            "Dispatch priority", "Dispatch seal", "Dispatch alert",
         ])
         #expect(result.templates.allSatisfy { $0.folder == "Dispatch" })
         let workspacePath = "Fulfillment / Dispatch workspace"
@@ -107,10 +110,28 @@ struct DesktopMigrationTests {
         #expect(snapshotText.contains("dispatch-routing"))
         #expect(snapshotText.contains("dispatch-priority"))
         #expect(snapshotText.contains("dispatch-seal"))
+        #expect(snapshotText.contains("dispatch-alert"))
         let snapshotJSON = try #require(JSONSerialization.jsonObject(with: originalSnapshot) as? [String: Any])
         #expect(snapshotJSON["version"] as? Int == 6)
         let displaySettings = try #require(snapshotJSON["preferences"] as? [String: Any])
         #expect(Set(displaySettings.keys) == Set(["theme", "hideLivePreview"]))
+        let v5IDs = ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email"]
+        let snapshotTemplates = try #require(snapshotJSON["templates"] as? [[String: Any]])
+        var versionFive = snapshotJSON
+        versionFive["version"] = 5
+        versionFive["skipped"] = 1
+        versionFive["templates"] = snapshotTemplates.filter { template in
+            guard let id = template["id"] as? String else { return false }
+            return v5IDs.contains(id)
+        }
+        let versionFiveData = try JSONSerialization.data(withJSONObject: versionFive)
+        let olderEngine = try FormEngine(engineURL: engineURL, chinese: false)
+        let olderImport = try #require(olderEngine.request("desktop-library-browse", [
+            "content": String(decoding: versionFiveData, as: UTF8.self),
+        ]).migration)
+        #expect(olderImport.templates.map(\.id) == v5IDs)
+        #expect(olderImport.skipped == 1)
+        #expect(olderImport.preferences == result.preferences)
         let mode = try #require(manager.attributesOfItem(atPath: snapshot.path)[.posixPermissions] as? NSNumber)
         #expect(mode.intValue & 0o777 == 0o600)
         #expect(model.importDesktopLibrary(source) == nil)
@@ -163,6 +184,10 @@ struct DesktopMigrationTests {
 
         try exerciseDispatchSeal(reopened, clipboard: clipboard)
         saveDestination = savedSeal
+        try #require(reopened.saveCopy())
+
+        try exerciseDispatchAlert(reopened, clipboard: clipboard)
+        saveDestination = savedAlert
         try #require(reopened.saveCopy())
 
         try renderImportedDispatchNote(reopened)
@@ -230,7 +255,7 @@ struct DesktopMigrationTests {
         #expect(exportedOutput?.clipboardText == "Dispatch 000042 to East Depot.")
         let savedFiles = [
             savedDispatchNote, savedTemplate, savedRecord, savedDraftText,
-            savedDispatchEmail, savedDockEmail, savedExactNote, savedRouting, savedPriority, savedSeal,
+            savedDispatchEmail, savedDockEmail, savedExactNote, savedRouting, savedPriority, savedSeal, savedAlert,
         ]
         let savedBytes = try savedFiles.map { try Data(contentsOf: $0) }
 
@@ -295,6 +320,16 @@ struct DesktopMigrationTests {
         #expect(afterRollback.recent == baselineRecents)
         #expect(afterRollback.recentTitle(for: baselineRecent) == baselineTitle)
         #expect(throws: FormError.self) { try afterRollback.importedDesktopMigration() }
+        afterRollback.open(savedAlert)
+        #expect(afterRollback.form?.title == "Dispatch alert")
+        #expect(afterRollback.form?.fields.map(\.id) == ["alerts", "reference"])
+        let reopenedAlert = try #require(afterRollback.form?.fields.first)
+        #expect(reopenedAlert.usesCheckbox)
+        #expect(reopenedAlert.booleanDefault == "false")
+        #expect(reopenedAlert.value == "true")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == "000152")
+        afterRollback.copyCurrentOutput(to: clipboard)
+        #expect(clipboard.string(forType: .string) == alertOutput)
 
         let reimported = try #require(afterRollback.importDesktopLibrary(source))
         #expect(reimported.skipped == result.skipped)
@@ -311,6 +346,10 @@ struct DesktopMigrationTests {
         afterRollback.openImportedDesktopItem(.template, id: "dispatch-seal")
         #expect(afterRollback.form?.title == "Dispatch seal")
         #expect(afterRollback.form?.fields.first(where: { $0.id == "sealed" })?.value == "false")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
+        afterRollback.openImportedDesktopItem(.template, id: "dispatch-alert")
+        #expect(afterRollback.form?.title == "Dispatch alert")
+        #expect(afterRollback.form?.fields.first(where: { $0.id == "alerts" })?.value == "false")
         #expect(afterRollback.form?.fields.first(where: { $0.id == "reference" })?.value == nil)
         afterRollback.openImportedDesktopItem(.template, id: "exact-match-note")
         #expect(afterRollback.form?.title == "Exact-match note")
@@ -386,6 +425,32 @@ struct DesktopMigrationTests {
         try exerciseExactComparison(afterRollback, label: "DEMO  05", clipboard: clipboard)
         let exactNoteAfterReopening = try Data(contentsOf: savedExactNote)
         #expect(exactNoteAfterReopening == exactNoteBytes)
+    }
+
+    private func exerciseDispatchAlert(_ model: FormModel, clipboard: NSPasteboard) throws {
+        model.openImportedDesktopItem(.template, id: "dispatch-alert")
+        #expect(model.form?.title == "Dispatch alert")
+        #expect(model.form?.fields.map(\.id) == ["alerts", "reference"])
+        let alerts = try #require(model.form?.fields.first(where: { $0.id == "alerts" }))
+        let reference = try #require(model.form?.fields.first(where: { $0.id == "reference" }))
+        #expect(alerts.kind == "boolean")
+        #expect(alerts.usesCheckbox)
+        #expect(alerts.booleanDefault == "false")
+        #expect(alerts.value == "false")
+        #expect(Set(alerts.options.map(\.id)) == Set(["true", "false"]))
+        #expect(reference.value == nil)
+
+        model.draftValue("000152", for: reference)
+        model.copyCurrentOutput(to: clipboard)
+        #expect(clipboard.string(forType: .string) == quietOutput)
+        for (value, expected) in [("true", alertOutput), ("false", quietOutput), ("true", alertOutput)] {
+            model.selectChoice(value, in: alerts)
+            #expect(model.form?.fields.first?.value == value)
+            #expect(model.preparedOutput == nil)
+            model.copyCurrentOutput(to: clipboard)
+            #expect(model.preparedOutput?.clipboardText == expected)
+            #expect(clipboard.string(forType: .string) == expected)
+        }
     }
 
     private func exerciseDispatchSeal(_ model: FormModel, clipboard: NSPasteboard) throws {
