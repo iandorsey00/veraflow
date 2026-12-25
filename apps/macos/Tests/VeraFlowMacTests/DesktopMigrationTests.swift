@@ -58,7 +58,9 @@ struct DesktopMigrationTests {
             engine: try FormEngine(engineURL: engineURL, chinese: false),
             desktopImportURL: snapshot
         ) { filename, type in
-            #expect(filename.hasSuffix(".veraflow") && type.conforms(to: .plainText))
+            #expect(filename.hasSuffix(".veraflow"))
+            // SwiftPM tests run outside the app bundle that declares the UTI conformance.
+            #expect(type.identifier == "com.veraflow.desktop.template")
             return savedCopy
         }
         #expect(reopened.hasDesktopImport)
