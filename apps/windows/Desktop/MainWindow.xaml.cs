@@ -1596,9 +1596,11 @@ public partial class MainWindow : Window
         const string urgentOutput = "Reference 000148\nPriority: Urgent dispatch\nQueue: Expedited lane.";
         const string sealPendingOutput = "Reference 000149\nSeal: Seal pending\nRelease: Hold for sealing.";
         const string sealAppliedOutput = "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch.";
+        const string alertsOffOutput = "Reference 000152\nAlerts: Quiet mode\nHandoff: Log dispatch locally.";
+        const string alertsOnOutput = "Reference 000152\nAlerts: Dispatch alerts enabled\nHandoff: Notify the next shift.";
         string[] compatibleTemplates =
             ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing",
-                "dispatch-priority", "dispatch-seal"];
+                "dispatch-priority", "dispatch-seal", "dispatch-alert"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1679,26 +1681,42 @@ public partial class MainWindow : Window
             return radios;
         }
 
-        CheckBox CheckSeal(bool applied, string? reference)
+        static CheckBox CheckBoolean(MainWindow window, string title, string field, bool selected, string? reference)
         {
-            if (form?.Title != "Dispatch seal" || editors["sealed"].Control is not CheckBox check ||
-                check.IsThreeState || check.IsChecked != applied ||
-                editors["sealed"].Value() != (applied ? "true" : "false") ||
-                editors["reference"].Control is not TextBox || editors["reference"].Value() != reference)
-                throw new InvalidOperationException("The migrated seal form lost its checkbox state or reference.");
+            if (window.form?.Title != title || window.editors[field].Control is not CheckBox check ||
+                check.IsThreeState || check.IsChecked != selected ||
+                window.editors[field].Value() != (selected ? "true" : "false") ||
+                window.editors["reference"].Control is not TextBox || window.editors["reference"].Value() != reference)
+                throw new InvalidOperationException($"{title} lost its checkbox state or reference.");
             return check;
+        }
+
+        CheckBox CheckSeal(bool applied, string? reference) =>
+            CheckBoolean(this, "Dispatch seal", "sealed", applied, reference);
+
+        CheckBox CheckAlert(bool enabled, string? reference) =>
+            CheckBoolean(this, "Dispatch alert", "alerts", enabled, reference);
+
+        void ToggleCheckbox(CheckBox check)
+        {
+            var peer = new CheckBoxAutomationPeer(check);
+            if (peer.GetPattern(PatternInterface.Toggle) is not IToggleProvider toggle)
+                throw new InvalidOperationException("The checkbox did not expose a native toggle.");
+            toggle.Toggle();
+            if (!previewNeedsCommit || output is not null)
+                throw new InvalidOperationException("Toggling the checkbox kept stale output available.");
         }
 
         void ToggleSeal(bool current)
         {
-            var check = CheckSeal(current, "000149");
-            var peer = new CheckBoxAutomationPeer(check);
-            if (peer.GetPattern(PatternInterface.Toggle) is not IToggleProvider toggle)
-                throw new InvalidOperationException("The seal checkbox did not expose a native toggle.");
-            toggle.Toggle();
-            if (!previewNeedsCommit || output is not null)
-                throw new InvalidOperationException("Toggling the checkbox kept stale output available.");
+            ToggleCheckbox(CheckSeal(current, "000149"));
             CheckSeal(!current, "000149");
+        }
+
+        void ToggleAlert(bool current)
+        {
+            ToggleCheckbox(CheckAlert(current, "000152"));
+            CheckAlert(!current, "000152");
         }
 
         void ClickOutputAction(string label)
@@ -1758,14 +1776,15 @@ public partial class MainWindow : Window
             var baselinePath = Path.Combine(temp.FullName, "settings.json");
             settings.Save(baselinePath);
             var baselineBytes = File.ReadAllBytes(baselinePath);
-            void CheckReopenedAppearance(string path, bool imported)
+            void CheckReopenedAppearance(string path, bool imported, string? formPath = null, Action<MainWindow>? checkForm = null)
             {
                 var reopened = new MainWindow(true, baselinePath, path);
                 try
                 {
-                    reopened.LoadPath(formFixture);
+                    reopened.LoadPath(formPath ?? formFixture);
                     CheckAppearance(reopened, imported);
                     CheckShelfMenus(reopened, available: File.Exists(path));
+                    checkForm?.Invoke(reopened);
                 }
                 finally { reopened.Close(); }
             }
@@ -1783,6 +1802,7 @@ public partial class MainWindow : Window
             var savedRoutingCopy = Path.Combine(temp.FullName, "dispatch-routing.veraflow");
             var savedPriorityCopy = Path.Combine(temp.FullName, "dispatch-priority.veraflow");
             var savedSealCopy = Path.Combine(temp.FullName, "dispatch-seal.veraflow");
+            var savedAlertCopy = Path.Combine(temp.FullName, "dispatch-alert.veraflow");
             void AttemptSave(string target)
             {
                 smokeSaveCopyPath = target;
@@ -1982,6 +2002,26 @@ public partial class MainWindow : Window
             smokeClipboard = null;
             CopyReview(sealAppliedOutput);
 
+            var recentsBeforeAlertCopy = settings.Recent.ToArray();
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-alert");
+            CheckAlert(enabled: false, reference: null);
+            var alert = form!.Fields.Single(field => field.Id == "alerts");
+            if (alert is not { Kind: "boolean", DefaultValue: "false", Optional: false })
+                throw new InvalidOperationException("The migrated Dispatch alert lost its explicit off default.");
+            ((TextBox)editors["reference"].Control).Text = "000152";
+            CopyReview(alertsOffOutput);
+            ToggleAlert(current: false);
+            CopyReview(alertsOnOutput);
+            ToggleAlert(current: true);
+            CopyReview(alertsOffOutput);
+            ToggleAlert(current: false);
+            CopyReview(alertsOnOutput);
+            AttemptSave(savedAlertCopy);
+            if (HasPendingEdits() || !File.Exists(savedAlertCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedAlertCopy).SequenceEqual(recentsBeforeAlertCopy))
+                throw new InvalidOperationException("Saving Dispatch alert changed prior recents or lost its on state.");
+            var savedAlertBytes = File.ReadAllBytes(savedAlertCopy);
+
             var settingsWithTemplateCopies = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithTemplateCopies = settings.Recent.ToArray();
 
@@ -2055,7 +2095,13 @@ public partial class MainWindow : Window
             CheckAppearance(this, imported: true);
             RollBack(confirm: true);
             CheckAppearance(this, imported: false);
-            CheckReopenedAppearance(shelfPath, imported: false);
+            CheckReopenedAppearance(shelfPath, imported: false, formPath: savedAlertCopy, checkForm: reopened =>
+            {
+                CheckBoolean(reopened, "Dispatch alert", "alerts", selected: true, reference: "000152");
+                reopened.CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (reopened.smokeClipboard != alertsOnOutput)
+                    throw new InvalidOperationException("The standalone Dispatch alert copy lost its output after rollback.");
+            });
             CheckShelfMenus(this, available: false);
             if (desktopImport.Exists ||
                 !File.ReadAllBytes(libraryPath).SequenceEqual(original) || !File.ReadAllBytes(savedCopy).SequenceEqual(savedBytes) ||
@@ -2064,6 +2110,7 @@ public partial class MainWindow : Window
                 !File.ReadAllBytes(savedRoutingCopy).SequenceEqual(savedRoutingBytes) ||
                 !File.ReadAllBytes(savedPriorityCopy).SequenceEqual(savedPriorityBytes) ||
                 !File.ReadAllBytes(savedSealCopy).SequenceEqual(savedSealBytes) ||
+                !File.ReadAllBytes(savedAlertCopy).SequenceEqual(savedAlertBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -2128,6 +2175,8 @@ public partial class MainWindow : Window
             CheckPriority("routine", reference: null);
             ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-seal");
             CheckSeal(applied: false, reference: null);
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-alert");
+            CheckAlert(enabled: false, reference: null);
         }
         finally
         {
