@@ -77,7 +77,11 @@ jobs:
       - name: Check the shared bridge and JavaScriptCore
         run: |
           node --import tsx --test tests/macos-bridge.test.ts tests/native-app-record.test.ts
+          export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
+          export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
+          node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
           ./apps/macos/test.sh
+          node scripts/native-dispatch-acceptance.mjs check "$VERAFLOW_DISPATCH_INPUT" "$VERAFLOW_DISPATCH_OUTPUT"
       - name: Build and verify the macOS preview bundle
         run: |
           ./apps/macos/build.sh
