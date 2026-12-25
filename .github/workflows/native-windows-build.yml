@@ -1,0 +1,38 @@
+name: Build Native Windows
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+      - run: node --import tsx --test tests/native-app-record.test.ts tests/desktop-library-migration.test.ts
+      - name: Build and run the native Windows preview
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:VERAFLOW_DISPATCH_INPUT = Join-Path $env:RUNNER_TEMP 'dispatch-cli.record.json'
+          $env:VERAFLOW_DISPATCH_OUTPUT = Join-Path $env:RUNNER_TEMP 'dispatch-windows.record.json'
+          node scripts/native-dispatch-acceptance.mjs seed $env:VERAFLOW_DISPATCH_INPUT
+          ./apps/windows/build.ps1 -Smoke
+          node scripts/native-dispatch-acceptance.mjs check $env:VERAFLOW_DISPATCH_INPUT $env:VERAFLOW_DISPATCH_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-Native-Windows-x64
+          path: apps/windows/.build/win-x64/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,52 @@
+name: Native Test Candidate
+
+on:
+  push:
+    branches: [codex/native-test-candidate]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/native-windows-build.yml
+
+  mac-intel:
+    uses: ./.github/workflows/native-macos.yml
+    with:
+      lane: intel
+
+  mac-apple-silicon:
+    uses: ./.github/workflows/native-macos.yml
+    with:
+      lane: preview
+
+  bundle:
+    name: Assemble Windows and Intel Mac test bundle
+    needs: [windows, mac-intel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: VeraFlow-Native-Windows-x64
+          path: ${{ runner.temp }}/candidate-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: VeraFlow-macOS-Intel-Acceptance
+          path: ${{ runner.temp }}/candidate-mac
+      - name: Verify architectures and package the candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash scripts/package-native-test-candidate.sh \
+            "$RUNNER_TEMP/candidate-windows" \
+            "$RUNNER_TEMP/candidate-mac/VeraFlow-macOS-Intel-Acceptance.zip" \
+            "$RUNNER_TEMP/native-test-candidate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-Native-Test-Candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/native-test-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -20,6 +20,12 @@ on:
       - "package-lock.json"
       - ".github/workflows/native-macos.yml"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      lane:
+        description: Build both lanes, intel only, or preview only.
+        type: string
+        default: both
 
 permissions:
   contents: read
@@ -27,6 +33,7 @@ permissions:
 jobs:
   dispatch-acceptance:
     name: Native acceptance (Intel macOS)
+    if: inputs.lane != 'preview'
     runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
@@ -59,6 +66,7 @@ jobs:
           retention-days: 14
 
   preview:
+    if: inputs.lane != 'intel'
     runs-on: xcode-27
     timeout-minutes: 20
     env:
