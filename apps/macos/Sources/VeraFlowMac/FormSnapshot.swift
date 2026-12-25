@@ -81,11 +81,16 @@ struct FormField: Decodable, Identifiable {
     let kind: String
     let multiline: Bool
     let optional: Bool
+    let booleanDefault: String?
     let options: [FormChoice]
     let value: String?
     let status: String
     let needsValue: Bool
     let needsCheck: Bool
+
+    var usesCheckbox: Bool {
+        kind == "boolean" && !optional && booleanDefault != nil && (value == "true" || value == "false")
+    }
 }
 
 struct FormStep: Decodable {

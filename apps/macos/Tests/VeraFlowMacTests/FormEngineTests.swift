@@ -4,6 +4,33 @@ import Testing
 
 @MainActor
 struct FormEngineTests {
+    @Test func checkboxPresentationPreservesOptionalAndUnansweredBooleans() throws {
+        let (engine, _) = try loadFixture("VERAFLOW_MACOS_FIXTURE")
+        let content = """
+            --- veraflow 2
+            {fields: {
+              explicit: {type: "boolean", default: false},
+              optional_choice: {type: "boolean", optional: true, default: false},
+              unanswered: {type: "boolean"},
+              cleared: {type: "boolean", default: false},
+            }, responses: {cleared: null}}
+            ---
+            {{explicit}} {{optional_choice}} {{unanswered}} {{cleared}}
+            """
+        let opened = try #require(engine.request("open", ["content": content, "name": "Boolean states"]).form)
+        #expect(opened.fields.filter(\.usesCheckbox).map(\.id) == ["explicit"])
+
+        let answered = try #require(engine.request("edit", ["field": "unanswered", "value": "true"]).form)
+        let answeredField = try #require(answered.fields.first(where: { $0.id == "unanswered" }))
+        #expect(answeredField.value == "true")
+        #expect(!answeredField.usesCheckbox)
+
+        let cleared = try #require(engine.request("edit", ["field": "optional_choice", "value": NSNull()]).form)
+        let clearedField = try #require(cleared.fields.first(where: { $0.id == "optional_choice" }))
+        #expect(clearedField.value == nil)
+        #expect(!clearedField.usesCheckbox)
+    }
+
     @Test func editVerifySaveAndReopenInJavaScriptCore() throws {
         let (engine, source) = try loadFixture("VERAFLOW_MACOS_FIXTURE")
 

@@ -120,6 +120,8 @@ function snapshot(s: Session, appRecord?: AppRecordContext) {
           kind: control?.kind ?? "text",
           multiline: control?.multiline ?? false,
           optional: control?.optional ?? false,
+          booleanDefault:
+            control?.kind === "boolean" ? control.defaultValue : undefined,
           options: Array.from(control?.options ?? [], ([id, label]) => ({
             id,
             label: control?.optionLabels?.get(id) ?? label,

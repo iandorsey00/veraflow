@@ -352,7 +352,16 @@ struct FormsView: View {
             get: { model.value(for: field) },
             set: { model.draftValue($0, for: field) }
         )
-        if !field.options.isEmpty {
+        if field.usesCheckbox {
+            Toggle(field.label, isOn: Binding(
+                get: { answer.wrappedValue == "true" },
+                set: { model.selectChoice($0 ? "true" : "false", in: field) }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .focusable()
+            .focused($focusedField, equals: field.id)
+        } else if !field.options.isEmpty {
             let selection = Binding(
                 get: { answer.wrappedValue },
                 set: { model.selectChoice($0, in: field) }
