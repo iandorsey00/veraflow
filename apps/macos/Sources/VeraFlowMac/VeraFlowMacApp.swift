@@ -21,6 +21,14 @@ struct VeraFlowMacApp: App {
                 Button("Open Form…", action: model.chooseForm)
                     .keyboardShortcut("o")
                 Button("Open App Record…", action: model.chooseAppRecord)
+                Divider()
+                Button("Import Desktop Library…", action: model.chooseDesktopLibraryToImport)
+                    .disabled(model.hasDesktopImport)
+                Button("Open Imported Template…", action: model.chooseImportedDesktopTemplate)
+                    .disabled(!model.hasDesktopImport)
+                Button("Roll Back Desktop Import…", action: model.confirmDesktopImportRollback)
+                    .disabled(!model.hasDesktopImport)
+                Divider()
                 Button(action: model.closeForm) {
                     if model.form?.appRecord == nil { Text("Close Form") }
                     else { Text("Close App Record") }

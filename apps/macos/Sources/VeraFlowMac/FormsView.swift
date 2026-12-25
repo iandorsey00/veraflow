@@ -58,6 +58,11 @@ struct FormsView: View {
             showsPreview = false
             focusedField = nil
         }
+        .onChange(of: model.importedTemplateID) { _ in
+            page = .review
+            showsPreview = false
+            focusedField = nil
+        }
         .onChange(of: model.form?.outputId) { outputID in
             if outputID == nil { page = .review }
         }

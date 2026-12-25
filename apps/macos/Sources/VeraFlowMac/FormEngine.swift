@@ -9,6 +9,13 @@ enum FormError: LocalizedError {
     case unreadableFile
     case unsupportedAppFile
     case unreadableAppFile
+    case unsupportedDesktopLibrary
+    case unreadableDesktopLibrary
+    case desktopImportLocation
+    case desktopImportExists
+    case desktopImportMissing
+    case desktopImportBusy
+    case desktopImportChanged
     case copyFailed
     case saveFailed
     case message(String)
@@ -21,6 +28,13 @@ enum FormError: LocalizedError {
         case .unreadableFile: return String(localized: "Choose a UTF-8 form under 4 MiB.")
         case .unsupportedAppFile: return String(localized: "Choose a VeraFlow App or App Record JSON file.")
         case .unreadableAppFile: return String(localized: "Choose a UTF-8 JSON file up to 4 MiB.")
+        case .unsupportedDesktopLibrary: return String(localized: "Choose a VeraFlow Desktop library JSON file.")
+        case .unreadableDesktopLibrary: return String(localized: "Choose a UTF-8 Desktop library JSON file up to 16 MiB.")
+        case .desktopImportLocation: return String(localized: "VeraFlow could not access its Desktop import file.")
+        case .desktopImportExists: return String(localized: "A Desktop import already exists. Roll it back before importing again.")
+        case .desktopImportMissing: return String(localized: "There is no Desktop import.")
+        case .desktopImportBusy: return String(localized: "VeraFlow is changing the Desktop import. Try again.")
+        case .desktopImportChanged: return String(localized: "The Desktop import changed. Review it again before rolling back.")
         case .copyFailed: return String(localized: "The clipboard could not be updated.")
         case .saveFailed: return String(localized: "Choose a new filename at a location you can write to.")
         case let .message(text): return text
