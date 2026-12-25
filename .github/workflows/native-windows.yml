@@ -1,0 +1,95 @@
+name: Native Windows
+on:
+  push:
+    branches: ["**"]
+    tags: ["windows-native-v*"]
+    paths:
+      - "apps/windows/**"
+      - "scripts/build-windows-engine.mjs"
+      - "src/core/**"
+      - "src/locales/**"
+      - "src-tauri/icons/icon.ico"
+      - "examples/source/**"
+      - "package-lock.json"
+      - ".github/workflows/native-windows.yml"
+  pull_request:
+    paths:
+      - "apps/windows/**"
+      - "scripts/build-windows-engine.mjs"
+      - "src/core/**"
+      - "src/locales/**"
+      - "src-tauri/icons/icon.ico"
+      - "examples/source/**"
+      - "package-lock.json"
+      - ".github/workflows/native-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+      - name: Build and run the native Windows preview
+        shell: pwsh
+        run: ./apps/windows/build.ps1 -Smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VeraFlow-Native-Windows-x64
+          path: apps/windows/.build/win-x64/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/windows-native-v')
+    needs: preview
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: VeraFlow-Native-Windows-x64
+          path: windows-x64
+      - name: Publish the native Windows prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' apps/windows/Desktop/VeraFlow.Windows.csproj)
+          test "$GITHUB_REF_NAME" = "windows-native-v$version"
+          package="VeraFlow-Native-Windows-v$version-x64.zip"
+          mkdir -p release-assets
+          test -f windows-x64/VeraFlow.Windows.exe
+          (cd windows-x64 && zip -qr "../release-assets/$package" .)
+          unzip -tq "release-assets/$package"
+          (cd release-assets && sha256sum "$package" > SHA256SUMS.txt)
+          cat > release-notes.md <<'EOF'
+          Native Windows x64 preview. Extract the complete ZIP and run `VeraFlow.Windows.exe`.
+
+          This is an unsigned, portable build. It can run alongside the existing VeraFlow Desktop app.
+          EOF
+          printf '\n[Windows guide and test instructions](https://github.com/%s/blob/%s/apps/windows/README.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> release-notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease --latest=false \
+              --title "VeraFlow for Windows v$version — native preview" --notes-file release-notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" "release-assets/$package" release-assets/SHA256SUMS.txt --clobber
+          gh release download "$GITHUB_REF_NAME" --dir verified
+          (cd verified && sha256sum --check ../release-assets/SHA256SUMS.txt)
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
