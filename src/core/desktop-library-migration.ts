@@ -105,6 +105,7 @@ function nativeOutput(
     text: string;
     name?: string;
     choices?: ReadonlyMap<string, string>;
+    checkbox?: boolean;
   }[],
   trimChoices = false,
 ) {
@@ -113,7 +114,7 @@ function nativeOutput(
     text.replaceAll("\\", "\\\\").replaceAll("{{", "\\{{");
   let literal = "";
   let body = "";
-  for (const { text, name, choices } of parts) {
+  for (const { text, name, choices, checkbox } of parts) {
     if (!name) literal += text;
     else {
       const field = JSON.stringify(name);
@@ -123,7 +124,8 @@ function nativeOutput(
           const output = JSON.stringify(
             escape(trimChoices ? value.trim() : value),
           );
-          body += `{{when ${field}=${id}: ${output}}}`;
+          const option = checkbox ? (id === "yes" ? "true" : "false") : id;
+          body += `{{when ${field}=${option}: ${output}}}`;
         }
       } else body += `{{${field}}}`;
       literal = "";
@@ -156,7 +158,8 @@ function toNativeForm(template: Template): string {
   if (
     template.extraFields?.length ||
     [...controls.values()].some(
-      ({ kind }) => kind !== "dropdown" && kind !== "radio",
+      ({ kind }) =>
+        kind !== "dropdown" && kind !== "radio" && kind !== "checkbox",
     )
   )
     throw Error(snapshotError);
@@ -164,11 +167,17 @@ function toNativeForm(template: Template): string {
   const compiled = sections.map(({ key, tokens }) => ({
     key,
     text: nativeOutput(
-      tokens.map(({ text, directive }) => ({
-        text,
-        name: directive?.name,
-        choices: directive?.choices,
-      })),
+      tokens.map(({ text, directive }) => {
+        const control = directive && controls.get(directive.name);
+        const checkbox = control?.kind === "checkbox";
+        return {
+          text,
+          name: directive?.name,
+          choices:
+            directive?.choices ?? (checkbox ? control.options : undefined),
+          checkbox,
+        };
+      }),
       key !== "body",
     ),
   }));
@@ -193,6 +202,11 @@ function toNativeForm(template: Template): string {
       fields: Object.fromEntries(
         names.map((name) => {
           const control = controls.get(name);
+          if (control?.kind === "checkbox")
+            return [
+              name,
+              { type: "boolean", default: control.defaultValue === "yes" },
+            ];
           return [
             name,
             control?.options
