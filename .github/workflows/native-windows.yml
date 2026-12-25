@@ -1,7 +1,7 @@
 name: Native Windows
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!codex/native-test-candidate"]
     tags: ["windows-native-v*"]
     paths:
       - "apps/windows/**"
@@ -20,6 +20,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/native-windows-build.yml"
       - ".github/workflows/native-windows.yml"
+      - ".github/workflows/native-windows-build.yml"
   pull_request:
     paths:
       - "apps/windows/**"
@@ -38,6 +39,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/native-windows-build.yml"
       - ".github/workflows/native-windows.yml"
+      - ".github/workflows/native-windows-build.yml"
   workflow_dispatch:
 
 permissions:

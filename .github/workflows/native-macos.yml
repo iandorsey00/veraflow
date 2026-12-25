@@ -1,6 +1,8 @@
 name: Native macOS
 on:
   push:
+    branches-ignore: [codex/native-test-candidate]
+    tags: ["**"]
     paths:
       - "apps/macos/**"
       - "scripts/build-macos-engine.mjs"
@@ -100,6 +102,10 @@ jobs:
           xcrun vtool -show-build "$app/Contents/MacOS/VeraFlowMac"
           codesign --verify --strict "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-Native-macOS.zip"
+      - name: Check the Apple Silicon candidate executable
+        if: inputs.lane == 'preview'
+        run: |
+          test "$(xcrun lipo -archs 'apps/macos/.build/VeraFlow Swift.app/Contents/MacOS/VeraFlowMac')" = arm64
       - uses: actions/upload-artifact@v4
         with:
           name: VeraFlow-Native-macOS

@@ -10,4 +10,6 @@ Extract the outer download and verify the two platform ZIPs against `SHA256SUMS.
 
 Keep VeraFlow Desktop alongside the preview. Use the included [fictional Desktop library](../examples/migration/desktop-library.json) for the [migration and rollback rehearsal](native-library-migration.md). For App Record interchange, choose **File → Open App Record…**, open the [Dispatch package](../examples/apps/dispatch.app.json) and its [Record](../examples/apps/dispatch.record.json), then select **Outbound dispatch**. Verify the output, edit the destination, save a copy to a new path, and reopen with the same package.
 
+To start a Record from the package, choose **File → New App Record…** and select **Front desk**. Enter a fictional contact and package count, copy the front desk output, and save the Record to a new JSON file. The other native client can reopen it with the included App package.
+
 Hosted acceptance covers the native build and fictional migration and App Record checks. Complete OS clipboard, file association, and physical-machine checks separately. This candidate is distributed through Actions artifacts for testing alongside Desktop.
