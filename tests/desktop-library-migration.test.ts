@@ -11,6 +11,7 @@ import {
 } from "../src/core/desktop-library-migration";
 import { parseSource } from "../src/core/source";
 import { renderTemplate } from "../src/core/template";
+import { parseTemplateArchive } from "../src/core/transfer";
 import { renderTemplateValues, startUnifiedForm } from "../src/core/session";
 import { createBridge as createMacBridge } from "../src/macos-bridge";
 
@@ -52,7 +53,7 @@ const summary = {
     },
   ],
   preferences: { theme: "DARK", hideLivePreview: true },
-  skipped: 0,
+  skipped: 1,
 };
 
 test("Desktop migration preserves template order and checks while leaving saved responses and unrelated data in Desktop", () => {
@@ -64,7 +65,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
   );
   assert.doesNotMatch(
     migration.content,
-    /disabled-bcc|disabled-subject|disabled-cc|alwaysOnTop|000099/,
+    /disabled-bcc|disabled-subject|disabled-cc|alwaysOnTop|000099|exact-match-note|Compare the fictional label/,
   );
   const { content } = openDesktopLibraryTemplate(
     migration.content,
@@ -75,8 +76,27 @@ test("Desktop migration preserves template order and checks while leaving saved 
   assert.equal(form.responses.size, 0);
   assert.equal(form.verification.size, 0);
   assert.throws(
-    () => openDesktopLibraryTemplate(migration.content, "missing-template"),
+    () => openDesktopLibraryTemplate(migration.content, "exact-match-note"),
     /desktopMigrationTemplateMissing/,
+  );
+});
+
+test("the skipped comparison template is valid in Desktop and keeps its capture rule", () => {
+  const [skipped] = parseTemplateArchive(
+    JSON.stringify({
+      format: "veraflow-templates",
+      version: 1,
+      templates: JSON.parse(library).templates.filter(
+        ({ id }: { id: string }) => id === "exact-match-note",
+      ),
+    }),
+  );
+  assert.equal(skipped.comparison.mode, "exact");
+  assert.equal(skipped.comparison.collapseLines, false);
+  assert.equal(skipped.verificationEnabled, true);
+  assert.equal(
+    renderTemplateValues(skipped, new Map([["label", "DEMO  04"]]))[0].text,
+    "Compare the fictional label DEMO  04 exactly.",
   );
 });
 

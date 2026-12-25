@@ -84,6 +84,22 @@
         "ccEnabled": false,
         "bccEnabled": true
       }
+    },
+    {
+      "id": "exact-match-note",
+      "name": "Exact-match note",
+      "folder": "Dispatch",
+      "placeholderStyle": "angle",
+      "content": "Compare the fictional label <label> exactly.",
+      "fieldOrder": ["label"],
+      "verificationEnabled": true,
+      "comparison": {
+        "mode": "exact",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": false
+      }
     }
   ],
   "preferences": {
