@@ -75,7 +75,7 @@ public sealed record Choice(string Id, string Label)
 
 public sealed record Field(
     string Id, string Label, string? Instructions, string Kind, bool Multiline, bool Optional,
-    Choice[] Options, string? Value, string Status, bool NeedsValue, bool NeedsCheck);
+    Choice[] Options, string? Value, string Status, bool NeedsValue, bool NeedsCheck, string? DefaultValue = null);
 public sealed record FormStep(string Title, int Index, int Count, bool Ready);
 public sealed record CsvPosition(int Index, int Count);
 public sealed record AppRecordBinding(string AppId, string RecordId, string WorkspaceId, string WorkspaceLabel);

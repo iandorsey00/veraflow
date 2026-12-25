@@ -206,7 +206,7 @@ Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Leng
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
     .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note",
-        "dispatch-routing", "dispatch-priority" }),
+        "dispatch-routing", "dispatch-priority", "dispatch-seal" }),
     "Desktop import lost a compatible template, email draft, or Workspace record.");
 Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
@@ -281,6 +281,8 @@ Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispa
     "A version 5 shelf exposed the newly supported dropdown template.");
 Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-priority" },
     "A version 5 shelf exposed the newly supported radio template.");
+Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-seal" },
+    "A version 5 shelf exposed the newly supported checkbox template.");
 var appearanceOnly = Send(new {
     action = "desktop-library-prepare",
     content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
@@ -379,6 +381,28 @@ Check(FieldValue(savedPriority, "reference") == "000148" &&
     savedPriority.Fields.Single(field => field.Id == "priority") is { Kind: "radio", Value: "urgent" } &&
     Send(new { action = "prepare-output" }).Output?.ClipboardText == urgentOutput,
     "The standalone priority copy lost its reference, choice, or output.");
+const string sealPendingOutput = "Reference 000149\nSeal: Seal pending\nRelease: Hold for sealing.";
+const string sealAppliedOutput = "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch.";
+var seal = Send(new { action = "desktop-library-template", content = shelf, id = "dispatch-seal" });
+var sealForm = Open(seal.Content!);
+Check(sealForm.Title == "Dispatch seal" && FieldValue(sealForm, "reference") is null &&
+    sealForm.Fields.Single(field => field.Id == "sealed") is { Kind: "boolean", Value: "false", DefaultValue: "false", Optional: false },
+    "The imported seal form lost its explicit unchecked default.");
+Send(new { action = "edit", values = Values(("reference", "000149")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == sealPendingOutput,
+    "The unchecked seal did not render its label and release instruction.");
+Send(new { action = "edit", values = Values(("sealed", "true")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == sealAppliedOutput,
+    "The checked seal did not render its label and release instruction.");
+Send(new { action = "edit", values = Values(("sealed", "false")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == sealPendingOutput,
+    "Turning the seal off lost its explicit false value.");
+Send(new { action = "edit", values = Values(("sealed", "true")) });
+var savedSeal = Open(Send(new { action = "save" }).Content!);
+Check(FieldValue(savedSeal, "reference") == "000149" &&
+    savedSeal.Fields.Single(field => field.Id == "sealed") is { Kind: "boolean", Value: "true", DefaultValue: "false" } &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == sealAppliedOutput,
+    "The standalone seal copy lost its reference, checked state, default, or output.");
 var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
 var shipmentForm = Open(shipment.Content!);
 Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
@@ -401,4 +425,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop template dropdowns and radios, exact comparison, email drafts, records, snippets, appearance, and older shelves");
+Console.WriteLine("PASS Desktop template dropdowns, radios, and checkboxes, exact comparison, email drafts, records, snippets, appearance, and older shelves");

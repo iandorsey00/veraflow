@@ -4,6 +4,8 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -717,7 +719,11 @@ public partial class MainWindow : Window
                 case TextBox text: text.TextChanged += (_, _) => InvalidatePreview(); break;
                 case ComboBox choices: choices.SelectionChanged += (_, _) => InvalidatePreview(); break;
                 case RadioChoices radios: radios.SelectionChanged += (_, _) => InvalidatePreview(); break;
-                case CheckBox check: check.Click += (_, _) => InvalidatePreview(); break;
+                case CheckBox check:
+                    check.Checked += (_, _) => InvalidatePreview();
+                    check.Unchecked += (_, _) => InvalidatePreview();
+                    check.Indeterminate += (_, _) => InvalidatePreview();
+                    break;
             }
             control.LostKeyboardFocus += (_, _) =>
             {
@@ -738,7 +744,9 @@ public partial class MainWindow : Window
             var radios = new RadioChoices(field);
             return (radios, () => radios.Value);
         }
-        switch (field.Options.Length > 0 ? "choice" : field.Kind)
+        var explicitBoolean = field.Kind == "boolean" && !field.Optional &&
+            field.DefaultValue is ("true" or "false") && field.Value is ("true" or "false");
+        switch (!explicitBoolean && field.Options.Length > 0 ? "choice" : field.Kind)
         {
             case "choice":
                 var choices = field.Options.ToList();
@@ -1586,8 +1594,11 @@ public partial class MainWindow : Window
         const string freightRoutingOutput = "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.";
         const string routineOutput = "Reference 000148\nPriority: Routine dispatch\nQueue: Standard lane.";
         const string urgentOutput = "Reference 000148\nPriority: Urgent dispatch\nQueue: Expedited lane.";
+        const string sealPendingOutput = "Reference 000149\nSeal: Seal pending\nRelease: Hold for sealing.";
+        const string sealAppliedOutput = "Reference 000149\nSeal: Seal applied\nRelease: Ready for dispatch.";
         string[] compatibleTemplates =
-            ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing", "dispatch-priority"];
+            ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing",
+                "dispatch-priority", "dispatch-seal"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1666,6 +1677,28 @@ public partial class MainWindow : Window
                 buttons.Single(button => button.IsTabStop).Tag is not Choice entry || entry.Id != priority)
                 throw new InvalidOperationException("The radio labels, selection, or keyboard entry point did not match the priority field.");
             return radios;
+        }
+
+        CheckBox CheckSeal(bool applied, string? reference)
+        {
+            if (form?.Title != "Dispatch seal" || editors["sealed"].Control is not CheckBox check ||
+                check.IsThreeState || check.IsChecked != applied ||
+                editors["sealed"].Value() != (applied ? "true" : "false") ||
+                editors["reference"].Control is not TextBox || editors["reference"].Value() != reference)
+                throw new InvalidOperationException("The migrated seal form lost its checkbox state or reference.");
+            return check;
+        }
+
+        void ToggleSeal(bool current)
+        {
+            var check = CheckSeal(current, "000149");
+            var peer = new CheckBoxAutomationPeer(check);
+            if (peer.GetPattern(PatternInterface.Toggle) is not IToggleProvider toggle)
+                throw new InvalidOperationException("The seal checkbox did not expose a native toggle.");
+            toggle.Toggle();
+            if (!previewNeedsCommit || output is not null)
+                throw new InvalidOperationException("Toggling the checkbox kept stale output available.");
+            CheckSeal(!current, "000149");
         }
 
         void ClickOutputAction(string label)
@@ -1749,6 +1782,7 @@ public partial class MainWindow : Window
             var savedExactCopy = Path.Combine(temp.FullName, "exact-match-note.veraflow");
             var savedRoutingCopy = Path.Combine(temp.FullName, "dispatch-routing.veraflow");
             var savedPriorityCopy = Path.Combine(temp.FullName, "dispatch-priority.veraflow");
+            var savedSealCopy = Path.Combine(temp.FullName, "dispatch-seal.veraflow");
             void AttemptSave(string target)
             {
                 smokeSaveCopyPath = target;
@@ -1922,6 +1956,32 @@ public partial class MainWindow : Window
             smokeClipboard = null;
             CopyReview(urgentOutput);
 
+            var recentsBeforeSealCopy = settings.Recent.ToArray();
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-seal");
+            CheckSeal(applied: false, reference: null);
+            var seal = form!.Fields.Single(field => field.Id == "sealed");
+            if (BuildEditor(seal with { Optional = true }).Control is not ComboBox ||
+                BuildEditor(seal with { Value = null }).Control is not ComboBox ||
+                BuildEditor(seal with { DefaultValue = null }).Control is not ComboBox)
+                throw new InvalidOperationException("Optional, unanswered, or default-free Booleans lost their picker.");
+            ((TextBox)editors["reference"].Control).Text = "000149";
+            CopyReview(sealPendingOutput);
+            ToggleSeal(current: false);
+            CopyReview(sealAppliedOutput);
+            ToggleSeal(current: true);
+            CopyReview(sealPendingOutput);
+            ToggleSeal(current: false);
+            CopyReview(sealAppliedOutput);
+            AttemptSave(savedSealCopy);
+            if (HasPendingEdits() || !File.Exists(savedSealCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedSealCopy).SequenceEqual(recentsBeforeSealCopy))
+                throw new InvalidOperationException("Saving Dispatch seal changed prior recents or lost its checked state.");
+            var savedSealBytes = File.ReadAllBytes(savedSealCopy);
+            LoadPath(savedSealCopy);
+            CheckSeal(applied: true, reference: "000149");
+            smokeClipboard = null;
+            CopyReview(sealAppliedOutput);
+
             var settingsWithTemplateCopies = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithTemplateCopies = settings.Recent.ToArray();
 
@@ -2003,6 +2063,7 @@ public partial class MainWindow : Window
                 !File.ReadAllBytes(savedExactCopy).SequenceEqual(savedExactBytes) ||
                 !File.ReadAllBytes(savedRoutingCopy).SequenceEqual(savedRoutingBytes) ||
                 !File.ReadAllBytes(savedPriorityCopy).SequenceEqual(savedPriorityBytes) ||
+                !File.ReadAllBytes(savedSealCopy).SequenceEqual(savedSealBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -2040,6 +2101,12 @@ public partial class MainWindow : Window
                 savedPriority.Fields.Single(field => field.Id == "reference").Value != "000148" ||
                 savedPriorityEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != urgentOutput)
                 throw new InvalidOperationException("The standalone priority copy lost its values or output after rollback.");
+            var savedSealEngine = new FormEngine(Chinese);
+            var savedSeal = savedSealEngine.Send(new { action = "open", content = Files.Read(savedSealCopy), name = "Dispatch seal" }).Form;
+            if (savedSeal?.Fields.Single(field => field.Id == "sealed") is not { Kind: "boolean", Value: "true", DefaultValue: "false" } ||
+                savedSeal.Fields.Single(field => field.Id == "reference").Value != "000149" ||
+                savedSealEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != sealAppliedOutput)
+                throw new InvalidOperationException("The standalone seal copy lost its checked state or output after rollback.");
 
             ImportDesktopLibrary(libraryPath);
             CheckAppearance(this, imported: true);
@@ -2059,6 +2126,8 @@ public partial class MainWindow : Window
             CheckRouting("local", reference: null);
             ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-priority");
             CheckPriority("routine", reference: null);
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-seal");
+            CheckSeal(applied: false, reference: null);
         }
         finally
         {
