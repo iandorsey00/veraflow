@@ -24,9 +24,10 @@ test(
       status: "supported",
       version: "0.2.0",
     });
-    await assert.rejects(googleFormsProvider().configure("fictional", "{}"), {
-      message: "providerInvalidCredentials",
-    });
+    await assert.rejects(
+      async () => googleFormsProvider().configure("fictional", "{}"),
+      { message: "providerInvalidCredentials" },
+    );
   },
 );
 
