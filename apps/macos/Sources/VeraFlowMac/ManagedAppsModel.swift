@@ -132,6 +132,21 @@ final class ManagedAppsModel: ObservableObject {
         notice = String(localized: "\(entry.manifest.experience.name) is ready.")
     }
 
+    func confirmRecordReferenceRecovery() {
+        guard canLeave() else { return }
+        let dialog = NSAlert()
+        dialog.messageText = String(localized: "Start a new Record reference namespace?")
+        dialog.informativeText = String(localized: "Use this after restoring a backup if its counter may be out of date. Existing Records keep their references. Future Records start at one in a new namespace.")
+        dialog.addButton(withTitle: String(localized: "Cancel"))
+        dialog.addButton(withTitle: String(localized: "Start New Namespace"))
+        guard dialog.runModal() == .alertSecondButtonReturn else { return }
+        do {
+            try store.rotateRecordReferenceNamespace()
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
     func openApp(_ id: String) {
         guard apps.contains(where: { $0.id == id }), canLeave() else { return }
         preferences.set(id, forKey: Self.lastAppKey)

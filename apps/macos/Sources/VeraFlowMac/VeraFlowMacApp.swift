@@ -90,6 +90,10 @@ struct VeraFlowMacApp: App {
                     Button("Show Apps") { showingFiles = false }
                 } else {
                     Button("Forms & Files") { openFiles() }
+                    Menu("Managed Library Recovery") {
+                        Button("Start New Record Reference Namespace…", action: managed.confirmRecordReferenceRecovery)
+                            .disabled(managed.apps.isEmpty)
+                    }
                 }
             }
             CommandGroup(replacing: .saveItem) {
