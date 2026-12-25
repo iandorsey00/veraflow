@@ -1575,7 +1575,10 @@ public partial class MainWindow : Window
         const string dockEmail = "Bcc: archive@example.test\nTo: warehouse@example.test\n\nBay 4 is ready.\nUse the north entrance.";
         const string exactLabel = "DEMO  04";
         const string exactLabelOutput = "Compare the fictional label DEMO  04 exactly.";
-        string[] compatibleTemplates = ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note"];
+        const string localRoutingOutput = "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.";
+        const string freightRoutingOutput = "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.";
+        string[] compatibleTemplates =
+            ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1628,6 +1631,17 @@ public partial class MainWindow : Window
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard != expected)
                 throw new InvalidOperationException("The imported form did not copy its expected output.");
+        }
+
+        ComboBox CheckRouting(string route, string? reference)
+        {
+            var choices = new[] { new Choice("local", "Local courier"), new Choice("freight", "Regional freight") };
+            if (form?.Title != "Dispatch routing" || editors["route"].Control is not ComboBox picker ||
+                editors["reference"].Control is not TextBox || editors["reference"].Value() != reference ||
+                !picker.Items.OfType<Choice>().Where(choice => choice.Id.Length > 0).SequenceEqual(choices) ||
+                picker.SelectedItem is not Choice selection || selection != choices.Single(choice => choice.Id == route))
+                throw new InvalidOperationException("The migrated routing form lost its dropdown order, selected route, or reference.");
+            return picker;
         }
 
         void ClickOutputAction(string label)
@@ -1709,6 +1723,7 @@ public partial class MainWindow : Window
             var savedCopy = Path.Combine(temp.FullName, "saved-copy.veraflow");
             var savedEmailCopy = Path.Combine(temp.FullName, "dispatch-email.veraflow");
             var savedExactCopy = Path.Combine(temp.FullName, "exact-match-note.veraflow");
+            var savedRoutingCopy = Path.Combine(temp.FullName, "dispatch-routing.veraflow");
             void AttemptSave(string target)
             {
                 smokeSaveCopyPath = target;
@@ -1827,6 +1842,25 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Reopening the exact-match note lost the verified label.");
             smokeClipboard = null;
             CopyReview(exactLabelOutput);
+
+            var recentsBeforeRoutingCopy = settings.Recent.ToArray();
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-routing");
+            CheckRouting("local", reference: null);
+            ((TextBox)editors["reference"].Control).Text = "000147";
+            CopyReview(localRoutingOutput);
+            var routes = CheckRouting("local", "000147");
+            routes.SelectedItem = routes.Items.OfType<Choice>().Single(choice => choice.Id == "freight");
+            CopyReview(freightRoutingOutput);
+            CheckRouting("freight", "000147");
+            AttemptSave(savedRoutingCopy);
+            if (HasPendingEdits() || !File.Exists(savedRoutingCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedRoutingCopy).SequenceEqual(recentsBeforeRoutingCopy))
+                throw new InvalidOperationException("Saving Dispatch routing changed prior recents or lost its selected route.");
+            var savedRoutingBytes = File.ReadAllBytes(savedRoutingCopy);
+            LoadPath(savedRoutingCopy);
+            CheckRouting("freight", "000147");
+            smokeClipboard = null;
+            CopyReview(freightRoutingOutput);
             var settingsWithTemplateCopies = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithTemplateCopies = settings.Recent.ToArray();
 
@@ -1906,6 +1940,7 @@ public partial class MainWindow : Window
                 !File.ReadAllBytes(libraryPath).SequenceEqual(original) || !File.ReadAllBytes(savedCopy).SequenceEqual(savedBytes) ||
                 !File.ReadAllBytes(savedEmailCopy).SequenceEqual(savedEmailBytes) ||
                 !File.ReadAllBytes(savedExactCopy).SequenceEqual(savedExactBytes) ||
+                !File.ReadAllBytes(savedRoutingCopy).SequenceEqual(savedRoutingBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -1931,6 +1966,12 @@ public partial class MainWindow : Window
                 savedExactEngine.Send(new { action = "verify", field = "label", value = exactLabel }).Matched != true ||
                 savedExactEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != exactLabelOutput)
                 throw new InvalidOperationException("The saved note lost its verified label or exact rule after rollback.");
+            var savedRoutingEngine = new FormEngine(Chinese);
+            var savedRouting = savedRoutingEngine.Send(new { action = "open", content = Files.Read(savedRoutingCopy), name = "Dispatch routing" }).Form;
+            if (savedRouting?.Fields.Single(field => field.Id == "route").Value != "freight" ||
+                savedRouting.Fields.Single(field => field.Id == "reference").Value != "000147" ||
+                savedRoutingEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != freightRoutingOutput)
+                throw new InvalidOperationException("The standalone routing copy lost its values or output after rollback.");
 
             ImportDesktopLibrary(libraryPath);
             CheckAppearance(this, imported: true);
@@ -1946,6 +1987,8 @@ public partial class MainWindow : Window
                 editors["destination"].Value() != "North Depot" || path is not null)
                 throw new InvalidOperationException("Re-import opened an edited record instead of the original values.");
             CopyReview("Dispatch 000042 to North Depot.");
+            ChooseFromShelf(OpenImportedTemplateMenu, "dispatch-routing");
+            CheckRouting("local", reference: null);
         }
         finally
         {

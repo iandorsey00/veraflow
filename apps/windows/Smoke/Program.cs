@@ -205,7 +205,7 @@ Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Leng
     migration.Migration.Records.Any(item => item.Id == shipmentId && item is
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
-    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note" }),
+    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note", "dispatch-routing" }),
     "Desktop import lost a compatible template, email draft, or Workspace record.");
 Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
@@ -263,17 +263,20 @@ var v5Shelf = JsonSerializer.Serialize(new {
     format = shelfJson.RootElement.GetProperty("format").GetString(),
     version = 5,
     templates = shelfJson.RootElement.GetProperty("templates").EnumerateArray().Where(template =>
-        template.GetProperty("id").GetString() != "exact-match-note").ToArray(),
+        template.GetProperty("id").GetString() is not ("exact-match-note" or "dispatch-routing")).ToArray(),
     skipped = 1,
     workspace,
     preferences = shelfJson.RootElement.GetProperty("preferences"),
 });
 var v5 = Send(new { action = "desktop-library-browse", content = v5Shelf }).Migration!;
-Check(v5.Skipped == 1 && v5.Templates.SequenceEqual(restored.Templates.Where(template => template.Id != "exact-match-note")) &&
+Check(v5.Skipped == 1 &&
+    v5.Templates.SequenceEqual(restored.Templates.Where(template => template.Id is not ("exact-match-note" or "dispatch-routing"))) &&
     v5.Records!.SequenceEqual(restored.Records!) && v5.Snippets!.SequenceEqual(restored.Snippets!) &&
     v5.Preferences == restored.Preferences, "A version 5 shelf lost its migrated library entries.");
 Reject(new { action = "desktop-library-template", content = v5Shelf, id = "exact-match-note" },
     "A version 5 shelf exposed the previously skipped comparison template.");
+Reject(new { action = "desktop-library-template", content = v5Shelf, id = "dispatch-routing" },
+    "A version 5 shelf exposed the newly supported dropdown template.");
 var appearanceOnly = Send(new {
     action = "desktop-library-prepare",
     content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
@@ -335,6 +338,24 @@ Check(Open(savedExact.Content!).Fields.Single() is { Value: label, Status: "veri
     Send(new { action = "verify", field = "label", value = "demo  04" }).Matched == false &&
     Send(new { action = "verify", field = "label", value = "DEMO 04" }).Matched == false,
     "The saved exact comparison template lost its verification or comparison policy.");
+const string localRoutingOutput = "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.";
+const string freightRoutingOutput = "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.";
+var routing = Send(new { action = "desktop-library-template", content = shelf, id = "dispatch-routing" });
+var routingForm = Open(routing.Content!);
+Check(routingForm.Title == "Dispatch routing" && FieldValue(routingForm, "reference") is null &&
+    routingForm.Fields.Single(field => field.Id == "route") is { Kind: "dropdown", Value: "local" } route &&
+    route.Options.SequenceEqual(new[] { new Choice("local", "Local courier"), new Choice("freight", "Regional freight") }),
+    "The imported routing form lost the route default, IDs, labels, or order.");
+Send(new { action = "edit", values = Values(("reference", "000147")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == localRoutingOutput,
+    "The default routing choice did not render its label and handoff.");
+Send(new { action = "edit", values = Values(("route", "freight")) });
+Check(Send(new { action = "prepare-output" }).Output?.ClipboardText == freightRoutingOutput,
+    "The changed routing choice did not render its label and handoff.");
+var savedRouting = Open(Send(new { action = "save" }).Content!);
+Check(FieldValue(savedRouting, "reference") == "000147" && FieldValue(savedRouting, "route") == "freight" &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == freightRoutingOutput,
+    "The standalone routing copy lost its reference, route, or output.");
 var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
 var shipmentForm = Open(shipment.Content!);
 Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
@@ -357,4 +378,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop templates with exact comparison, email drafts, records, snippets, appearance, and older shelves");
+Console.WriteLine("PASS Desktop template dropdowns, exact comparison, email drafts, records, snippets, appearance, and older shelves");
