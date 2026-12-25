@@ -7,7 +7,7 @@ const fixture = (name: string) =>
     "utf8",
   );
 
-const tableId = "maxhub.access-order-detail";
+const tableId = "example.service-cases.device-model";
 const textId = "example.device-summary";
 const extraction = (page: Page) =>
   page.getByRole("dialog", { name: "Extract from source…" });
@@ -71,10 +71,15 @@ async function map(page: Page, mapping: Record<string, string>) {
   ).toBeVisible();
 }
 
-const primaryMapping = {
+const textMapping = {
   issue: "Issue",
   serial_number: "Serial number",
   product_model: "Model number",
+};
+const deviceMapping = {
+  issue: "Issue",
+  serial_number: "Serial number",
+  device_model: "Model number",
 };
 const find = (page: Page) =>
   extraction(page).getByRole("button", { name: "Find candidates" }).click();
@@ -88,10 +93,10 @@ test("rich paste requires choosing one row and persists separate mappings for tw
   page,
 }) => {
   const form = await fixture("troubleshooting-demo.veraflow");
-  const profile = await fixture("maxhub-access-order-detail.vfsp");
-  const html = await fixture("access-order-detail-demo.html");
+  const profile = await fixture("service-cases-device-model.vfsp");
+  const html = await fixture("service-cases-demo.html");
   await openForm(page, "troubleshooting.veraflow", form);
-  await importProfile(page, "maxhub.vfsp", profile);
+  await importProfile(page, "service-cases-device-model.vfsp", profile);
   await expect(extraction(page).getByLabel("Source profile")).toHaveValue(
     tableId,
   );
@@ -100,13 +105,13 @@ test("rich paste requires choosing one row and persists separate mappings for tw
     extraction(page).getByText(/text\/plain, text\/html/),
   ).toBeVisible();
   await expect(
-    extraction(page).getByText("HTML table · Access Details (2)"),
+    extraction(page).getByText("HTML table · Service Cases (2)"),
   ).toBeVisible();
   await find(page);
   await expect(alert(page)).toHaveText(
     "Configure and save a mapping for this form.",
   );
-  await map(page, primaryMapping);
+  await map(page, deviceMapping);
   await find(page);
   await expect(alert(page)).toHaveText("Select a source record.");
   await expect(extraction(page).getByLabel("Source record")).toBeFocused();
@@ -116,10 +121,10 @@ test("rich paste requires choosing one row and persists separate mappings for tw
   ).toContainText("001234");
   await expect(
     extraction(page).locator("#extract-record-preview"),
-  ).toContainText("PRODUCT-01");
+  ).toContainText("DEVICE-01");
   await expect(
     extraction(page).locator("#extract-record-preview"),
-  ).not.toContainText("SALES-01");
+  ).not.toContainText("CATALOG-01");
   await testPaste(page);
   await expect(extraction(page).getByLabel("Source record")).toHaveValue("0");
   await expect(
@@ -143,7 +148,7 @@ test("rich paste requires choosing one row and persists separate mappings for tw
     "",
   );
   await expect(page.getByLabel("Model number", { exact: true })).toHaveValue(
-    "PRODUCT-02",
+    "DEVICE-02",
   );
   await expect(page.getByLabel("Issue", { exact: true })).toHaveValue(
     "Remote disconnects.",
@@ -152,7 +157,7 @@ test("rich paste requires choosing one row and persists separate mappings for tw
   await page
     .getByRole("button", { name: "Verify field · Model number" })
     .click();
-  await page.getByRole("dialog").locator("#dialog-original").fill("PRODUCT-02");
+  await page.getByRole("dialog").locator("#dialog-original").fill("DEVICE-02");
   await page.getByRole("button", { name: "Compare value" }).click();
   await expect(
     page.getByRole("button", { name: "Verify again · Model number" }),
@@ -194,7 +199,7 @@ test("rich paste requires choosing one row and persists separate mappings for tw
   await map(page, {
     issue: "fault",
     serial_number: "serial",
-    product_model: "device",
+    device_model: "device",
   });
   await paste(page, "Clipboard text with no surviving columns", html);
   await find(page);
@@ -205,7 +210,7 @@ test("rich paste requires choosing one row and persists separate mappings for tw
     "001234",
   );
   await expect(page.getByLabel("device", { exact: true })).toHaveValue(
-    "PRODUCT-01",
+    "DEVICE-01",
   );
 
   await openForm(page, "troubleshooting.veraflow", form);
@@ -227,7 +232,7 @@ test("rich paste requires choosing one row and persists separate mappings for tw
     localStorage.getItem("veraflow.source-profiles.v1"),
   );
   expect(stored).not.toMatch(
-    /001234|PRODUCT-01|Remote disconnects|Clipboard text/,
+    /001234|DEVICE-01|Remote disconnects|Clipboard text/,
   );
 });
 
@@ -241,16 +246,16 @@ test("semantic grids scope to the named section, reject duplicate columns and di
   );
   await importProfile(
     page,
-    "maxhub.vfsp",
-    await fixture("maxhub-access-order-detail.vfsp"),
+    "service-cases-device-model.vfsp",
+    await fixture("service-cases-device-model.vfsp"),
   );
-  await map(page, primaryMapping);
+  await map(page, deviceMapping);
   const grid = (key: string, serial: string) => `<div role="grid">
-    <div role="row"><div role="columnheader">Detail #</div><div role="columnheader">SN</div><div role="columnheader">sn</div><div role="columnheader">Product Model</div><div role="columnheader">Symptom</div></div>
-    <div role="row"><div role="cell">${key}</div><div role="cell">${serial}</div><div role="cell">test</div><div role="cell">PRODUCT-SAFE</div><div role="cell">Demo issue</div></div>
+    <div role="row"><div role="columnheader">Case Ref</div><div role="columnheader">Device Serial</div><div role="columnheader">device serial</div><div role="columnheader">Hardware Model</div><div role="columnheader">Reported Fault</div></div>
+    <div role="row"><div role="cell">${key}</div><div role="cell">${serial}</div><div role="cell">test</div><div role="cell">DEVICE-SAFE</div><div role="cell">Demo issue</div></div>
   </div>`;
   const previous = `<h2>Previous details</h2>${grid("NOT-OURS", "123")}`;
-  const target = `<h2> ACCESS    Details (1) </h2>${grid("OURS", "001234")}`;
+  const target = `<h2> SERVICE    Cases (1) </h2>${grid("OURS", "001234")}`;
   await paste(page, "wrapped", previous + target);
   await testPaste(page);
   await expect(
@@ -264,12 +269,12 @@ test("semantic grids scope to the named section, reject duplicate columns and di
   ).not.toContainText("001234");
   await expect(
     extraction(page).locator("#extract-record-preview"),
-  ).toContainText("PRODUCT-SAFE");
+  ).toContainText("DEVICE-SAFE");
 
   await paste(
     page,
-    "Detail #\tSN\tProduct Model\tSymptom\nFOREIGN\t0010\tFOREIGN-PRODUCT\tUnrelated issue",
-    target.replaceAll("Product Model", "Different header") + previous,
+    "Case Ref\tDevice Serial\tHardware Model\tReported Fault\nFOREIGN\t0010\tFOREIGN-PRODUCT\tUnrelated issue",
+    target.replaceAll("Hardware Model", "Different header") + previous,
   );
   await testPaste(page);
   await expect(
@@ -285,7 +290,7 @@ test("semantic grids scope to the named section, reject duplicate columns and di
   await testPaste(page);
   await expect(
     extraction(page).locator("#extract-record-preview"),
-  ).toContainText("PRODUCT-SAFE");
+  ).toContainText("DEVICE-SAFE");
   await extraction(page)
     .getByLabel("Paste source text")
     .fill("edited and wrapped");
@@ -304,7 +309,7 @@ test("semantic grids scope to the named section, reject duplicate columns and di
   );
 });
 
-test("MAXHUB profiles use the chosen model column and leave placeholder symptoms unresolved", async ({
+test("table profiles use the chosen model column and leave missing issues unresolved", async ({
   page,
 }) => {
   await openForm(
@@ -314,25 +319,25 @@ test("MAXHUB profiles use the chosen model column and leave placeholder symptoms
   );
   await importProfile(
     page,
-    "maxhub.vfsp",
-    await fixture("maxhub-access-order-detail.vfsp"),
+    "service-cases-device-model.vfsp",
+    await fixture("service-cases-device-model.vfsp"),
   );
-  await map(page, primaryMapping);
+  await map(page, deviceMapping);
   await paste(
     page,
     "wrapped",
     `
-    <h2>Access Details (1)</h2>
+    <h2>Service Cases (1)</h2>
     <table>
-      <tr><th>Detail #</th><th>SN</th><th>Sales Model</th><th>Product Model</th><th>Symptom</th></tr>
-      <tr><td>DEMO-01</td><td>001234</td><td>SALES-01</td><td></td><td> &mdash; </td></tr>
+      <tr><th>Case Ref</th><th>Device Serial</th><th>Catalog Model</th><th>Hardware Model</th><th>Reported Fault</th></tr>
+      <tr><td>DEMO-01</td><td>001234</td><td>CATALOG-01</td><td></td><td> &mdash; </td></tr>
     </table>`,
   );
   await testPaste(page);
   const preview = extraction(page).locator("#extract-record-preview");
   await expect(preview.getByText("Unresolved", { exact: true })).toHaveCount(2);
   await expect(preview).toContainText("001234");
-  await expect(preview).not.toContainText("SALES-01");
+  await expect(preview).not.toContainText("CATALOG-01");
   await find(page);
   await expect(
     review(page).getByRole("group", { name: "Serial number", exact: true }),
@@ -350,37 +355,37 @@ test("MAXHUB profiles use the chosen model column and leave placeholder symptoms
   await page.getByRole("button", { name: "Extract from source…" }).click();
   await importProfile(
     page,
-    "maxhub-sales.vfsp",
-    await fixture("maxhub-access-order-detail-sales-model.vfsp"),
+    "service-cases-catalog-model.vfsp",
+    await fixture("service-cases-catalog-model.vfsp"),
   );
   await map(page, {
-    sales_model: "Model number",
+    catalog_model: "Model number",
     serial_number: "Serial number",
   });
   await paste(
     page,
     "wrapped",
     `
-    <h2>Access Details (2)</h2>
+    <h2>Service Cases (2)</h2>
     <table>
-      <tr><th>Detail #</th><th>SN</th><th>Sales Model</th><th>Product Model</th><th>Symptom</th></tr>
-      <tr><td>DEMO-01</td><td>001234</td><td>SALES-01</td><td></td><td> &mdash; </td></tr>
-      <tr><td>DEMO-02</td><td>001235</td><td>SALES-02</td><td>PRODUCT-02</td><td>Flickers</td></tr>
+      <tr><th>Case Ref</th><th>Device Serial</th><th>Catalog Model</th><th>Hardware Model</th><th>Reported Fault</th></tr>
+      <tr><td>DEMO-01</td><td>001234</td><td>CATALOG-01</td><td></td><td> &mdash; </td></tr>
+      <tr><td>DEMO-02</td><td>001235</td><td>CATALOG-02</td><td>DEVICE-02</td><td>Flickers</td></tr>
     </table>`,
   );
   await testPaste(page);
   await extraction(page).getByLabel("Source record").selectOption("1");
-  await expect(preview).toContainText("SALES-02");
-  await expect(preview).not.toContainText("PRODUCT-02");
+  await expect(preview).toContainText("CATALOG-02");
+  await expect(preview).not.toContainText("DEVICE-02");
   await extraction(page).getByLabel("Source record").selectOption("0");
-  await expect(preview).toContainText("SALES-01");
+  await expect(preview).toContainText("CATALOG-01");
   await find(page);
   await expect(
     review(page).getByRole("group", { name: "Issue", exact: true }),
   ).toHaveCount(0);
   await apply(page);
   await expect(page.getByLabel("Model number", { exact: true })).toHaveValue(
-    "SALES-01",
+    "CATALOG-01",
   );
   await expect(page.getByLabel("Serial number", { exact: true })).toHaveValue(
     "001234",
@@ -399,7 +404,7 @@ test("text records preview malformed rows and bindings survive reopen with missi
     "device.vfsp",
     await fixture("device-summary.vfsp"),
   );
-  await map(page, primaryMapping);
+  await map(page, textMapping);
   await paste(page, sample.replace("PRODUCT-02\n\n", "PRODUCT-02\n"));
   await testPaste(page);
   await expect(
@@ -458,7 +463,7 @@ test("malformed imports fail and profile replacement requires an explicit decisi
   );
   await expect(alert(page)).toContainText("unsupported");
   await importProfile(page, "device.vfsp", file);
-  await map(page, primaryMapping);
+  await map(page, textMapping);
   const replacement = file
     .replace("Device summary text", "Replacement")
     .replace("serial_number", "device_serial");
