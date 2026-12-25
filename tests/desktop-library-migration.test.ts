@@ -33,6 +33,7 @@ const summary = {
     { id: "dock-email", name: "Dock email", folder: "Dispatch" },
     { id: "exact-match-note", name: "Exact-match note", folder: "Dispatch" },
     { id: "dispatch-routing", name: "Dispatch routing", folder: "Dispatch" },
+    { id: "dispatch-priority", name: "Dispatch priority", folder: "Dispatch" },
   ],
   records: [
     {
@@ -538,13 +539,46 @@ test("dropdown conversion preserves legacy output mappings and their literal tex
     template,
     {
       ...template,
-      id: "legacy-radio",
-      content: template.content.replace("{{dropdown route:", "{{radio route:"),
+      id: "legacy-checkbox",
+      content: '{{checkbox tracked: yes="Tracked" | no="Pending"}}',
+      fieldOrder: ["tracked"],
     },
   ];
   const mixed = prepareDesktopLibraryMigration(JSON.stringify(desktop));
   assert.equal(mixed.migration.skipped, 1);
-  assert.deepEqual(mixed.migration.templates, [summary.templates.at(-1)]);
+  assert.deepEqual(mixed.migration.templates, [
+    { id: "dispatch-routing", name: "Dispatch routing", folder: "Dispatch" },
+  ]);
+});
+
+test("legacy radio and select declarations preserve the authored radio control", () => {
+  const desktop = JSON.parse(library);
+  const radio = desktop.templates.at(-1);
+  desktop.templates = [
+    radio,
+    {
+      ...radio,
+      id: "legacy-select",
+      content: radio.content.replace("{{radio priority:", "{{select priority:"),
+    },
+  ];
+  const { content: shelf, migration } = prepareDesktopLibraryMigration(
+    JSON.stringify(desktop),
+  );
+  assert.equal(migration.skipped, 0);
+  for (const { id } of migration.templates) {
+    const { content } = openDesktopLibraryTemplate(shelf, id);
+    const control = parseSource(content).controls.get("priority");
+    assert.equal(control?.kind, "radio");
+    assert.equal(control?.defaultValue, "routine");
+    assert.deepEqual(
+      [...control!.optionLabels!],
+      [
+        ["routine", "Routine dispatch"],
+        ["urgent", "Urgent dispatch"],
+      ],
+    );
+  }
 });
 
 test("migrated email drafts match Desktop rendering, including literal tags and line endings", () => {
@@ -775,62 +809,92 @@ test("both native bridges retain exact comparison and verification in a saved mi
   }
 });
 
-test("both native bridges preserve dropdown defaults, selection, rendering, and saved copies", async () => {
-  const { content: shelf } = prepareDesktopLibraryMigration(library);
-  const { content } = openDesktopLibraryTemplate(shelf, "dispatch-routing");
-  const localOutput =
-    "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.";
-  const freightOutput =
-    "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.";
-  for (const [createBridge, mac] of [
-    [createWindowsBridge, false],
-    [createMacBridge, true],
-  ] as const) {
-    const bridge = createBridge();
-    const send = async (action: string, fields: Record<string, unknown> = {}) =>
-      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
-    const edit = (field: string, value: string | null) =>
-      send("edit", mac ? { field, value } : { values: [[field, value]] });
-    const opened = await send("open", { content, name: "Dispatch routing" });
-    assert.deepEqual(
-      opened.form.fields.map(({ id }: { id: string }) => id),
-      ["route", "reference"],
-    );
-    assert.equal(opened.form.fields[0].kind, "dropdown");
-    assert.equal(opened.form.fields[0].value, "local");
-    assert.deepEqual(opened.form.fields[0].options, [
+for (const fixture of [
+  {
+    id: "dispatch-routing",
+    kind: "dropdown",
+    field: "route",
+    reference: "000147",
+    options: [
       { id: "local", label: "Local courier" },
       { id: "freight", label: "Regional freight" },
-    ]);
-    assert.equal((await edit("reference", "000147")).changed, true);
-    assert.equal(
-      (await send("prepare-output")).output.clipboardText,
-      localOutput,
-    );
-    assert.ok((await edit("route", "Regional freight")).error);
-    assert.equal((await edit("route", "freight")).changed, true);
-    assert.equal(
-      (await send("prepare-output")).output.clipboardText,
-      freightOutput,
-    );
-    const saved = await send("save");
-    assert.equal(parseSource(saved.content).responses.get("route"), "freight");
-    assert.equal((await edit("route", null)).changed, true);
-    assert.ok((await send("prepare-output")).error);
-    const restored = await send("open", {
-      content: saved.content,
-      name: "Saved routing",
-    });
-    assert.equal(restored.form.fields[0].value, "freight");
-    assert.equal(
-      (await send("prepare-output")).output.clipboardText,
-      freightOutput,
-    );
-    const original = await send("open", { content, name: "Dispatch routing" });
-    assert.equal(original.form.fields[0].value, "local");
-    assert.equal(original.form.fields[1].value, null);
-  }
-});
+    ],
+    defaultOutput:
+      "Reference 000147\nRoute: Local courier\nHandoff: Stage at bay 1.",
+    updatedOutput:
+      "Reference 000147\nRoute: Regional freight\nHandoff: Stage at bay 4.",
+  },
+  {
+    id: "dispatch-priority",
+    kind: "radio",
+    field: "priority",
+    reference: "000148",
+    options: [
+      { id: "routine", label: "Routine dispatch" },
+      { id: "urgent", label: "Urgent dispatch" },
+    ],
+    defaultOutput:
+      "Reference 000148\nPriority: Routine dispatch\nQueue: Standard lane.",
+    updatedOutput:
+      "Reference 000148\nPriority: Urgent dispatch\nQueue: Expedited lane.",
+  },
+]) {
+  test(`both native bridges preserve ${fixture.kind} defaults, selection, rendering, and saved copies`, async () => {
+    const { content: shelf } = prepareDesktopLibraryMigration(library);
+    const { content } = openDesktopLibraryTemplate(shelf, fixture.id);
+    const [initial, selected] = fixture.options;
+    for (const [createBridge, mac] of [
+      [createWindowsBridge, false],
+      [createMacBridge, true],
+    ] as const) {
+      const bridge = createBridge();
+      const send = async (
+        action: string,
+        fields: Record<string, unknown> = {},
+      ) => JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+      const edit = (field: string, value: string | null) =>
+        send("edit", mac ? { field, value } : { values: [[field, value]] });
+      const opened = await send("open", { content, name: fixture.id });
+      assert.deepEqual(
+        opened.form.fields.map(({ id }: { id: string }) => id),
+        [fixture.field, "reference"],
+      );
+      assert.equal(opened.form.fields[0].kind, fixture.kind);
+      assert.equal(opened.form.fields[0].value, initial.id);
+      assert.deepEqual(opened.form.fields[0].options, fixture.options);
+      assert.equal((await edit("reference", fixture.reference)).changed, true);
+      assert.equal(
+        (await send("prepare-output")).output.clipboardText,
+        fixture.defaultOutput,
+      );
+      assert.ok((await edit(fixture.field, selected.label)).error);
+      assert.equal((await edit(fixture.field, selected.id)).changed, true);
+      assert.equal(
+        (await send("prepare-output")).output.clipboardText,
+        fixture.updatedOutput,
+      );
+      const saved = await send("save");
+      assert.equal(
+        parseSource(saved.content).responses.get(fixture.field),
+        selected.id,
+      );
+      assert.equal((await edit(fixture.field, null)).changed, true);
+      assert.ok((await send("prepare-output")).error);
+      const restored = await send("open", {
+        content: saved.content,
+        name: `Saved ${fixture.id}`,
+      });
+      assert.equal(restored.form.fields[0].value, selected.id);
+      assert.equal(
+        (await send("prepare-output")).output.clipboardText,
+        fixture.updatedOutput,
+      );
+      const original = await send("open", { content, name: fixture.id });
+      assert.equal(original.form.fields[0].value, initial.id);
+      assert.equal(original.form.fields[1].value, null);
+    }
+  });
+}
 
 test("both native bridges copy and export verified email drafts and reopen saved form copies", async () => {
   const { content: shelf } = prepareDesktopLibraryMigration(library);
