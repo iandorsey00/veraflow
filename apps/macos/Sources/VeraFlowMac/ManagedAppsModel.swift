@@ -72,10 +72,13 @@ final class ManagedAppsModel: ObservableObject {
         app?.manifest.experience.workspaces.first { $0.id == id }
     }
 
-    func records(in workspaceID: String) -> [ManagedAppRecord] {
+    func records(in workspaceID: String, matching search: String = "") -> [ManagedAppRecord] {
         guard let app, let destination = workspace(workspaceID) else { return [] }
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return app.records.filter { record in
-            workspace(record.workspaceID)?.record == destination.record
+            workspace(record.workspaceID)?.record == destination.record &&
+                (query.isEmpty || [record.title, record.subtitle, record.reference]
+                    .compactMap { $0 }.contains { $0.localizedStandardContains(query) })
         }.sorted { $0.updatedAt > $1.updatedAt }
     }
 
@@ -142,7 +145,8 @@ final class ManagedAppsModel: ObservableObject {
             let entry = try store.addRecord(
                 appID: app.id, workspaceID: workspaceID, portable: content, title: snapshot.title
             )
-            activate(snapshot, engine: engine, entry: entry, workspaceID: workspaceID)
+            let saved = try Self.open(app.source, entry.portable, workspaceID, using: engine)
+            activate(saved, engine: engine, entry: entry, workspaceID: workspaceID)
         } catch { problem = error.localizedDescription }
     }
 
@@ -261,7 +265,8 @@ final class ManagedAppsModel: ObservableObject {
         let entry = try store.addRecord(
             appID: app.id, workspaceID: workspaceID, portable: portable, title: snapshot.title
         )
-        activate(snapshot, engine: engine, entry: entry, workspaceID: workspaceID)
+        let saved = try Self.open(app.source, entry.portable, workspaceID, using: engine)
+        activate(saved, engine: engine, entry: entry, workspaceID: workspaceID)
         persistDraft()
     }
 
@@ -301,7 +306,7 @@ final class ManagedAppsModel: ObservableObject {
             }
             _ = try store.updateRecord(
                 appID: appID, workspaceID: workspaceID, portable: content,
-                title: textField(design?.titleField, fallback: record.title) ?? form.title,
+                title: textField(design?.titleField, fallback: record.title) ?? record.reference ?? form.title,
                 subtitle: textField(design?.subtitleField, fallback: record.subtitle),
                 drafts: drafts
             )

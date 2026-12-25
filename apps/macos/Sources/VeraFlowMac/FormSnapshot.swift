@@ -8,6 +8,7 @@ struct FormSnapshot: Decodable {
     let outputs: [FormChoice]
     let outputId: String?
     let outputInstructions: String?
+    let requiredByAction: [String]?
     let items: [GuidedItem]
     let step: FormStep?
 }
@@ -15,6 +16,7 @@ struct FormSnapshot: Decodable {
 struct AppRecordBinding: Decodable, Equatable {
     let appId: String
     let recordId: String
+    let reference: String?
     let workspaceId: String
     let workspaceLabel: String
 }

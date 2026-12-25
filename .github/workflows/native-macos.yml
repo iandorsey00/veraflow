@@ -35,7 +35,7 @@ permissions:
 jobs:
   managed-preview:
     name: Managed App acceptance (Apple Silicon)
-    if: github.ref_name == 'codex/managed-mac-apps' && github.event_name == 'push' && inputs.lane == ''
+    if: startsWith(github.ref_name, 'codex/managed-') && github.event_name == 'push' && inputs.lane == ''
     runs-on: macos-15
     timeout-minutes: 20
     steps:

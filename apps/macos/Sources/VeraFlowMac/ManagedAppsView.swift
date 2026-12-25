@@ -242,9 +242,7 @@ struct ManagedAppsView: View {
 
     private func workspacePage(_ workspace: ManagedAppWorkspace) -> some View {
         let records = model.records(in: workspace.id)
-        let shown = search.isEmpty ? records : records.filter {
-            $0.title.localizedStandardContains(search) || ($0.subtitle?.localizedStandardContains(search) ?? false)
-        }
+        let shown = model.records(in: workspace.id, matching: search)
         return VStack(alignment: .leading, spacing: 22) {
             WorkbenchHeading(title: workspace.label, summary: model.layout(workspace.id)?.summary,
                              icon: model.layout(workspace.id)?.icon ?? "tray")
@@ -286,7 +284,9 @@ struct ManagedAppsView: View {
                         WorkbenchIcon(name: "doc.text", tint: .secondary, size: 30)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.title).font(.body.weight(.medium)).lineLimit(1)
-                            if let subtitle = entry.subtitle { Text(subtitle).foregroundStyle(.secondary).lineLimit(1) }
+                            let detail = [entry.subtitle, entry.reference == entry.title ? nil : entry.reference]
+                                .compactMap { $0 }.joined(separator: " · ")
+                            if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
                         }
                         Spacer(minLength: 12)
                         Text(entry.updatedAt, style: .relative)
@@ -310,10 +310,28 @@ struct ManagedAppsView: View {
     ) -> some View {
         let configured = Set(design.sections.flatMap(\.fields))
         let fields = form.fields.filter { configured.isEmpty || configured.contains($0.id) }
-        let required = fields.filter { !$0.optional }
-        let remaining = required.filter { $0.needsValue || model.fieldErrors[$0.id] != nil }.count
+        let actionRequired = Set(form.requiredByAction ?? [])
+        let required = fields.filter { !$0.optional || actionRequired.contains($0.id) }
+        let remaining = required.filter { field in
+            field.needsValue || model.fieldErrors[field.id] != nil ||
+                (actionRequired.contains(field.id) && model.value(for: field).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }.count
+        let record = model.record
+        let reference = record?.reference
+        let title = reference != nil ? (record?.title ?? workspace.label) : workspace.label
+        let summary = reference != nil
+            ? [workspace.label, record?.subtitle].compactMap { $0 }.joined(separator: " · ")
+            : (record?.subtitle ?? design.summary)
         return VStack(alignment: .leading, spacing: 22) {
-            WorkbenchHeading(title: workspace.label, summary: model.record?.subtitle ?? design.summary, icon: design.icon)
+            VStack(alignment: .leading, spacing: 7) {
+                WorkbenchHeading(title: title, summary: summary, icon: design.icon)
+                if let reference, reference != title {
+                    Label("Record reference \(reference)", systemImage: "number")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
             recordStatus(remaining: remaining)
             if !design.links.isEmpty {
                 WorkbenchTwoColumnCards {
@@ -420,6 +438,7 @@ struct ManagedAppsView: View {
             field: field,
             answer: Binding(get: { model.value(for: field) }, set: { model.edit($0, field: field) }),
             error: model.fieldErrors[field.id],
+            requiredForAction: model.form?.requiredByAction?.contains(field.id) == true,
             verify: field.needsCheck && model.fieldErrors[field.id] == nil ? {
                 verificationValue = ""
                 verificationField = field
@@ -605,6 +624,7 @@ private struct ManagedField: View {
     let field: FormField
     @Binding var answer: String
     let error: String?
+    let requiredForAction: Bool
     let verify: (() -> Void)?
     @FocusState private var focused: Bool
 
@@ -659,7 +679,7 @@ private struct ManagedField: View {
                 .focused($focused)
                 .background(inputSurface)
         } else {
-            TextField(field.label, text: $answer, prompt: Text(field.optional ? "Optional" : "Required"))
+            TextField(field.label, text: $answer, prompt: Text(field.optional && !requiredForAction ? "Optional" : "Required"))
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 11)
                 .frame(minHeight: 36)
