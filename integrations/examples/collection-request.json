@@ -1,0 +1,24 @@
+{
+  "format": "veraflow-collection-request",
+  "version": 1,
+  "requestId": "fictional-eight-types-001",
+  "questions": [
+    { "id": "职位", "label": "职位 / Job title", "type": "text", "required": true, "multiline": false },
+    { "id": "notes", "label": "补充说明 / Notes", "type": "textarea", "required": false, "multiline": true, "allowBlankLines": false },
+    { "id": "email", "label": "邮箱 / Email", "type": "email", "required": true },
+    { "id": "start_date", "label": "开始日期 / Start date", "type": "date", "required": true },
+    { "id": "rate", "label": "费率 / Rate", "type": "number", "required": true },
+    {
+      "id": "remote", "label": "远程办公 / Remote work", "type": "boolean", "required": true,
+      "options": [{ "id": "true", "label": "是 / Yes" }, { "id": "false", "label": "否 / No" }]
+    },
+    {
+      "id": "status", "label": "就业状态 / Employment status", "type": "radio", "required": true,
+      "options": [{ "id": "employed", "label": "在职" }, { "id": "seeking", "label": "求职中" }]
+    },
+    {
+      "id": "region", "label": "地区 / Region", "type": "dropdown", "required": false,
+      "options": [{ "id": "west", "label": "西部 / West" }, { "id": "east", "label": "东部 / East" }]
+    }
+  ]
+}
