@@ -1,5 +1,5 @@
 import { exchangeObject, readExchangeJSON } from "./exchange-json";
-import { defaultComparison, type Template } from "./model";
+import { defaultComparison, type Preferences, type Template } from "./model";
 import { parseSource, sourceDefinitionText, sourceWithHeader } from "./source";
 import { recordFormSource } from "./source-record";
 import { captureFieldNames, templateTokens } from "./template";
@@ -20,6 +20,35 @@ const format = "veraflow-desktop-template-migration";
 
 type TemplateLabel = { id: string; name: string; folder: string };
 type MigratedTemplate = TemplateLabel & { content: string };
+type MigratedPreferences = Partial<
+  Pick<Preferences, "theme" | "hideLivePreview">
+>;
+
+function supportedPreferences({
+  theme,
+  hideLivePreview,
+}: Record<string, unknown>) {
+  const preferences: MigratedPreferences = {};
+  if (theme === "SYSTEM" || theme === "LIGHT" || theme === "DARK")
+    preferences.theme = theme;
+  if (typeof hideLivePreview === "boolean")
+    preferences.hideLivePreview = hideLivePreview;
+  return preferences;
+}
+
+function readSnapshotPreferences(value: unknown) {
+  const raw = exchangeObject(value, snapshotError, [
+    "theme",
+    "hideLivePreview",
+  ]);
+  const preferences = supportedPreferences(raw);
+  if (
+    ("theme" in raw && preferences.theme === undefined) ||
+    ("hideLivePreview" in raw && preferences.hideLivePreview === undefined)
+  )
+    throw Error(snapshotError);
+  return preferences;
+}
 
 function templateLabel(
   raw: Record<string, unknown>,
@@ -171,6 +200,7 @@ function migrationSummary(
   templates: MigratedTemplate[],
   skipped: number,
   workspace: Workspace,
+  preferences: MigratedPreferences,
 ) {
   return {
     templates: templates.map(({ id, name, folder }) => ({ id, name, folder })),
@@ -186,6 +216,7 @@ function migrationSummary(
         folder: table ? tableLabel(workspace, table) : "",
       };
     }),
+    preferences,
     skipped,
   };
 }
@@ -205,7 +236,9 @@ export function prepareDesktopLibraryMigration(
     library.templates.length > 1000
   )
     throw Error(desktopError);
-  exchangeObject(library.preferences, desktopError);
+  const preferences = supportedPreferences(
+    exchangeObject(library.preferences, desktopError),
+  );
   const workspace =
     library.workspace == null
       ? emptyWorkspace()
@@ -236,21 +269,26 @@ export function prepareDesktopLibraryMigration(
       // Leave templates that cannot keep their semantics in the original Desktop library.
     }
   }
-  if (!templates.length && !hasWorkspaceEntries(workspace))
+  if (
+    !templates.length &&
+    !hasWorkspaceEntries(workspace) &&
+    !Object.keys(preferences).length
+  )
     throw Error("desktopLibraryNoCompatibleEntries");
   const skipped = library.templates.length - templates.length;
   const content = JSON.stringify({
     format,
-    version: 3,
+    version: 4,
     templates,
     skipped,
     workspace,
+    preferences,
   });
   if (new TextEncoder().encode(content).length > limit)
     throw Error(snapshotError);
   return {
     content,
-    migration: migrationSummary(templates, skipped, workspace),
+    migration: migrationSummary(templates, skipped, workspace, preferences),
   };
 }
 
@@ -258,12 +296,13 @@ function readMigration(text: string, clone?: typeof structuredClone) {
   const snapshot = exchangeObject(
     readExchangeJSON(text, limit, snapshotError),
     snapshotError,
-    ["format", "version", "templates", "skipped", "workspace"],
+    ["format", "version", "templates", "skipped", "workspace", "preferences"],
   );
   const { templates, skipped, version } = snapshot;
   if (
     snapshot.format !== format ||
-    (version !== 1 && version !== 2 && version !== 3) ||
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4) ||
+    (version !== 4 && snapshot.preferences !== undefined) ||
     !Array.isArray(templates) ||
     (version === 1 &&
       (!templates.length || snapshot.workspace !== undefined)) ||
@@ -286,7 +325,13 @@ function readMigration(text: string, clone?: typeof structuredClone) {
           snapshotError,
           clone,
         );
-  if (!templates.length && !hasWorkspaceEntries(workspace))
+  const preferences =
+    version === 4 ? readSnapshotPreferences(snapshot.preferences) : {};
+  if (
+    !templates.length &&
+    !hasWorkspaceEntries(workspace) &&
+    !Object.keys(preferences).length
+  )
     throw Error(snapshotError);
   const ids = new Set<string>();
   const checked = templates.map((item): MigratedTemplate => {
@@ -303,15 +348,20 @@ function readMigration(text: string, clone?: typeof structuredClone) {
     ids.add(label.id);
     return { ...label, content: raw.content };
   });
-  return { templates: checked, skipped, workspace };
+  return { templates: checked, skipped, workspace, preferences };
 }
 
 export function browseDesktopLibraryMigration(
   text: string,
   clone?: typeof structuredClone,
 ) {
-  const { templates, skipped, workspace } = readMigration(text, clone);
-  return { migration: migrationSummary(templates, skipped, workspace) };
+  const { templates, skipped, workspace, preferences } = readMigration(
+    text,
+    clone,
+  );
+  return {
+    migration: migrationSummary(templates, skipped, workspace, preferences),
+  };
 }
 
 export function openDesktopLibraryTemplate(

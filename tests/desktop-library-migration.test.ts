@@ -49,6 +49,7 @@ const summary = {
       folder: "Fulfillment / Dispatch workspace",
     },
   ],
+  preferences: { theme: "DARK", hideLivePreview: true },
   skipped: 1,
 };
 
@@ -80,7 +81,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
 test("Workspace record copies preserve identity, refs, exact values, and column order", () => {
   const migration = prepareDesktopLibraryMigration(library);
   const snapshot = JSON.parse(migration.content);
-  assert.equal(snapshot.version, 3);
+  assert.equal(snapshot.version, 4);
   assert.deepEqual(
     snapshot.workspace.tables,
     JSON.parse(library).workspace.tables,
@@ -124,10 +125,11 @@ test("Workspace record copies preserve identity, refs, exact values, and column 
   );
 });
 
-test("version 1 and version 2 snapshots stay readable and record-only libraries can migrate", () => {
+test("versions 1 through 3 stay readable and record-only libraries can migrate", () => {
   const { content } = prepareDesktopLibraryMigration(library);
   const {
     workspace: { snippets, ...workspace },
+    preferences,
     ...snapshot
   } = JSON.parse(content);
   const v1 = JSON.stringify({ ...snapshot, version: 1 });
@@ -135,6 +137,7 @@ test("version 1 and version 2 snapshots stay readable and record-only libraries 
     ...summary,
     records: [],
     snippets: [],
+    preferences: {},
   });
   assert.ok(openDesktopLibraryTemplate(v1, "legacy-packing-slip").content);
   assert.throws(
@@ -145,8 +148,25 @@ test("version 1 and version 2 snapshots stay readable and record-only libraries 
   assert.deepEqual(browseDesktopLibraryMigration(v2).migration, {
     ...summary,
     snippets: [],
+    preferences: {},
   });
   assert.ok(openDesktopLibraryRecord(v2, north).content);
+  const v3 = { ...snapshot, version: 3, workspace: { ...workspace, snippets } };
+  assert.deepEqual(
+    browseDesktopLibraryMigration(JSON.stringify(v3)).migration,
+    {
+      ...summary,
+      preferences: {},
+    },
+  );
+  assert.equal(
+    readDesktopLibrarySnippet(JSON.stringify(v3), handoff).content,
+    handoffText,
+  );
+  assert.throws(
+    () => browseDesktopLibraryMigration(JSON.stringify({ ...v3, preferences })),
+    /invalidDesktopMigration/,
+  );
   for (const older of [v1, v2])
     assert.throws(
       () => readDesktopLibrarySnippet(older, gate),
@@ -191,7 +211,9 @@ test("version 1 and version 2 snapshots stay readable and record-only libraries 
   );
   assert.throws(
     () =>
-      browseDesktopLibraryMigration(JSON.stringify({ ...snapshot, workspace })),
+      browseDesktopLibraryMigration(
+        JSON.stringify({ ...snapshot, workspace, preferences }),
+      ),
     /invalidDesktopMigration/,
   );
 });
@@ -223,6 +245,7 @@ test("Workspace snippets retain linked and unlinked text and can migrate alone",
     templates: [],
     records: [],
     snippets: summary.snippets.slice(0, 1),
+    preferences: {},
     skipped: 0,
   };
   assert.deepEqual(only.migration, expected);
@@ -230,6 +253,61 @@ test("Workspace snippets retain linked and unlinked text and can migrate alone",
     browseDesktopLibraryMigration(only.content).migration,
     expected,
   );
+});
+
+test("supported Desktop preferences can migrate alone and preserve explicit false and system choices", () => {
+  for (const [preferences, expected] of [
+    [
+      { theme: "SYSTEM", hideLivePreview: false, globalShortcuts: true },
+      { theme: "SYSTEM", hideLivePreview: false },
+    ],
+    [
+      { theme: "LIGHT", hideLivePreview: "true", language: "zh-CN" },
+      { theme: "LIGHT" },
+    ],
+    [
+      { theme: "automatic", hideLivePreview: true, launchAtLogin: true },
+      { hideLivePreview: true },
+    ],
+  ]) {
+    const only = prepareDesktopLibraryMigration(
+      JSON.stringify({
+        version: 1,
+        templates: [],
+        preferences,
+      }),
+    );
+    assert.deepEqual(only.migration, {
+      templates: [],
+      records: [],
+      snippets: [],
+      preferences: expected,
+      skipped: 0,
+    });
+    assert.deepEqual(JSON.parse(only.content).preferences, expected);
+    assert.deepEqual(
+      browseDesktopLibraryMigration(only.content).migration,
+      only.migration,
+    );
+  }
+});
+
+test("invalid preference values and unknown keys in a stored snapshot are rejected", () => {
+  const snapshot = JSON.parse(prepareDesktopLibraryMigration(library).content);
+  for (const preferences of [
+    undefined,
+    null,
+    { theme: "AUTOMATIC" },
+    { hideLivePreview: 0 },
+    { language: "en" },
+  ])
+    assert.throws(
+      () =>
+        browseDesktopLibraryMigration(
+          JSON.stringify({ ...snapshot, preferences }),
+        ),
+      /invalidDesktopMigration/,
+    );
 });
 
 test("Workspace snippet validation rejects duplicate IDs, dangling links, and invalid text", () => {
@@ -314,6 +392,7 @@ test("Desktop migration rejects unknown versions, duplicate IDs, empty plans, an
   );
   const desktop = JSON.parse(library);
   desktop.templates = [desktop.templates[2]];
+  desktop.preferences = { globalShortcuts: true };
   delete desktop.workspace;
   assert.throws(
     () => prepareDesktopLibraryMigration(JSON.stringify(desktop)),

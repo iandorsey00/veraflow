@@ -61,6 +61,7 @@
   "preferences": {
     "language": "en",
     "theme": "DARK",
+    "hideLivePreview": true,
     "launchAtLogin": false,
     "minimizeToTray": true,
     "alwaysOnTop": false,

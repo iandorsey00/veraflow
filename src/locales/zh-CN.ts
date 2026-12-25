@@ -2,7 +2,7 @@ import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
   invalidDesktopLibrary: "请选择有效的核流桌面版版本 1 library.json 文件。",
   desktopLibraryNoCompatibleEntries:
-    "此资料库中没有兼容的模板、工作区记录或片段。",
+    "此资料库中没有兼容的模板、工作区记录、片段或偏好设置。",
   invalidDesktopWorkspace: "桌面版资料库含有无效的工作区数据。",
   invalidDesktopMigration: "已导入的核流桌面版资料库无效。",
   desktopMigrationTemplateMissing: "请从已导入的桌面版模板库中选择模板。",

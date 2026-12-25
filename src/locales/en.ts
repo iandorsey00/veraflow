@@ -2,7 +2,7 @@ export const en = {
   invalidDesktopLibrary:
     "Choose a valid VeraFlow Desktop version 1 library.json file.",
   desktopLibraryNoCompatibleEntries:
-    "This library has no compatible templates, Workspace records, or snippets.",
+    "This library has no compatible templates, Workspace records, snippets, or preferences.",
   invalidDesktopWorkspace:
     "The Desktop library contains invalid Workspace data.",
   invalidDesktopMigration: "The imported Desktop library is invalid.",
