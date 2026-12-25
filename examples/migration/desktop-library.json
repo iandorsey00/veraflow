@@ -100,6 +100,22 @@
         "punctuation": false,
         "collapseLines": false
       }
+    },
+    {
+      "id": "dispatch-routing",
+      "name": "Dispatch routing",
+      "folder": "Dispatch",
+      "placeholderStyle": "braces",
+      "content": "Reference {{reference}}\nRoute: {{dropdown route: local=\"Local courier\" | freight=\"Regional freight\"}}\nHandoff: {{choice route: local=\"Stage at bay 1\" | freight=\"Stage at bay 4\"}}.",
+      "fieldOrder": ["route", "reference"],
+      "verificationEnabled": false,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      }
     }
   ],
   "preferences": {

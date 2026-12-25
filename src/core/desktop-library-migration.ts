@@ -3,7 +3,12 @@ import { emailDraftLabels } from "./email-draft";
 import { defaultComparison, type Preferences, type Template } from "./model";
 import { parseSource, sourceDefinitionText, sourceWithHeader } from "./source";
 import { recordFormSource } from "./source-record";
-import { captureFieldNames, emailSections, templateTokens } from "./template";
+import {
+  captureFieldNames,
+  emailSections,
+  templateControls,
+  templateTokens,
+} from "./template";
 import { parseTemplateArchive } from "./transfer";
 import {
   emptyWorkspace,
@@ -95,16 +100,32 @@ function usesDefaultComparison(template: Template) {
   ).every((key) => template.comparison[key] === defaultComparison[key]);
 }
 
-function nativeOutput(parts: { text: string; name?: string }[]) {
+function nativeOutput(
+  parts: {
+    text: string;
+    name?: string;
+    choices?: ReadonlyMap<string, string>;
+  }[],
+  trimChoices = false,
+) {
   // Re-escape complete literal spans before switching placeholder grammars.
   const escape = (text: string) =>
     text.replaceAll("\\", "\\\\").replaceAll("{{", "\\{{");
   let literal = "";
   let body = "";
-  for (const { text, name } of parts) {
+  for (const { text, name, choices } of parts) {
     if (!name) literal += text;
     else {
-      body += escape(literal) + `{{${JSON.stringify(name)}}}`;
+      const field = JSON.stringify(name);
+      body += escape(literal);
+      if (choices) {
+        for (const [id, value] of choices) {
+          const output = JSON.stringify(
+            escape(trimChoices ? value.trim() : value),
+          );
+          body += `{{when ${field}=${id}: ${output}}}`;
+        }
+      } else body += `{{${field}}}`;
       literal = "";
     }
   }
@@ -131,18 +152,22 @@ function toNativeForm(template: Template): string {
     key,
     tokens: templateTokens(text, template.placeholderStyle),
   }));
+  const controls = templateControls(template);
   if (
     template.extraFields?.length ||
-    sections.some(({ tokens }) =>
-      tokens.some(({ directive }) => directive?.control || directive?.choices),
-    )
+    [...controls.values()].some((control) => control.kind !== "dropdown")
   )
     throw Error(snapshotError);
 
   const compiled = sections.map(({ key, tokens }) => ({
     key,
     text: nativeOutput(
-      tokens.map(({ text, directive }) => ({ text, name: directive?.name })),
+      tokens.map(({ text, directive }) => ({
+        text,
+        name: directive?.name,
+        choices: directive?.choices,
+      })),
+      key !== "body",
     ),
   }));
   const email = template.email?.enabled;
@@ -164,7 +189,22 @@ function toNativeForm(template: Template): string {
       "verify-by-default": verify,
       ...(comparison && { comparison }),
       fields: Object.fromEntries(
-        names.map((name) => [name, { type: "textarea" }]),
+        names.map((name) => {
+          const control = controls.get(name);
+          return [
+            name,
+            control?.options
+              ? {
+                  type: "dropdown",
+                  default: control.defaultValue,
+                  options: Array.from(control.options, ([id, label]) => ({
+                    id,
+                    label,
+                  })),
+                }
+              : { type: "textarea" },
+          ];
+        }),
       ),
       ...(email && { outputs: { "email-draft": { emailDraft: true } } }),
     },
