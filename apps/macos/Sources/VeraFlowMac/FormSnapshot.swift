@@ -159,6 +159,8 @@ struct EngineReply: Decodable {
     let version: Int
     let form: FormSnapshot?
     let appWorkspaces: [FormChoice]?
+    let managedApp: ManagedAppManifest?
+    let migratedRecords: [String]?
     let migration: DesktopMigration?
     let changed: Bool?
     let matched: Bool?
