@@ -5,6 +5,7 @@ import { recordFormSource } from "./source-record";
 import { captureFieldNames, templateTokens } from "./template";
 import { parseTemplateArchive } from "./transfer";
 import {
+  emptyWorkspace,
   scannerTemplateParts,
   validateWorkspace,
   type DataRow,
@@ -19,7 +20,6 @@ const format = "veraflow-desktop-template-migration";
 
 type TemplateLabel = { id: string; name: string; folder: string };
 type MigratedTemplate = TemplateLabel & { content: string };
-const emptyWorkspace: Workspace = { folders: [], tables: [] };
 
 function templateLabel(
   raw: Record<string, unknown>,
@@ -208,7 +208,7 @@ export function prepareDesktopLibraryMigration(
   exchangeObject(library.preferences, desktopError);
   const workspace =
     library.workspace == null
-      ? emptyWorkspace
+      ? emptyWorkspace()
       : validateMigratedWorkspace(
           library.workspace,
           "invalidDesktopWorkspace",
@@ -275,7 +275,7 @@ function readMigration(text: string, clone?: typeof structuredClone) {
     throw Error(snapshotError);
   const workspace =
     version === 1
-      ? emptyWorkspace
+      ? emptyWorkspace()
       : validateMigratedWorkspace(
           version === 2
             ? exchangeObject(snapshot.workspace, snapshotError, [
