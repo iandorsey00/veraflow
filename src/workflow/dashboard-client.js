@@ -236,8 +236,8 @@ const labels = {
     "请用常用浏览器连接 Google 账号，再测试连接。",
   ],
   providerConnectorUnavailable: [
-    "Install dependencies in the sibling VeraFlow Integrations forms-rest directory.",
-    "请在相邻的 VeraFlow Integrations forms-rest 目录安装依赖。",
+    "Install dependencies in the VeraFlow integrations/forms-rest directory.",
+    "请在核流的 integrations/forms-rest 目录安装依赖。",
   ],
   providerConnectorIncompatible: [
     "Use the Forms REST adapter from VeraFlow Integrations v0.2.0, then restart the worker.",

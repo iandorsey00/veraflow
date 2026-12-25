@@ -6,7 +6,7 @@
 
 ## 配置一台主要运行主机
 
-选择一台可信且在远程工作期间可以保持可用的计算机。安装当前兼容的核流源码和 Node.js 24。使用 Google Forms 时，在相邻目录使用 VeraFlow Integrations v0.2.0，并一次性安装 Forms REST 适配器的依赖。发布基线见 [Google Forms 配置](questionnaire-connection.zh-CN.md#设置与授权)。核流的源码依赖需完整安装。另行安装 Playwright 的 Chromium 仅用于浏览器自动化。手动转录和问卷操作无需启动 Chromium。
+选择一台可信且在远程工作期间可以保持可用的计算机。安装当前兼容的核流源码和 Node.js 24。使用 Google Forms 时，请安装源码中 `integrations/forms-rest` 目录的依赖，并按 [Google Forms 配置](questionnaire-connection.zh-CN.md#设置与授权)启动工作进程。核流的源码依赖需完整安装。另行安装 Playwright 的 Chromium 仅用于浏览器自动化。手动转录和问卷操作无需启动 Chromium。
 
 本指南中的 `veraflow` 可在源码目录中用 `scripts/veraflow` 执行，也可从其他目录使用启动器的绝对路径。运行数据应与两个源码仓库分开。macOS 现有默认目录为 `~/Library/Application Support/VeraFlow/Workflows`。Windows 使用 `%LOCALAPPDATA%/VeraFlow/Workflows`。Linux 使用 `$XDG_STATE_HOME/veraflow/workflows` 或 `~/.local/state/veraflow/workflows`。已有私有工作区时，可统一设置 `VERAFLOW_WORKFLOW_HOME`，或在工作进程和每条工作流命令中指定相同的 `--state`。显式参数优先。切换源码版本或会话会继续使用所选工作区。
 

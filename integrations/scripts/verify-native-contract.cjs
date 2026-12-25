@@ -9,7 +9,7 @@ const { mockGoogle } = require("../tests/helpers/google.cjs");
 
 const revision = "8c43c11";
 
-async function verify(snapshot) {
+async function verify(snapshot, target) {
   const native = await import(pathToFileURL(join(snapshot, "src/core/collection.ts")).href);
   const adapter = runtime();
   const request = requestFixture();
@@ -64,7 +64,14 @@ async function verify(snapshot) {
   const response = world.submit(form, raw);
   integration.onCollectionSubmit({ source: form, response, triggerUid: "1" });
   verifyResponse(JSON.parse(world.exported()[0].content));
-  console.log("Request validation, 120 answer cases and two response fixtures match VeraFlow " + revision + ".");
+  console.log("Request validation, 120 answer cases and two response fixtures match " + target + ".");
+}
+
+function verifyInCheckout(checkout, target) {
+  const child = spawnSync(process.execPath,
+    ["--import", "tsx", __filename, "--snapshot", checkout, target],
+    { cwd: checkout, stdio: "inherit" });
+  process.exitCode = child.status ?? 1;
 }
 
 function verifyPinnedCheckout(checkout) {
@@ -79,20 +86,19 @@ function verifyPinnedCheckout(checkout) {
     const extract = spawnSync("tar", ["-xf", "-", "-C", snapshot], { input: archive.stdout });
     if (extract.status !== 0) throw Error("Could not unpack the pinned source.");
     symlinkSync(modules, join(snapshot, "node_modules"), "dir");
-    const child = spawnSync(process.execPath, ["--import", "tsx", __filename, "--snapshot", snapshot], {
-      cwd: snapshot, stdio: "inherit"
-    });
-    process.exitCode = child.status ?? 1;
+    verifyInCheckout(snapshot, "VeraFlow " + revision);
   } finally {
     rmSync(snapshot, { recursive: true, force: true });
   }
 }
 
 if (process.argv[2] === "--snapshot") {
-  verify(process.argv[3]).catch(error => {
+  verify(process.argv[3], process.argv[4]).catch(error => {
     console.error(error);
     process.exitCode = 1;
   });
+} else if (process.argv[2] === "--current") {
+  verifyInCheckout(resolve(__dirname, "../.."), "the current VeraFlow checkout");
 } else {
   verifyPinnedCheckout(process.argv[2] || "../veraflow");
 }

@@ -30,7 +30,7 @@ scripts/veraflow workflow-worker "$HOME/VeraFlow-demo-inbox"
 打开后台进程输出的控制台网址。也可在核流桌面版点击 **工作流**，输入输出网址中 `#` 后面的访问密钥。主窗口可以关闭，后台进程须保持运行，电脑须保持唤醒。请勿分享该网址或密钥。
 
 1. 点击 **添加定义**，选择 [employment-workflow.json5](../examples/source/collection/employment-workflow.json5) 和 [employment.vf](../examples/source/collection/employment.vf)。注册时会固定工作流定义及其空白表单的版本。
-2. 点击 **创建实例**，再点击 **准备问卷**。将下载的原生请求上传到[私有 Google Forms 控制台](https://github.com/iandorsey00/veraflow-integrations/blob/main/docs/google-forms.zh-CN.md)。在那里发布该问卷，可将答复链接关联到实例。每位答复者应使用独立的实例和请求。
+2. 点击 **创建实例**，再点击 **准备问卷**。将下载的原生请求上传到[私有 Google Forms 控制台](../integrations/docs/google-forms.zh-CN.md)。在那里发布该问卷，可将答复链接关联到实例。每位答复者应使用独立的实例和请求。
 3. 将提供方在 Drive 上的私有答复文件夹同步到后台进程监控的目录。如果同步客户端使用占位文件，请将此文件夹设为离线可用。进行本地测试时，可在核流网页版打开请求并导出离线问卷，然后在控制台导入答复，或将答复保存到监控目录。两种方式均使用相同的原生交换格式。
 4. 在第一轮填写虚构姓名、选择 **在职**，并按需填写备注。收到第一轮答复后，再为用人单位与职位准备问卷。若想只测试一轮，可先通过 **补充字段值** 或创建实例时提供姓名、`employed` 就业状态及用人单位。示例接着询问 [answers.json](../examples/source/collection/answers.json) 中的两个字段。
 5. 当原始答案恰为 `软件架构师` 时，核流保留原文并将其转换为 `Software Architect`。须用独立来源核验转换后的职位，才可继续自动填写。备注 `可以远程办公。` 会转换为 `Available to work remotely.`
@@ -82,7 +82,7 @@ scripts/veraflow workflow-stop on
 
 适配器遵循 [provider.ts](../src/workflow/provider.ts) 或 [destination.ts](../src/workflow/destination.ts) 中与提供方无关的契约。后续的收集适配器只应接收原生公开请求，并返回能通过原生答复解析器的文件。目标适配器接收固定版本的目标配置和已校验记录。请明确检查页面身份及预期字段 ID，写入前检查执行许可，并将写入中断或读回失败视为结果不确定。凭据应保留于适配器自己的本地配置。自动填写适配器不得执行最终提交。
 
-浏览器测试可在不访问线上服务的情况下运行已发布的 Google 适配器。将 `VERAFLOW_INTEGRATIONS_TEST_CHECKOUT` 设为 [VeraFlow Integrations v0.1.0](https://github.com/iandorsey00/veraflow-integrations/tree/v0.1.0) 源码的绝对路径，再运行 `npm run test:ui -- workflow-automation`。测试替身会调用实际适配器创建问卷并导出模拟答复。今后如需在线冒烟测试，请使用私有 Google Forms 和 Drive 账户。
+运行 `npm run test:ui -- workflow-automation` 可用模拟 Google 服务测试 Apps Script 适配器。如需测试较早版本的适配器，可将 `VERAFLOW_INTEGRATIONS_TEST_CHECKOUT` 设为相应源码目录的绝对路径。今后如需在线冒烟测试，请使用私有 Google Forms 和 Drive 账户。
 
 ## 从 CLI 编写和排查
 

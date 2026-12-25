@@ -4,18 +4,19 @@
 
 ## Local development
 
-Run the checks before changing or deploying the script.
+Run the checks from the VeraFlow root before changing or deploying the script.
 
 ```sh
-cd ~/dev/veraflow-integrations
 npm ci
+npm ci --prefix integrations
+cd integrations
 npm run check
-npm run check:contract -- ../veraflow
+npm run check:contract -- --current
 ```
 
-`npm run check` checks server scripts against the Apps Script syntax profile and unavailable browser and Node.js globals, parses the dashboard JavaScript, runs exchange unit tests, and exercises Google Forms, Drive, locks, properties, and triggers with mocks. No Google sign-in is needed. The optional contract check reads a temporary snapshot of VeraFlow at `8c43c11`; it needs the pinned revision available locally and VeraFlow's dependencies installed.
+`npm run check` checks the Apps Script syntax profile and its available globals, parses the dashboard JavaScript, and exercises exchange, Google Forms, Drive, locks, properties and triggers with mocks. The contract check compares against the collection code in the current VeraFlow checkout.
 
-The deployable directory is `google-forms/`. Its server files are plain Apps Script V8 scripts. Momoa is already vendored. To regenerate it from the pinned npm release, follow these commands from the repository root.
+The deployable directory is `integrations/google-forms/`. Its server files are plain Apps Script V8 scripts. Momoa is already vendored. To regenerate it from the pinned npm release, run these commands from `integrations/`.
 
 ```sh
 momoa_work=$(mktemp -d)
@@ -32,12 +33,12 @@ The vendor script checks the upstream distribution's SHA-256, then uses the pinn
 Use a standalone sandbox project under the Google account that will own its triggers and response folder. The original experimental account, forms and Drive folders are unnecessary. The account must be allowed to create Google Forms and Apps Script web apps.
 
 1. Enable the **Google Apps Script API** in [Apps Script user settings](https://script.google.com/home/usersettings) for the deploying account. Install clasp 3.4.1 using the commands below. Sign in as that account using the clasp login flow. Keep OAuth client files, credentials and Script IDs private. Apps Script scopes in the manifest are separate from the authorization clasp needs to manage source.
-2. From the repo root, stage a copy in a new directory. Verify that clasp shows only the manifest, dashboard and four JavaScript source files. `clasp push` replaces the target project's source.
+2. From `integrations/`, stage a copy in a new directory. Verify that clasp shows only the manifest, dashboard and four JavaScript source files. `clasp push` replaces the target project's source.
 3. Open the editor, verify **Drive API v3** appears under **Services**, and run `setupResponseFolder` once to authorize the script and create a private folder called **VeraFlow Collection Responses**. If the script uses a standard Google Cloud project, enable Drive API in that project as well. The adapter reuses its configured folder on later runs. [Advanced Google services](https://developers.google.com/apps-script/guides/services/advanced)
 4. In the editor use **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Only myself**. Open the resulting `/exec` URL as the deploying user and use the dashboard to choose a recovery interval if desired. Keep the administrative URL private. Share only the individual form's respondent URL with respondents.
 
 ```sh
-cd ~/dev/veraflow-integrations
+cd ~/dev/veraflow/integrations
 npm ci
 npm run check
 npm install -g @google/clasp@3.4.1
@@ -63,10 +64,10 @@ The manifest grants `forms` for questionnaires and submissions, `drive.file` for
 5. Use **Close questionnaire**. Verify the respondent URL no longer accepts submissions, previous files remain, and the trigger is gone. Run another sweep and verify the closed form stays closed with no new submission trigger. Optional scheduled recovery can be verified in Apps Script **Executions** after its chosen interval.
 6. For a true Desktop round trip, generate a registered fictional request from a private VeraFlow working record. Upload that request, submit and export once, and import the resulting JSON into the original Desktop record. Review the proposed changes before choosing what to apply. The static example has no registered Desktop record.
 
-To compare a downloaded response from step 3 with the fixture, put the downloaded file in a private folder and run this from the repository root.
+To compare a downloaded response from step 3 with the fixture, put the downloaded file in a private folder and run the following commands.
 
 ```sh
-cd ~/dev/veraflow-integrations
+cd ~/dev/veraflow/integrations
 response_file="/absolute/path/to/downloaded-response.json"
 node - "$response_file" <<'JS'
 const fs = require("node:fs");
@@ -110,7 +111,7 @@ The adapter records the intention to create a form before calling Google Forms. 
 ## Upgrading and rolling back
 
 1. Finish any experiment in progress and retain a private backup of its Apps Script source, deployment version, registrations and response folder details. Record the live forms and triggers via the dashboard or Apps Script editor. Keep ID values and sources with account-specific data outside Git.
-2. For the existing project, verify its binding without sharing the ID. From the integration checkout run `cd google-forms`, `clasp show-file-status`, then `clasp push` when ready. Use **Manage deployments** to update its private web app to a new version. Existing installable triggers run project code and can see changes to the saved head, so choose a maintenance window.
+2. For the existing project, verify its binding without sharing the ID. From the VeraFlow root run `cd integrations/google-forms`, `clasp show-file-status`, then `clasp push` when ready. Use **Manage deployments** to update its private web app to a new version. Existing installable triggers run project code and can see changes to the saved head, so choose a maintenance window.
 3. Keep the existing `FORM_…` registrations and `RESPONSE_FOLDER_ID`. If the Experiment 8 project still has `REQUEST_FOLDER_ID`, leave it in place. The adapter ignores this obsolete property when listing pending questionnaires and leaves the associated Drive folder intact. Legacy forms continue using their existing item IDs and response IDs. The adapter infers legacy multiline layout from the registered form item's control, and applies v1 rules to newly exported answers. Closed lifecycle metadata is stored separately. Use a new native request ID for a replacement questionnaire.
 4. To roll back the dashboard, repoint its deployment to the prior version. To roll back trigger code, restore the saved project source as well. Pause scheduled and affected submission triggers before doing this. The experimental script has no fingerprint or closed-state support and cannot correctly export the new choice mappings. Keep the new forms unpublished or paused during rollback, and avoid running the experimental trigger installer against mixed registrations. Preserve all registration, recovery and response data for resuming with the new version. Verify which code is serving the web app and which code the triggers execute before reopening collection.
 

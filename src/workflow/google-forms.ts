@@ -6,8 +6,9 @@ import {
   type ConnectedCollectionProvider,
 } from "./provider";
 
-const project = new URL("../../../veraflow-integrations/", import.meta.url);
-const source = new URL("forms-rest/index.mjs", project);
+const bundled = new URL("../../integrations/", import.meta.url);
+const adjacent = new URL("../../../veraflow-integrations/", import.meta.url);
+const adapterEntry = "forms-rest/index.mjs";
 const methods = [
   "configure",
   "connect",
@@ -28,8 +29,7 @@ function adapterVersion(manifest: URL, name: string) {
   }
 }
 
-/** A local install check. Importing the adapter and obtaining tokens are separate. */
-export function googleFormsInstallation(folder = project) {
+function inspectInstallation(folder: URL) {
   const rootVersion = adapterVersion(
     new URL("package.json", folder),
     "veraflow-integrations",
@@ -38,7 +38,8 @@ export function googleFormsInstallation(folder = project) {
     new URL("forms-rest/package.json", folder),
     "veraflow-forms-rest",
   );
-  if (!existsSync(new URL("forms-rest/index.mjs", folder)))
+  const source = new URL(adapterEntry, folder);
+  if (!existsSync(source))
     return {
       status: rootVersion ? "incompatible" : "missing",
       version: rootVersion,
@@ -46,13 +47,31 @@ export function googleFormsInstallation(folder = project) {
   if (version && /^0\.[01]\./.test(version))
     return { status: "incompatible", version };
   try {
-    const require = createRequire(new URL("forms-rest/index.mjs", folder));
+    const require = createRequire(source);
     require.resolve("@napi-rs/keyring");
     require.resolve("google-auth-library");
   } catch {
     return { status: "dependencies-missing", version };
   }
   return { status: version === "0.2.0" ? "supported" : "unverified", version };
+}
+
+function findInstallation() {
+  const installation = inspectInstallation(bundled);
+  if (
+    installation.status !== "supported" &&
+    installation.status !== "unverified"
+  ) {
+    const legacy = inspectInstallation(adjacent);
+    if (legacy.status === "supported" || legacy.status === "unverified")
+      return { folder: adjacent, installation: legacy };
+  }
+  return { folder: bundled, installation };
+}
+
+/** A local install check. Importing the adapter and obtaining tokens are separate. */
+export function googleFormsInstallation(folder?: URL) {
+  return folder ? inspectInstallation(folder) : findInstallation().installation;
 }
 
 /** Optional source-checkout adapter. Phase 1/manual workflows need no provider dependencies. */
@@ -62,7 +81,8 @@ export function googleFormsProvider(): ConnectedCollectionProvider {
     (loaded ??= (async () => {
       let adapter;
       try {
-        adapter = await import(source.href);
+        const { folder } = findInstallation();
+        adapter = await import(new URL(adapterEntry, folder).href);
       } catch {
         throw Error("providerConnectorUnavailable");
       }

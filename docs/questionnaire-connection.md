@@ -6,26 +6,20 @@ Workflows can create an unpublished Google Forms draft, publish it after explici
 
 ## Setup and authorization
 
-The worker and CLI run from the VeraFlow source checkout. Use **v0.35.0** with an adjacent **VeraFlow Integrations v0.2.0** checkout. Use the source with the Phase 5.2 changes for `workflow-doctor` and automatic CLI connection discovery. The packaged desktop app opens the dashboard and requires an independently running worker. See the [operating guide](workflow-operations.md) to select a persistent workspace.
-
-If you need both checkouts, run these commands from a parent directory with those names available.
-
-```sh
-git clone --branch v0.35.0 https://github.com/iandorsey00/veraflow.git veraflow
-git clone --branch v0.2.0 https://github.com/iandorsey00/veraflow-integrations.git veraflow-integrations
-cd veraflow
-```
+The worker and CLI run from the VeraFlow source checkout, which includes the Forms REST adapter under `integrations/forms-rest`. The packaged desktop app opens the dashboard and requires an independently running worker. See the [operating guide](workflow-operations.md) to select a persistent workspace.
 
 1. In a Google Cloud project you control, enable the **Google Forms API**. Configure the OAuth consent screen and list your account as a test user if the project uses External Testing. Download a **Desktop app** OAuth client JSON file. Keep the download private.
-2. Use Node.js 24 with the two source checkouts next to each other. Stop any previous workflow worker and run these commands from the VeraFlow checkout.
+2. Use Node.js 24. Stop any previous workflow worker and run these commands from the VeraFlow checkout.
 
    ```sh
    npm ci
-   (cd ../veraflow-integrations/forms-rest && npm ci)
+   npm ci --prefix integrations/forms-rest
    scripts/veraflow workflow-worker
    ```
 
 3. Reuse a configured connection in the chosen workspace. For first-time configuration, open the local dashboard in a normal browser on the worker’s host. Under **Google Forms connection**, select **Configure connection** and choose the Desktop OAuth client JSON. Select **Connect Google account**, follow **Continue to Google in your browser**, and approve access in Google. Return to Workflows and choose **Test connection**. Install Playwright Chromium separately if you also need browser automation.
+
+When upgrading from the adjacent VeraFlow Integrations v0.2.0 checkout, start the worker with the same workspace and operating-system account to reuse its saved connection. The worker can use an installed adjacent adapter while you set up the one under `integrations/forms-rest`.
 
 The adapter uses Google’s installed-app OAuth flow with PKCE and a loopback callback. It requests only `drive.file`. The client details and refresh token are stored in the operating system credential store. The local database holds an opaque connection ID, form and question mappings, and workflow state. A restart refreshes access automatically while the Google grant remains valid. **Disconnect session** pauses polling and keeps the saved credentials. **Remove configuration** deletes VeraFlow’s local credential entry. Existing managed questionnaires stay associated with their original connection. Manage the Google grant itself from your Google account. [Google Desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app)
 

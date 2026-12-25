@@ -4,7 +4,7 @@
   "private": true,
   "description": "Optional external integrations for VeraFlow",
   "scripts": {
-    "test": "node --test tests",
+    "test": "node --test \"tests/*.test.cjs\"",
     "check": "node scripts/check.cjs && npm test",
     "check:contract": "node scripts/verify-native-contract.cjs"
   },

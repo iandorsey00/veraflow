@@ -4,18 +4,19 @@
 
 ## 本地开发
 
-修改或部署前请运行检查。
+修改或部署前，请从核流仓库根目录运行检查。
 
 ```sh
-cd ~/dev/veraflow-integrations
 npm ci
+npm ci --prefix integrations
+cd integrations
 npm run check
-npm run check:contract -- ../veraflow
+npm run check:contract -- --current
 ```
 
-`npm run check` 检查服务器脚本是否符合 Apps Script 语法要求、是否引用不可用的浏览器或 Node.js 全局 API，并检查管理页面 JavaScript，运行格式单元测试及模拟 Google 表单、云端硬盘、锁、属性和触发器的集成测试。无需登录 Google。可选的兼容性检查读取 VeraFlow `8c43c11` 的临时快照，需要本地仓库包含该修订版并已安装依赖。
+`npm run check` 检查服务器脚本是否符合 Apps Script 语法及全局 API 要求，并检查管理页面 JavaScript，运行格式单元测试及模拟 Google 表单、云端硬盘、锁、属性和触发器的集成测试。兼容性检查与当前核流源码的采集格式对照。
 
-部署源代码位于 `google-forms/`，服务器使用 Apps Script V8。Momoa 已内置。如需从固定 npm 版本重新生成，请在仓库根目录运行以下命令。生成脚本会先核对原始发布文件的 SHA-256，再用固定版本的 esbuild 将代码转换为 ES2020，并显式转换类字段、私有成员和静态初始化块。生成器会先检查输出，再写入文件，并保留 `momoaParse_` 接口。Apps Script 使用仓库中的生成文件，无需在部署端安装构建工具。隔离项目中的 clasp 推送和验收可验证 Google 的实际解析器及服务行为。[Apps Script V8 限制](https://developers.google.com/apps-script/guides/v8-runtime?hl=zh-cn#v8_runtime_limitations)
+部署源代码位于 `integrations/google-forms/`，服务器使用 Apps Script V8。Momoa 已内置。如需从固定 npm 版本重新生成，请在 `integrations/` 目录运行以下命令。生成脚本会先核对原始发布文件的 SHA-256，再用固定版本的 esbuild 将代码转换为 ES2020，并显式转换类字段、私有成员和静态初始化块。生成器会先检查输出，再写入文件，并保留 `momoaParse_` 接口。Apps Script 使用仓库中的生成文件，无需在部署端安装构建工具。隔离项目中的 clasp 推送和验收可验证 Google 的实际解析器及服务行为。[Apps Script V8 限制](https://developers.google.com/apps-script/guides/v8-runtime?hl=zh-cn#v8_runtime_limitations)
 
 ```sh
 momoa_work=$(mktemp -d)
@@ -30,12 +31,12 @@ npm run check
 使用一个独立的测试项目，由部署账号拥有触发器和答复文件夹。无需原实验账号、表单或文件夹。部署账号须具备创建 Google 表单及 Apps Script 网页应用的权限。
 
 1. 在部署账号的 [Apps Script 用户设置](https://script.google.com/home/usersettings)中启用 **Google Apps Script API**。安装 clasp 3.4.1 并以该账号授权登录。请妥善保管 OAuth 客户端文件、凭据和脚本 ID。清单中的运行权限与 clasp 管理源代码的授权各自独立。
-2. 从仓库根目录将部署文件复制到新的目录。检查 clasp 是否只列出清单、管理页面和四个 JavaScript 文件。`clasp push` 会替换目标项目源代码。
+2. 从 `integrations/` 将部署文件复制到新的目录。检查 clasp 是否只列出清单、管理页面和四个 JavaScript 文件。`clasp push` 会替换目标项目源代码。
 3. 打开 Apps Script 编辑器，在**服务**中确认 **Drive API v3**。手动运行一次 `setupResponseFolder` 完成授权，并创建私有文件夹 **VeraFlow Collection Responses**。如果项目使用标准 Google Cloud 项目，也需要在该项目启用 Drive API。以后运行时会沿用现有文件夹。[Google 高级服务](https://developers.google.com/apps-script/guides/services/advanced)
 4. 在编辑器中选择**部署 → 新建部署 → 网页应用**。将**执行身份**设为**我**，将**谁有权访问**设为**仅限自己**。使用部署账号打开 `/exec` 链接，需要时在管理页面设置定时恢复。管理链接请保密，仅向答复者发送具体问卷的填写链接。
 
 ```sh
-cd ~/dev/veraflow-integrations
+cd ~/dev/veraflow/integrations
 npm ci
 npm run check
 npm install -g @google/clasp@3.4.1
