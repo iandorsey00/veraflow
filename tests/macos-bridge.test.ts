@@ -140,6 +140,21 @@ test("native bridge prepares the selected output with Desktop copy and export fo
   const missing = request({ action: "prepare-output" });
   assert.ok(missing.error);
   assert.equal(missing.output, undefined);
+  const preview = request({ action: "preview-output", drafts: [] });
+  assert.equal(preview.output, undefined);
+  assert.deepEqual(preview.outputPreview.sections[0].tokens, [
+    { text: "{{name}}", missing: true },
+  ]);
+  assert.deepEqual(preview.outputPreview.sections[2].tokens, []);
+  const livePreview = request({
+    action: "preview-output",
+    drafts: [["name", "林 Casey"]],
+  });
+  assert.equal(livePreview.output, undefined);
+  assert.deepEqual(livePreview.outputPreview.sections[0].tokens, [
+    { text: "林 Casey", missing: false },
+  ]);
+  assert.ok(request({ action: "prepare-output" }).error);
   request({ action: "edit", field: "name", value: "林 Casey" });
   const unverified = request({ action: "prepare-output" });
   assert.ok(unverified.error);
@@ -166,6 +181,10 @@ test("native bridge prepares the selected output with Desktop copy and export fo
       text: "Recipient\n林 Casey\n\nReference\n0007",
     },
   });
+  assert.deepEqual(
+    request({ action: "preview-output", drafts: [] }).output,
+    request({ action: "prepare-output" }).output,
+  );
   request({ action: "edit", field: "name", value: "Changed" });
   assert.equal(request({ action: "prepare-output" }).output, undefined);
 });

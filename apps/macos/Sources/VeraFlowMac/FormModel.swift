@@ -14,6 +14,8 @@ struct FieldDraft {
 final class FormModel: ObservableObject {
     @Published private(set) var form: FormSnapshot?
     @Published private(set) var preparedOutput: PreparedOutput?
+    @Published private(set) var outputPreview: OutputPreview?
+    @Published private(set) var previewProblem: String?
     @Published private(set) var document: URL?
     @Published private(set) var recent: [URL]
     @Published private var recentTitles: [String: String]
@@ -28,6 +30,7 @@ final class FormModel: ObservableObject {
     private static let recentTitleKey = "recentFormTitles"
     private static let recentLimit = 12
     private var engine: FormEngine?
+    private var outputPreviewVisible = false
 
     init(preferences: UserDefaults = .standard, engine: FormEngine? = nil) {
         self.preferences = preferences
@@ -105,6 +108,7 @@ final class FormModel: ObservableObject {
             drafts = [:]
             notice = nil
             remember(file, title: form?.title)
+            refreshOutputPreview()
         } catch { problem = error.localizedDescription }
     }
 
@@ -114,6 +118,8 @@ final class FormModel: ObservableObject {
         engine = nil
         form = nil
         preparedOutput = nil
+        outputPreview = nil
+        previewProblem = nil
         document = nil
         dirty = false
         drafts = [:]
@@ -132,6 +138,7 @@ final class FormModel: ObservableObject {
         do {
             try update(request("output", ["id": id]))
             notice = nil
+            refreshOutputPreview()
         } catch { problem = error.localizedDescription }
     }
 
@@ -140,7 +147,39 @@ final class FormModel: ObservableObject {
         do {
             try update(request("step", ["offset": offset]))
             notice = nil
+            refreshOutputPreview()
         } catch { problem = error.localizedDescription }
+    }
+
+    func setOutputPreviewVisible(_ visible: Bool) {
+        outputPreviewVisible = visible
+        if visible { refreshOutputPreview() }
+        else {
+            outputPreview = nil
+            previewProblem = nil
+        }
+    }
+
+    private func refreshOutputPreview() {
+        guard outputPreviewVisible, let form, let outputID = form.outputId else {
+            outputPreview = nil
+            previewProblem = nil
+            return
+        }
+        guard preparedOutput?.id != outputID || !drafts.isEmpty else { return }
+        let values: [[Any]] = form.fields.compactMap { field in
+            guard let draft = drafts[field.id] else { return nil }
+            return [field.id, engineValue(for: draft, field: field)]
+        }
+        do {
+            let reply = try request("preview-output", ["drafts": values])
+            preparedOutput = drafts.isEmpty ? reply.output : nil
+            outputPreview = reply.outputPreview
+            previewProblem = nil
+        } catch {
+            outputPreview = nil
+            previewProblem = error.localizedDescription
+        }
     }
 
     func prepareOutput() {
@@ -155,6 +194,8 @@ final class FormModel: ObservableObject {
             let reply = try request("prepare-output")
             guard let output = reply.output, output.id == id else { throw FormError.invalidReply }
             preparedOutput = output
+            outputPreview = nil
+            previewProblem = nil
         } catch { problem = error.localizedDescription }
     }
 
@@ -204,20 +245,25 @@ final class FormModel: ObservableObject {
             preparedOutput = nil
             notice = nil
         }
+        if outputPreviewVisible { refreshOutputPreview() }
+    }
+
+    private func engineValue(for draft: FieldDraft, field: FormField) -> Any {
+        draft.text.isEmpty && (!field.optional || !field.options.isEmpty) ? NSNull() : draft.text
     }
 
     @discardableResult
     func commitDraft(_ id: String) -> Bool {
         guard var draft = drafts[id] else { return true }
         guard let field = form?.fields.first(where: { $0.id == id }) else { return false }
-        let value: Any = draft.text.isEmpty && (!field.optional || !field.options.isEmpty)
-            ? NSNull() : draft.text
+        let value = engineValue(for: draft, field: field)
         do {
             let reply = try request("edit", ["field": id, "value": value])
             try update(reply)
             drafts.removeValue(forKey: id)
             dirty = dirty || reply.changed == true
             if reply.changed == true { notice = nil }
+            if outputPreviewVisible { refreshOutputPreview() }
             return true
         } catch {
             draft.error = error.localizedDescription
@@ -247,6 +293,7 @@ final class FormModel: ObservableObject {
             $0 ? String(localized: "Source independently verified.") :
                 String(localized: "The source differed. The current value was kept.")
         }
+        if outputPreviewVisible { refreshOutputPreview() }
     }
 
     @discardableResult

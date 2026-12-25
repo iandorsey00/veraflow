@@ -75,12 +75,30 @@ struct OutputFile: Decodable {
     let filename: String
 }
 
+struct OutputPreview: Decodable {
+    let id: String
+    let notice: String?
+    let sections: [OutputPreviewSection]
+}
+
+struct OutputPreviewSection: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let tokens: [OutputPreviewToken]
+}
+
+struct OutputPreviewToken: Decodable {
+    let text: String
+    let missing: Bool
+}
+
 struct EngineReply: Decodable {
     let version: Int
     let form: FormSnapshot?
     let changed: Bool?
     let matched: Bool?
     let output: PreparedOutput?
+    let outputPreview: OutputPreview?
     let content: String?
     let filename: String?
     let error: String?

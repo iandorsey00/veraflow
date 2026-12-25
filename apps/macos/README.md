@@ -19,7 +19,7 @@ The package runner builds the shared engine and assembles an ad hoc signed appli
 
 ## Prepare and save an output
 
-Select the named output for the current step. In **Review**, use **Preview Output** to see the rendered sections below the fields, or **Copy Output** (Command-Return) to copy the current result. Resolve any missing values or verification checks in **Review**. Editing an answer clears the prepared text until you refresh the preview. The **Output** tab also has **Prepare Output** for a dedicated view.
+Select the named output for the current step. In **Review**, choose **Preview Output** to open a pane beside the fields in a wide window or below them in a narrow window. It shows your answers as you type and highlights missing required values as placeholders. Copying individual sections, exporting text, and using **Copy Output** (Command-Return) require the form to pass its checks. The **Output** tab also shows the preview in a dedicated view.
 
 Copy a section on its own, or choose **Copy Entire Output** to join sections with the form's configured separator. Under **Save Output…**, choose **Save Output as Text…** for standard UTF-8 text or **Save for iPhone…** for UTF-8 text with a label on every nonempty section, including single-section outputs. Transfer the file through AirDrop or a private folder you can access on your phone.
 
@@ -30,6 +30,6 @@ Copy a section on its own, or choose **Copy Entire Output** to join sections wit
 3. In **Guided Entry**, copy and advance through the first three answers. Paste into a local text editor to check Unicode and leading zeros. Confirm that Lease duration and the contact checkpoint present manual instructions. Check Command-Return, keyboard traversal and dark mode.
 4. **Save Copy…** to a new filename. Close the form and reopen the copy from the sidebar. Confirm that the updated answer and its successful verification persist. Open the original and confirm its existing answers are still there.
 5. Open `examples/source/housing-application.vf` to check step navigation. Use the system's Simplified Chinese app language to review the localized controls.
-6. Reopen the fictional renter form and choose **Preview Output** from **Review**. Check that the first sections are Full name, Phone, and Email, and that Review stays selected. Copy one section and then the entire output into a local text editor. Save both text formats, then edit the name and check that preparation requires verification again. In `examples/source/mobile-workshop.vf`, prepare the on-site equipment output and check that its iPhone export includes the label **Borrow a laptop?**.
+6. Reopen the fictional renter form and choose **Preview Output** from **Review**. Check that the first sections are Full name, Phone, and Email. Clear the name and check for the highlighted `{{name}}` placeholder. Type a fictional name, confirm it appears as you type, then verify it. Copy one section and then the entire output into a local text editor. Save both text formats. In `examples/source/mobile-workshop.vf`, prepare the on-site equipment output and check that its iPhone export includes the label **Borrow a laptop?**.
 
 CSV and append workflows, snippet collections, browser automation, and the legacy library remain available in VeraFlow Desktop. Use the native preview for file-based forms and manual Guided Entry.

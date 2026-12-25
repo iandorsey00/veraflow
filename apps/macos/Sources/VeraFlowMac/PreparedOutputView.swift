@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @MainActor
@@ -23,14 +24,45 @@ struct PreparedOutputView: View {
                     sectionRow(section)
                 }
             } else {
-                if inReview {
-                    Button("Refresh Preview", action: model.prepareOutput)
-                } else {
+                if let problem = model.previewProblem {
+                    Text(problem).foregroundStyle(.secondary)
+                } else if let preview = model.outputPreview, preview.id == form.outputId {
+                    if let notice = preview.notice {
+                        Text(notice).foregroundStyle(.secondary)
+                    } else if !model.drafts.isEmpty {
+                        Text("Finish editing to copy or export the output.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(preview.sections) { section in
+                        Divider()
+                        Text(section.label)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(highlighted(section.tokens))
+                            .font(.system(.body, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if !inReview {
                     Button("Prepare Output", action: model.prepareOutput)
                         .buttonStyle(.borderedProminent)
                 }
             }
         }
+    }
+
+    private func highlighted(_ tokens: [OutputPreviewToken]) -> AttributedString {
+        var result = AttributedString()
+        for token in tokens {
+            var span = AttributedString(token.text)
+            if token.missing {
+                span.foregroundColor = Color(nsColor: .selectedTextColor)
+                span.backgroundColor = Color(nsColor: .selectedTextBackgroundColor)
+            }
+            result += span
+        }
+        return result
     }
 
     private func actions(_ output: PreparedOutput) -> some View {

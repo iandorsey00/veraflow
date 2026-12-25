@@ -9,10 +9,12 @@ import {
   guidedItems,
   prepareSections,
   prepareWorkflow,
+  previewSections,
   sectionText,
   startSession,
   verify,
 } from "./core/session";
+import { normalizeText } from "./core/form";
 import {
   planRecordValues,
   prefilledContent,
@@ -34,6 +36,7 @@ type Request =
   | { action: "verify"; field: string; value: string }
   | { action: "output"; id: string }
   | { action: "prepare-output" }
+  | { action: "preview-output"; drafts: [string, string | null][] }
   | { action: "step"; offset: -1 | 1 }
   | { action: "save" }
   | { action: "close" };
@@ -139,6 +142,65 @@ export function createBridge(chinese = false) {
   const strings = chinese ? zh : en;
   let session: Session | undefined;
 
+  function errorMessage(error: unknown) {
+    const key = error instanceof Error ? error.message : "";
+    return error instanceof SourceSyntaxError
+      ? [error.line && `${strings.sourceLine} ${error.line}`, error.detail]
+          .filter(Boolean)
+          .join(" · ")
+      : key.startsWith("recordInvalidField:")
+        ? strings.invalidControlValue
+        : key === "macosUnsupportedForm"
+          ? chinese
+            ? "请在 VeraFlow 桌面版中打开 CSV 工作流程或片段集合。"
+            : "Open CSV workflows and snippet collections in VeraFlow Desktop."
+          : Object.hasOwn(strings, key)
+            ? strings[key as keyof typeof en]
+            : strings.invalidSource;
+  }
+
+  function previewOutput(s: Session, drafts: [string, string | null][]) {
+    const id = s.outputId;
+    if (!id) throw Error("missingValue");
+    let notice: string | undefined;
+    if (!drafts.length) {
+      try {
+        return { output: preparedOutput(s) };
+      } catch (error) {
+        notice = errorMessage(error);
+      }
+    }
+
+    // Render pending input without changing the working record or its checks.
+    const values = new Map(drafts);
+    const projected: Session = {
+      ...s,
+      fields: s.fields.map((field) => {
+        const value = values.get(field.name);
+        if (value === undefined) return field;
+        return {
+          ...field,
+          value:
+            value === null
+              ? null
+              : normalizeText(s.controls?.get(field.name), value),
+          status: value === null ? "empty" : "captured",
+        };
+      }),
+    };
+    return {
+      outputPreview: {
+        id,
+        notice,
+        sections: previewSections(s.template, projected).map((part) => ({
+          id: part.key,
+          label: "label" in part ? part.label : part.key,
+          tokens: part.parts,
+        })),
+      },
+    };
+  }
+
   function execute(request: Request) {
     if (request.action === "close") {
       session = undefined;
@@ -211,6 +273,8 @@ export function createBridge(chinese = false) {
         return { form: snapshot(s) };
       case "prepare-output":
         return { output: preparedOutput(s) };
+      case "preview-output":
+        return previewOutput(s, request.drafts);
       case "step": {
         const next = (s.stepIndex ?? 0) + request.offset;
         if (!parseSource(s.template.content).steps?.[next])
@@ -235,22 +299,7 @@ export function createBridge(chinese = false) {
     try {
       return JSON.stringify({ version: 1, ...execute(JSON.parse(input)) });
     } catch (error) {
-      const key = error instanceof Error ? error.message : "";
-      const message =
-        error instanceof SourceSyntaxError
-          ? [error.line && `${strings.sourceLine} ${error.line}`, error.detail]
-              .filter(Boolean)
-              .join(" · ")
-          : key.startsWith("recordInvalidField:")
-            ? strings.invalidControlValue
-            : key === "macosUnsupportedForm"
-              ? chinese
-                ? "请在 VeraFlow 桌面版中打开 CSV 工作流程或片段集合。"
-                : "Open CSV workflows and snippet collections in VeraFlow Desktop."
-              : Object.hasOwn(strings, key)
-                ? strings[key as keyof typeof en]
-                : strings.invalidSource;
-      return JSON.stringify({ version: 1, error: message });
+      return JSON.stringify({ version: 1, error: errorMessage(error) });
     }
   };
 }

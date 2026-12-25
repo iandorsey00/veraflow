@@ -19,6 +19,9 @@ struct FormsView: View {
     @FocusState private var focusedField: String?
 
     private var paneBackground: Color { Color(nsColor: .controlBackgroundColor) }
+    private var showsOutputContent: Bool {
+        model.form?.outputId != nil && (page == .output || (page == .review && showsPreview))
+    }
 
     var body: some View {
         Group {
@@ -50,10 +53,9 @@ struct FormsView: View {
             showsPreview = false
         }
         .onChange(of: model.form?.outputId) { outputID in
-            showsPreview = false
             if outputID == nil { page = .review }
         }
-        .onChange(of: model.form?.step?.index) { _ in showsPreview = false }
+        .onChange(of: showsOutputContent) { model.setOutputPreviewVisible($0) }
         .sheet(item: $model.verifying) { field in
             FieldVerification(field: field) { try model.verify(field, candidate: $0) }
         }
@@ -132,6 +134,58 @@ struct FormsView: View {
     }
 
     private func document(_ form: FormSnapshot) -> some View {
+        GeometryReader { geometry in
+            let reviewPreview = page == .review && showsPreview && form.outputId != nil
+            let docked = reviewPreview && geometry.size.width >= 900
+            HStack(spacing: 0) {
+                documentContents(form, inlinePreview: reviewPreview && !docked)
+                if docked {
+                    Divider()
+                    ScrollView {
+                        PreparedOutputView(model: model, form: form, inReview: true)
+                            .padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(width: min(410, geometry.size.width * 0.39))
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            let reviewActions = page == .review && form.outputId != nil
+            let hasEdits = model.dirty || !model.drafts.isEmpty
+            if reviewActions || model.notice != nil || hasEdits {
+                VStack(spacing: 8) {
+                    Divider()
+                    if reviewActions {
+                        HStack {
+                            Spacer()
+                            Button(action: { showsPreview.toggle() }) {
+                                if showsPreview { Text("Hide Preview") }
+                                else { Text("Preview Output") }
+                            }
+                            Button("Copy Output") { model.copyCurrentOutput() }
+                                .buttonStyle(.borderedProminent)
+                                .keyboardShortcut(.return, modifiers: .command)
+                        }
+                    }
+                    if model.notice != nil || hasEdits {
+                        HStack {
+                            if let notice = model.notice { Text(notice) }
+                            Spacer()
+                            if hasEdits { Text("Unsaved changes") }
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 10)
+                .background(paneBackground)
+            }
+        }
+    }
+
+    private func documentContents(_ form: FormSnapshot, inlinePreview: Bool) -> some View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -207,7 +261,7 @@ struct FormsView: View {
                         if form.fields.isEmpty {
                             Text("No fields to review.").foregroundStyle(.secondary)
                         }
-                        if showsPreview && form.outputId != nil {
+                        if inlinePreview && form.outputId != nil {
                             Divider()
                             PreparedOutputView(model: model, form: form, inReview: true)
                                 .id(ReviewAnchor.output)
@@ -224,51 +278,9 @@ struct FormsView: View {
                 }
                 if let next { scroll.scrollTo(next) }
             }
-            .onChange(of: showsPreview) { visible in
+            .onChange(of: inlinePreview) { visible in
                 if visible { scroll.scrollTo(ReviewAnchor.output, anchor: .top) }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            let reviewActions = page == .review && form.outputId != nil
-            let hasEdits = model.dirty || !model.drafts.isEmpty
-            if reviewActions || model.notice != nil || hasEdits {
-                VStack(spacing: 8) {
-                    Divider()
-                    if reviewActions {
-                        HStack {
-                            Spacer()
-                            Button(action: togglePreview) {
-                                if showsPreview { Text("Hide Preview") }
-                                else { Text("Preview Output") }
-                            }
-                            Button("Copy Output") { model.copyCurrentOutput() }
-                                .buttonStyle(.borderedProminent)
-                                .keyboardShortcut(.return, modifiers: .command)
-                        }
-                    }
-                    if model.notice != nil || hasEdits {
-                        HStack {
-                            if let notice = model.notice { Text(notice) }
-                            Spacer()
-                            if hasEdits { Text("Unsaved changes") }
-                        }
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 10)
-                .background(paneBackground)
-            }
-        }
-    }
-
-    private func togglePreview() {
-        if showsPreview {
-            showsPreview = false
-        } else {
-            model.prepareOutput()
-            showsPreview = model.preparedOutput != nil
         }
     }
 

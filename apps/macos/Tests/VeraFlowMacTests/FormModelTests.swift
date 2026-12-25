@@ -102,8 +102,18 @@ struct FormModelTests {
         model.draftValue(try #require(name.value), for: name)
         #expect(model.preparedOutput != nil)
 
+        model.setOutputPreviewVisible(true)
+        model.draftValue("", for: name)
+        let placeholder = model.outputPreview?.sections.first?.tokens.first
+        #expect(placeholder?.text == "{{name}}" && placeholder?.missing == true)
+        #expect(model.preparedOutput == nil)
+        #expect(model.form?.fields.first(where: { $0.id == "name" })?.status == "verified")
+        model.draftValue(try #require(name.value), for: name)
+        #expect(model.preparedOutput?.clipboardText == output.clipboardText)
+
         model.draftValue("unfinished@", for: email)
         #expect(model.preparedOutput == nil)
+        #expect(model.outputPreview?.sections.flatMap(\.tokens).contains { $0.text == "unfinished@" } == true)
         model.prepareOutput()
         #expect(model.preparedOutput == nil)
         #expect(model.drafts[email.id]?.error != nil)
@@ -119,6 +129,7 @@ struct FormModelTests {
 
         let edited = try #require(model.form?.fields.first { $0.id == "name" })
         try model.verify(edited, candidate: "Casey 林")
+        #expect(model.preparedOutput?.sections.first?.text == "Casey 林")
         model.copyCurrentOutput(to: clipboard)
         #expect(model.preparedOutput?.sections.first?.text == "Casey 林")
         #expect(clipboard.string(forType: .string)?.contains("Casey 林") == true)
