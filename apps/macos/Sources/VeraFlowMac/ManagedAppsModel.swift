@@ -300,13 +300,14 @@ final class ManagedAppsModel: ObservableObject {
         do {
             guard let content = try engine.request("save").content else { throw FormError.invalidReply }
             let design = layout(workspaceID)
+            let titleFallback = design?.titleField == nil ? (record.reference ?? record.title) : record.title
             func textField(_ id: String?, fallback: String?) -> String? {
                 guard let id, let field = form.fields.first(where: { $0.id == id }) else { return fallback }
                 return field.value.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
             }
             _ = try store.updateRecord(
                 appID: appID, workspaceID: workspaceID, portable: content,
-                title: textField(design?.titleField, fallback: record.title) ?? record.reference ?? form.title,
+                title: textField(design?.titleField, fallback: titleFallback) ?? record.reference ?? form.title,
                 subtitle: textField(design?.subtitleField, fallback: record.subtitle),
                 drafts: drafts
             )
