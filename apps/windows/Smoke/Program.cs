@@ -201,11 +201,11 @@ var migration = Send(new { action = "desktop-library-prepare", content = desktop
 const string shipmentId = "VF-22222222-2222-4222-8222-222222222222";
 const string gateSnippetId = "VF-33333333-3333-4333-8333-333333333333";
 const string handoffSnippetId = "VF-66666666-6666-4666-8666-666666666666";
-Check(migration.Migration!.Skipped == 1 && migration.Migration.Records is { Length: 2 } &&
+Check(migration.Migration!.Skipped == 0 && migration.Migration.Records is { Length: 2 } &&
     migration.Migration.Records.Any(item => item.Id == shipmentId && item is
         { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
     migration.Migration.Templates.Select(template => template.Id)
-    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email" }),
+    .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note" }),
     "Desktop import lost a compatible template, email draft, or Workspace record.");
 Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
@@ -215,15 +215,13 @@ Check(migration.Migration.Preferences is { Theme: "DARK", HideLivePreview: true 
     "Desktop import lost its supported appearance preferences.");
 var shelf = migration.Content!;
 var restored = Send(new { action = "desktop-library-browse", content = shelf }).Migration!;
-Check(restored.Skipped == 1 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
+Check(restored.Skipped == 0 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
     restored.Records!.SequenceEqual(migration.Migration.Records!) &&
     restored.Snippets!.SequenceEqual(migration.Migration.Snippets!) && restored.Preferences == migration.Migration.Preferences &&
-    !shelf.Contains("000099") && !shelf.Contains("Compare the fictional label <label> exactly."),
+    !shelf.Contains("000099"),
     "The shelf changed its inventory or retained saved template responses.");
-Reject(new { action = "desktop-library-template", content = shelf, id = "exact-match-note" },
-    "The shelf exposed the skipped template with a non-default verification policy.");
 using var shelfJson = JsonDocument.Parse(shelf);
-Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 5, "An email draft import used the wrong shelf version.");
+Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 6, "A comparison import used the wrong shelf version.");
 var olderTemplates = shelfJson.RootElement.GetProperty("templates").EnumerateArray().Where(template =>
     template.GetProperty("id").GetString() is "legacy-packing-slip" or "dispatch-note").ToArray();
 var legacySummaries = restored.Templates.Where(template => template.Id is "legacy-packing-slip" or "dispatch-note");
@@ -261,6 +259,21 @@ var v4 = Send(new { action = "desktop-library-browse", content = v4Shelf }).Migr
 Check(v4.Templates.SequenceEqual(legacySummaries) && v4.Records!.SequenceEqual(restored.Records!) &&
     v4.Snippets!.SequenceEqual(restored.Snippets!) && v4.Preferences == restored.Preferences,
     "A version 4 shelf lost its templates, records, snippets, or appearance preferences.");
+var v5Shelf = JsonSerializer.Serialize(new {
+    format = shelfJson.RootElement.GetProperty("format").GetString(),
+    version = 5,
+    templates = shelfJson.RootElement.GetProperty("templates").EnumerateArray().Where(template =>
+        template.GetProperty("id").GetString() != "exact-match-note").ToArray(),
+    skipped = 1,
+    workspace,
+    preferences = shelfJson.RootElement.GetProperty("preferences"),
+});
+var v5 = Send(new { action = "desktop-library-browse", content = v5Shelf }).Migration!;
+Check(v5.Skipped == 1 && v5.Templates.SequenceEqual(restored.Templates.Where(template => template.Id != "exact-match-note")) &&
+    v5.Records!.SequenceEqual(restored.Records!) && v5.Snippets!.SequenceEqual(restored.Snippets!) &&
+    v5.Preferences == restored.Preferences, "A version 5 shelf lost its migrated library entries.");
+Reject(new { action = "desktop-library-template", content = v5Shelf, id = "exact-match-note" },
+    "A version 5 shelf exposed the previously skipped comparison template.");
 var appearanceOnly = Send(new {
     action = "desktop-library-prepare",
     content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
@@ -304,6 +317,24 @@ Check(dockOutput.ClipboardText == dockDraft && dockOutput.TextFile.Text == dockD
     dockOutput.Sections.Select(section => section.Id).SequenceEqual(new[] { "bcc", "to", "body" }) &&
     dockOutput.Sections.Select(section => section.Label).SequenceEqual(new[] { "Bcc", "To", "Body" }),
     "The Dock email lost its addresses, custom header order, or subjectless draft text.");
+const string label = "DEMO  04";
+const string labelOutput = "Compare the fictional label DEMO  04 exactly.";
+var exact = Send(new { action = "desktop-library-template", content = shelf, id = "exact-match-note" });
+Check(Open(exact.Content!).Fields.Single() is { Id: "label", Value: null }, "The exact comparison template did not open as a blank form.");
+Send(new { action = "edit", values = Values(("label", label)) });
+var spacingMismatch = Send(new { action = "verify", field = "label", value = "DEMO 04" });
+Check(spacingMismatch.Matched == false && spacingMismatch.Form!.Fields.Single() is { Value: label, Status: "mismatch" },
+    "An inexact comparison was accepted or modified the captured value.");
+Reject(new { action = "prepare-output" }, "An exact comparison mismatch could prepare output.");
+Check(Send(new { action = "verify", field = "label", value = label }).Matched == true &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == labelOutput,
+    "Exact verification failed or lost the double space in the rendered output.");
+var savedExact = Send(new { action = "save" });
+Check(Open(savedExact.Content!).Fields.Single() is { Value: label, Status: "verified" } &&
+    Send(new { action = "prepare-output" }).Output?.ClipboardText == labelOutput &&
+    Send(new { action = "verify", field = "label", value = "demo  04" }).Matched == false &&
+    Send(new { action = "verify", field = "label", value = "DEMO 04" }).Matched == false,
+    "The saved exact comparison template lost its verification or comparison policy.");
 var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
 var shipmentForm = Open(shipment.Content!);
 Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
@@ -326,4 +357,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop template and email drafts, records, snippets, appearance, and older shelves");
+Console.WriteLine("PASS Desktop templates with exact comparison, email drafts, records, snippets, appearance, and older shelves");

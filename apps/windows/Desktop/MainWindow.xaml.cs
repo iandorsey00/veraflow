@@ -1573,7 +1573,9 @@ public partial class MainWindow : Window
         const string dispatchEmail = "To: dispatch@example.test\nCc: audit@example.test\nSubject: Dispatch 000042\n\n" +
             "Your package 000042 has shipped.\nUse the north entrance.";
         const string dockEmail = "Bcc: archive@example.test\nTo: warehouse@example.test\n\nBay 4 is ready.\nUse the north entrance.";
-        string[] compatibleTemplates = ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email"];
+        const string exactLabel = "DEMO  04";
+        const string exactLabelOutput = "Compare the fictional label DEMO  04 exactly.";
+        string[] compatibleTemplates = ["legacy-packing-slip", "dispatch-note", "dispatch-email", "dock-email", "exact-match-note"];
         void InteractWithNextDialog(Action<Window> interact)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1605,7 +1607,7 @@ public partial class MainWindow : Window
             menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         }
 
-        void VerifyField(string id, string value)
+        void VerifyField(string id, string value, bool matches = true)
         {
             InteractWithNextDialog(dialog =>
             {
@@ -1615,8 +1617,10 @@ public partial class MainWindow : Window
                     .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             });
             editors[id].Verify!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            if (form?.Fields.Single(field => field.Id == id).Status != "verified")
-                throw new InvalidOperationException("The imported template field could not be verified.");
+            var feedback = matches ? T("Verified.", "核对通过。") : T("The two values differ.", "两次输入的值不一致。");
+            if (form?.Fields.Single(field => field.Id == id).Status != (matches ? "verified" : "mismatch") ||
+                Status.Text != feedback)
+                throw new InvalidOperationException("Verification of an imported template did not produce the expected result.");
         }
 
         void CopyReview(string expected)
@@ -1624,6 +1628,13 @@ public partial class MainWindow : Window
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard != expected)
                 throw new InvalidOperationException("The imported form did not copy its expected output.");
+        }
+
+        void ClickOutputAction(string label)
+        {
+            OutputPanel.Children.OfType<Button>().Concat(
+                OutputPanel.Children.OfType<WrapPanel>().SelectMany(panel => panel.Children.OfType<Button>()))
+                .Single(button => Equals(button.Content, label)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }
 
         void DiscardDraft()
@@ -1697,6 +1708,7 @@ public partial class MainWindow : Window
             desktopImport = new(shelfPath, engine);
             var savedCopy = Path.Combine(temp.FullName, "saved-copy.veraflow");
             var savedEmailCopy = Path.Combine(temp.FullName, "dispatch-email.veraflow");
+            var savedExactCopy = Path.Combine(temp.FullName, "exact-match-note.veraflow");
             void AttemptSave(string target)
             {
                 smokeSaveCopyPath = target;
@@ -1714,7 +1726,7 @@ public partial class MainWindow : Window
                 !snippets.Any(item => item.Id == gateSnippetId && item.Name == "Gate note" && item.Folder == "") ||
                 !snippets.Any(item => item.Id == handoffSnippetId && item.Name == "Dispatch handoff" &&
                     item.Folder == "Fulfillment / Dispatch workspace") ||
-                migration.Skipped != 1 || Status.Text != ImportSummary(migration))
+                migration.Skipped != 0 || Status.Text != ImportSummary(migration))
                 throw new InvalidOperationException("Desktop import did not persist the expected shelf and counts.");
             CheckShelfMenus(this, available: true);
             CheckAppearance(this, imported: true);
@@ -1771,12 +1783,6 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("An unverified imported email could be copied.");
             VerifyField("reference", "000042");
             Tabs.SelectedItem = OutputTab;
-            void ClickOutputAction(string label)
-            {
-                OutputPanel.Children.OfType<Button>().Concat(
-                    OutputPanel.Children.OfType<WrapPanel>().SelectMany(panel => panel.Children.OfType<Button>()))
-                    .Single(button => Equals(button.Content, label)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            }
             ClickOutputAction(T("Prepare Output", "准备输出"));
             if (output?.ClipboardText != dispatchEmail || output.TextFile.Text != dispatchEmail ||
                 !output.Sections.Select(section => section.Id).SequenceEqual(new[] { "to", "cc", "subject", "body" }))
@@ -1793,8 +1799,36 @@ public partial class MainWindow : Window
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (form?.Fields.Single() is not { Value: "000042", Status: "verified" } || smokeClipboard != dispatchEmail)
                 throw new InvalidOperationException("Reopening the saved email lost its verification or draft text.");
-            var settingsWithEmailCopy = System.Text.Json.JsonSerializer.Serialize(settings);
             var recentsWithEmailCopy = settings.Recent.ToArray();
+
+            ChooseFromShelf(OpenImportedTemplateMenu, "exact-match-note");
+            if (form?.Title != "Exact-match note" || form.Fields.Single() is not { Id: "label", Value: null })
+                throw new InvalidOperationException("The exact-match template did not open as a blank form.");
+            ((TextBox)editors["label"].Control).Text = exactLabel;
+            VerifyField("label", "demo  04", matches: false);
+            VerifyField("label", "DEMO 04", matches: false);
+            previousClipboard = smokeClipboard;
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Tabs.SelectedItem = OutputTab;
+            ClickOutputAction(T("Prepare Output", "准备输出"));
+            if (smokeClipboard != previousClipboard || output is not null ||
+                form?.Fields.Single() is not { Value: exactLabel, Status: "mismatch" })
+                throw new InvalidOperationException("A spacing mismatch changed the captured label or allowed output.");
+            Tabs.SelectedItem = ReviewTab;
+            VerifyField("label", exactLabel);
+            CopyReview(exactLabelOutput);
+            AttemptSave(savedExactCopy);
+            if (HasPendingEdits() || !File.Exists(savedExactCopy) ||
+                !settings.Recent.Where(recent => recent.Path != savedExactCopy).SequenceEqual(recentsWithEmailCopy))
+                throw new InvalidOperationException("Saving the exact-match note changed prior recents or lost its verified value.");
+            var savedExactBytes = File.ReadAllBytes(savedExactCopy);
+            LoadPath(savedExactCopy);
+            if (form?.Fields.Single() is not { Value: exactLabel, Status: "verified" })
+                throw new InvalidOperationException("Reopening the exact-match note lost the verified label.");
+            smokeClipboard = null;
+            CopyReview(exactLabelOutput);
+            var settingsWithTemplateCopies = System.Text.Json.JsonSerializer.Serialize(settings);
+            var recentsWithTemplateCopies = settings.Recent.ToArray();
 
             ChooseFromShelf(OpenImportedRecordMenu, southShipmentId);
             if (form?.Title != "South Annex shipment" || editors["reference"].Value() != "000043" ||
@@ -1810,7 +1844,7 @@ public partial class MainWindow : Window
             if (form?.Title != "North Depot shipment" || editors["reference"].Value() != "000042" ||
                 editors["destination"].Value() != "North Depot" || path is not null ||
                 form.Instructions?.Contains("Dispatch manifest") != true || !form.Instructions.Contains("MN-0042") ||
-                System.Text.Json.JsonSerializer.Serialize(settings) != settingsWithEmailCopy)
+                System.Text.Json.JsonSerializer.Serialize(settings) != settingsWithTemplateCopies)
                 throw new InvalidOperationException("Opening the imported record lost its values or changed the native settings.");
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard != "Dispatch 000042 to North Depot.")
@@ -1827,7 +1861,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Save Copy overwrote an existing file.");
             AttemptSave(savedCopy);
             if (HasPendingEdits() || !File.Exists(savedCopy) ||
-                !settings.Recent.Where(recent => recent.Path != savedCopy).SequenceEqual(recentsWithEmailCopy))
+                !settings.Recent.Where(recent => recent.Path != savedCopy).SequenceEqual(recentsWithTemplateCopies))
                 throw new InvalidOperationException("Saving an imported record copy changed the previous recent forms or lost edits.");
             var savedBytes = File.ReadAllBytes(savedCopy);
             var settingsBeforeRollback = System.Text.Json.JsonSerializer.Serialize(settings);
@@ -1871,6 +1905,7 @@ public partial class MainWindow : Window
             if (desktopImport.Exists ||
                 !File.ReadAllBytes(libraryPath).SequenceEqual(original) || !File.ReadAllBytes(savedCopy).SequenceEqual(savedBytes) ||
                 !File.ReadAllBytes(savedEmailCopy).SequenceEqual(savedEmailBytes) ||
+                !File.ReadAllBytes(savedExactCopy).SequenceEqual(savedExactBytes) ||
                 !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
@@ -1887,6 +1922,15 @@ public partial class MainWindow : Window
             savedEmailEngine.Send(new { action = "open", content = Files.Read(savedEmailCopy), name = "Dispatch email" });
             if (savedEmailEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != dispatchEmail)
                 throw new InvalidOperationException("The saved email draft could not be prepared after rollback.");
+            var savedExactEngine = new FormEngine(Chinese);
+            var savedLabel = savedExactEngine.Send(new { action = "open", content = Files.Read(savedExactCopy), name = "Exact-match note" }).Form;
+            if (savedLabel?.Fields.Single() is not { Value: exactLabel, Status: "verified" } ||
+                savedExactEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != exactLabelOutput ||
+                savedExactEngine.Send(new { action = "verify", field = "label", value = "demo  04" }).Matched != false ||
+                savedExactEngine.Send(new { action = "verify", field = "label", value = "DEMO 04" }).Matched != false ||
+                savedExactEngine.Send(new { action = "verify", field = "label", value = exactLabel }).Matched != true ||
+                savedExactEngine.Send(new { action = "prepare-output" }).Output?.ClipboardText != exactLabelOutput)
+                throw new InvalidOperationException("The saved note lost its verified label or exact rule after rollback.");
 
             ImportDesktopLibrary(libraryPath);
             CheckAppearance(this, imported: true);
