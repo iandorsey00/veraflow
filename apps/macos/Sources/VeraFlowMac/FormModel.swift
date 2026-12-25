@@ -159,7 +159,9 @@ final class FormModel: ObservableObject {
         chooseItem(workspaces, title: String(localized: "Choose a Workspace"), label: String(localized: "Workspace"))
     }
 
-    private func chooseItem(_ choices: [FormChoice], title: String, label: String) -> String? {
+    private func chooseItem(
+        _ choices: [FormChoice], title: String, label: String, confirmTitle: String? = nil
+    ) -> String? {
         let dialog = NSAlert()
         dialog.messageText = title
         let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
@@ -167,7 +169,7 @@ final class FormModel: ObservableObject {
         picker.addItems(withTitles: choices.map { "\($0.label) [\($0.id)]" })
         picker.selectItem(at: 0)
         dialog.accessoryView = picker
-        dialog.addButton(withTitle: String(localized: "Open"))
+        dialog.addButton(withTitle: confirmTitle ?? String(localized: "Open"))
         dialog.addButton(withTitle: String(localized: "Cancel"))
         dialog.buttons.last?.keyEquivalent = "\u{1b}"
         guard dialog.runModal() == .alertFirstButtonReturn,
@@ -497,8 +499,8 @@ extension FormModel {
               let migration = importDesktopLibrary(file) else { return }
         let dialog = NSAlert()
         dialog.messageText = String(localized: "Desktop Library Imported")
-        let counts = String(localized: "\(migration.templates.count) templates imported · \(migration.records.count) records imported · \(migration.skipped) templates skipped")
-        let scope = String(localized: "Settings, snippets, and unsupported items remain in VeraFlow Desktop.")
+        let counts = String(localized: "\(migration.templates.count) templates imported · \(migration.records.count) records imported · \(migration.snippets.count) snippets imported · \(migration.skipped) templates skipped")
+        let scope = String(localized: "Settings and unsupported items remain in VeraFlow Desktop.")
         dialog.informativeText = "\(counts)\n\n\(scope)"
         dialog.addButton(withTitle: String(localized: "OK"))
         dialog.runModal()
@@ -532,26 +534,47 @@ extension FormModel {
             let migration = try importedDesktopMigration()
             let isTemplate = kind == .template
             let items = isTemplate ? migration.templates : migration.records
-            guard !items.isEmpty else {
-                problem = isTemplate ? String(localized: "There are no imported Desktop templates.") :
-                    String(localized: "There are no imported Desktop records.")
-                return
-            }
-            let choices = items.map { item in
-                FormChoice(
-                    id: item.id,
-                    label: item.folder.isEmpty ? item.name : "\(item.folder) / \(item.name)"
-                )
-            }
             let title = isTemplate ? String(localized: "Choose an Imported Desktop Template") :
                 String(localized: "Choose an Imported Desktop Record")
             let label = isTemplate ? String(localized: "Imported desktop template") :
                 String(localized: "Imported desktop record")
-            guard let id = chooseItem(
-                choices, title: title, label: label
+            let emptyMessage = isTemplate ? String(localized: "There are no imported Desktop templates.") :
+                String(localized: "There are no imported Desktop records.")
+            guard let id = chooseDesktopMigrationItem(
+                items, title: title, label: label, emptyMessage: emptyMessage
             ) else { return }
             openImportedDesktopItem(kind, id: id)
         } catch { problem = error.localizedDescription }
+    }
+
+    func chooseImportedDesktopSnippet() {
+        do {
+            let snippets = try importedDesktopMigration().snippets
+            guard let id = chooseDesktopMigrationItem(
+                snippets, title: String(localized: "Choose an Imported Desktop Snippet"),
+                label: String(localized: "Imported desktop snippet"),
+                emptyMessage: String(localized: "There are no imported Desktop snippets."),
+                confirmTitle: String(localized: "Copy")
+            ) else { return }
+            copyImportedDesktopSnippet(id)
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func chooseDesktopMigrationItem(
+        _ items: [DesktopMigrationItem], title: String, label: String, emptyMessage: String,
+        confirmTitle: String? = nil
+    ) -> String? {
+        guard !items.isEmpty else {
+            problem = emptyMessage
+            return nil
+        }
+        let choices = items.map { item in
+            FormChoice(
+                id: item.id,
+                label: item.folder.isEmpty ? item.name : "\(item.folder) / \(item.name)"
+            )
+        }
+        return chooseItem(choices, title: title, label: label, confirmTitle: confirmTitle)
     }
 
     func importedDesktopMigration() throws -> DesktopMigration {
@@ -571,12 +594,21 @@ extension FormModel {
         } catch { problem = error.localizedDescription }
     }
 
+    func copyImportedDesktopSnippet(_ id: String, to clipboard: NSPasteboard = .general) {
+        do {
+            let reply = try request("desktop-library-snippet", ["content": try readDesktopSnapshot(), "id": id])
+            guard let content = reply.content else { throw FormError.invalidReply }
+            try copyToClipboard(content, to: clipboard)
+            notice = String(localized: "Copied imported Desktop snippet.")
+        } catch { problem = error.localizedDescription }
+    }
+
     func confirmDesktopImportRollback() {
         do {
             let snapshot = try readDesktopSnapshot()
             let dialog = NSAlert()
-            dialog.messageText = String(localized: "Remove Imported Desktop Templates and Records?")
-            dialog.informativeText = String(localized: "The imported templates and records will be removed from this app. The current form and saved copies stay available.")
+            dialog.messageText = String(localized: "Remove Desktop Import?")
+            dialog.informativeText = String(localized: "The imported templates, records, and snippets will be removed from this app. The current form and saved copies stay available.")
             dialog.alertStyle = .warning
             dialog.addButton(withTitle: String(localized: "Roll Back"))
             dialog.addButton(withTitle: String(localized: "Cancel"))
@@ -600,7 +632,7 @@ extension FormModel {
                 try FileManager.default.removeItem(at: file)
             }
             hasDesktopImport = false
-            notice = String(localized: "Removed imported Desktop templates and records.")
+            notice = String(localized: "Removed the Desktop import.")
             return true
         } catch {
             problem = error.localizedDescription

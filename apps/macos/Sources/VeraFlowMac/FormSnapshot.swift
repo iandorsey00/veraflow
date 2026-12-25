@@ -27,14 +27,16 @@ struct FormChoice: Decodable, Identifiable {
 struct DesktopMigration: Decodable {
     let templates: [DesktopMigrationItem]
     let records: [DesktopMigrationItem]
+    let snippets: [DesktopMigrationItem]
     let skipped: Int
 
-    private enum CodingKeys: String, CodingKey { case templates, records, skipped }
+    private enum CodingKeys: String, CodingKey { case templates, records, snippets, skipped }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         templates = try values.decode([DesktopMigrationItem].self, forKey: .templates)
         records = try values.decodeIfPresent([DesktopMigrationItem].self, forKey: .records) ?? []
+        snippets = try values.decodeIfPresent([DesktopMigrationItem].self, forKey: .snippets) ?? []
         skipped = try values.decode(Int.self, forKey: .skipped)
     }
 }

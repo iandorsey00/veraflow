@@ -28,6 +28,8 @@ struct VeraFlowMacApp: App {
                     .disabled(!model.hasDesktopImport)
                 Button("Open Imported Record…") { model.chooseImportedDesktopItem(.record) }
                     .disabled(!model.hasDesktopImport)
+                Button("Copy Imported Snippet…", action: model.chooseImportedDesktopSnippet)
+                    .disabled(!model.hasDesktopImport)
                 Button("Roll Back Desktop Import…", action: model.confirmDesktopImportRollback)
                     .disabled(!model.hasDesktopImport)
                 Divider()
