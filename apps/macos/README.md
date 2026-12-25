@@ -35,7 +35,7 @@ Choose **File → Open App Record…** and select the App package JSON and its m
 
 ## Import Desktop templates and records
 
-Choose **File → Import Desktop Library…** and select the Desktop library JSON. The fictional fixture has seven compatible templates, including **Exact-match note**, the **Dispatch routing** dropdown, and the **Dispatch priority** radio group, plus two Workspace records, two snippets, and two appearance preferences. The preview stores its import in a private file in its own Application Support folder. [Fictional Desktop library](../../examples/migration/desktop-library.json)
+Choose **File → Import Desktop Library…** and select the Desktop library JSON. The fictional fixture has eight compatible templates, including **Exact-match note**, the **Dispatch routing** dropdown, the **Dispatch priority** radio group, and the **Dispatch seal** checkbox, plus two Workspace records, two snippets, and two appearance preferences. The preview stores its import in a private file in its own Application Support folder. [Fictional Desktop library](../../examples/migration/desktop-library.json)
 
 Choose **File → Open Imported Template…**, then **Packing slip**. Enter `000184` and `North Depot` to prepare `Pack 000184 for North Depot.` Use **Save Copy…** to keep a working form as its own file. The import stays available when the preview restarts.
 
