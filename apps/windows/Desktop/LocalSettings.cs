@@ -46,20 +46,26 @@ internal sealed class LocalSettings
     public List<RecentForm> Recent { get; set; } = [];
     public Dictionary<string, StoredProfile> Profiles { get; set; } = new();
     public Dictionary<string, string> SelectedProfiles { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Theme { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HideLivePreview { get; set; }
     internal static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeraFlow", "WindowsPreview");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
 
-    public static LocalSettings Load()
+    public static LocalSettings Load(string? path = null)
     {
-        if (!File.Exists(SettingsPath)) return new();
-        return JsonSerializer.Deserialize<LocalSettings>(Files.Read(SettingsPath, 4 * 1024 * 1024)) ?? new();
+        path ??= SettingsPath;
+        if (!File.Exists(path)) return new();
+        return JsonSerializer.Deserialize<LocalSettings>(Files.Read(path, 4 * 1024 * 1024)) ?? new();
     }
 
-    public void Save()
+    public void Save(string? path = null)
     {
-        Directory.CreateDirectory(SettingsDirectory);
-        Files.Write(SettingsPath, JsonSerializer.Serialize(this));
+        path = Path.GetFullPath(path ?? SettingsPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Files.Write(path, JsonSerializer.Serialize(this));
     }
 
     public void Remember(string path, string? title)

@@ -210,14 +210,17 @@ Check(migration.Migration.Snippets?.SequenceEqual(new DesktopLibraryItem[] {
     new(gateSnippetId, "Gate note", ""),
     new(handoffSnippetId, "Dispatch handoff", "Fulfillment / Dispatch workspace"),
 }) == true, "Desktop import lost an independent or table-linked snippet.");
+Check(migration.Migration.Preferences is { Theme: "DARK", HideLivePreview: true },
+    "Desktop import lost its supported appearance preferences.");
 var shelf = migration.Content!;
 var restored = Send(new { action = "desktop-library-browse", content = shelf }).Migration!;
 Check(restored.Skipped == 1 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
     restored.Records!.SequenceEqual(migration.Migration.Records!) &&
-    restored.Snippets!.SequenceEqual(migration.Migration.Snippets!) && !shelf.Contains("000099"),
+    restored.Snippets!.SequenceEqual(migration.Migration.Snippets!) && restored.Preferences == migration.Migration.Preferences &&
+    !shelf.Contains("000099"),
     "The shelf changed its inventory or retained saved template responses.");
 using var shelfJson = JsonDocument.Parse(shelf);
-Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 3, "A snippet import used the wrong shelf version.");
+Check(shelfJson.RootElement.GetProperty("version").GetInt32() == 4, "An appearance import used the wrong shelf version.");
 var v1Shelf = JsonSerializer.Serialize(new {
     format = shelfJson.RootElement.GetProperty("format").GetString(),
     version = 1,
@@ -226,7 +229,8 @@ var v1Shelf = JsonSerializer.Serialize(new {
 });
 var v1 = Send(new { action = "desktop-library-browse", content = v1Shelf }).Migration!;
 Check(v1.Templates.SequenceEqual(restored.Templates) && (v1.Records?.Length ?? 0) == 0 &&
-    (v1.Snippets?.Length ?? 0) == 0, "A version 1 shelf stopped opening.");
+    (v1.Snippets?.Length ?? 0) == 0 && v1.Preferences is { Theme: null, HideLivePreview: null },
+    "A version 1 shelf stopped opening or supplied appearance preferences.");
 var workspace = shelfJson.RootElement.GetProperty("workspace");
 var v2Shelf = JsonSerializer.Serialize(new {
     format = shelfJson.RootElement.GetProperty("format").GetString(),
@@ -237,7 +241,14 @@ var v2Shelf = JsonSerializer.Serialize(new {
 });
 var v2 = Send(new { action = "desktop-library-browse", content = v2Shelf }).Migration!;
 Check(v2.Templates.SequenceEqual(restored.Templates) && v2.Records!.SequenceEqual(restored.Records!) &&
-    (v2.Snippets?.Length ?? 0) == 0, "A version 2 shelf stopped opening.");
+    (v2.Snippets?.Length ?? 0) == 0 && v2.Preferences is { Theme: null, HideLivePreview: null },
+    "A version 2 shelf stopped opening or supplied appearance preferences.");
+var appearanceOnly = Send(new {
+    action = "desktop-library-prepare",
+    content = """{"version":1,"templates":[],"preferences":{"theme":"SYSTEM","hideLivePreview":false}}""",
+}).Migration!;
+Check(appearanceOnly.Templates.Length == 0 && appearanceOnly.Preferences is { Theme: "SYSTEM", HideLivePreview: false },
+    "A supported preferences-only library did not import.");
 Reject(new { action = "desktop-library-prepare", content = """{"version":1,"templates":[],"preferences":{}}""" },
     "A Desktop library with no compatible entries produced a shelf.");
 Reject(new { action = "desktop-library-template", content = shelf, id = "dispatch-email" }, "The skipped email was openable.");
@@ -268,4 +279,4 @@ Send(new { action = "close" });
 Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateSnippetId }).Content ==
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
-Console.WriteLine("PASS Desktop template, record, and literal snippet migration, version 1 and 2 shelves, and independent rendering");
+Console.WriteLine("PASS Desktop template, record, literal snippet, and appearance migration with older shelves");

@@ -7,6 +7,12 @@ internal sealed class DesktopLibraryImport(string path, FormEngine engine)
 {
     public bool Exists => File.Exists(path);
 
+    public (DateTime LastWriteTime, DateTime CreationTime, long Length)? FileStamp()
+    {
+        var info = new FileInfo(path);
+        return info.Exists ? (info.LastWriteTimeUtc, info.CreationTimeUtc, info.Length) : null;
+    }
+
     public DesktopLibraryMigration Import(string source)
     {
         using var gate = Lock();

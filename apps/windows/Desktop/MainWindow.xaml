@@ -33,6 +33,17 @@
     <MenuItem x:Name="RequestsMenu" Header="Manage open requests…" Click="RequestsClick"/>
    </MenuItem>
    <MenuItem x:Name="ViewMenu" Header="_View">
+    <MenuItem x:Name="ThemeMenu" Header="_Theme" ToolTipService.ShowOnDisabled="True">
+     <MenuItem x:Name="SystemThemeMenu" Header="_System" IsCheckable="True" Tag="SYSTEM" Click="ThemeClick"/>
+     <MenuItem x:Name="LightThemeMenu" Header="_Light" IsCheckable="True" Tag="LIGHT" Click="ThemeClick"/>
+     <MenuItem x:Name="DarkThemeMenu" Header="_Dark" IsCheckable="True" Tag="DARK" Click="ThemeClick"/>
+    </MenuItem>
+    <MenuItem x:Name="PreviewDefaultMenu" Header="Review _Preview by Default" ToolTipService.ShowOnDisabled="True">
+     <MenuItem x:Name="AdaptivePreviewMenu" Header="_Adaptive" IsCheckable="True" Click="PreviewDefaultClick"/>
+     <MenuItem x:Name="ShowPreviewMenu" Header="_Show" IsCheckable="True" Click="PreviewDefaultClick"/>
+     <MenuItem x:Name="HidePreviewMenu" Header="_Hide" IsCheckable="True" Click="PreviewDefaultClick"/>
+    </MenuItem>
+    <Separator/>
     <MenuItem x:Name="ClearRecentsMenu" Header="Clear recent forms…" Click="ClearRecentsClick"/>
    </MenuItem>
    <MenuItem x:Name="HelpMenu" Header="_Help">

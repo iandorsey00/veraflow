@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using VeraFlow.Windows.Engine;
 using static VeraFlow.Windows.Desktop.Ui;
+using WpfThemeMode = System.Windows.ThemeMode;
 
 namespace VeraFlow.Windows.Desktop;
 
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
     private readonly ContextMenu recentMenu = new() { Placement = PlacementMode.Bottom };
     private readonly bool smoke;
     private DesktopLibraryImport? desktopImport;
+    private (DateTime LastWriteTime, DateTime CreationTime, long Length)? desktopImportStamp;
+    private DesktopLibraryPreferences? importedPreferences;
     private FormSnapshot? form;
     private PreparedOutput? output;
     private OutputPreview? outputPreview;
@@ -42,14 +45,16 @@ public partial class MainWindow : Window
     private string? smokeClipboard;
     private string? smokeSaveCopyPath;
 
-    public MainWindow(bool smoke = false)
+    public MainWindow(bool smoke = false) : this(smoke, null, null) { }
+
+    private MainWindow(bool smoke, string? settingsPath, string? shelfPath)
     {
         this.smoke = smoke;
-        if (!smoke)
-            desktopImport = new(Path.Combine(LocalSettings.SettingsDirectory, "desktop-library-import.json"), engine);
+        if (!smoke || shelfPath is not null)
+            desktopImport = new(shelfPath ?? Path.Combine(LocalSettings.SettingsDirectory, "desktop-library-import.json"), engine);
         InitializeComponent();
         string? loadError = null;
-        try { settings = smoke ? new() : LocalSettings.Load(); }
+        try { settings = smoke && settingsPath is null ? new() : LocalSettings.Load(settingsPath); }
         catch (Exception error)
         {
             settings = new();
@@ -58,11 +63,12 @@ public partial class MainWindow : Window
         Translate();
         UpdateRecentButtons();
         UpdateDesktopImportMenu();
+        var importError = ReloadDesktopAppearance(force: true);
         FileMenu.SubmenuOpened += (_, _) => UpdateDesktopImportMenu();
         OpenRecentButton.ContextMenu = recentMenu;
         OpenRecentButton.ContextMenuOpening += (_, _) => PopulateRecentMenu();
         Render();
-        if (loadError is not null) Feedback(loadError);
+        if ((loadError ?? importError) is { } errorMessage) Feedback(errorMessage);
         Shortcut(Key.O, ModifierKeys.Control, PickForm);
         Shortcut(Key.S, ModifierKeys.Control, () => SaveCopy());
         Shortcut(Key.W, ModifierKeys.Control, CloseForm);
@@ -73,6 +79,11 @@ public partial class MainWindow : Window
             if (form is null) OpenWelcome.Focus();
             if (!smoke) await RestoreRecentTitles();
         };
+        Activated += (_, _) => Run(() =>
+        {
+            UpdateDesktopImportMenu();
+            if (ReloadDesktopAppearance() is { } error) Feedback(error);
+        });
     }
 
     private void Translate()
@@ -100,6 +111,12 @@ public partial class MainWindow : Window
         ResponseMenu.Header = T("Import collection _response…", "导入收集回复…");
         RequestsMenu.Header = T("Manage open requests…", "管理开放请求…");
         ViewMenu.Header = T("_View", "视图");
+        SystemThemeMenu.Header = T("_System", "跟随系统");
+        LightThemeMenu.Header = T("_Light", "浅色");
+        DarkThemeMenu.Header = T("_Dark", "深色");
+        AdaptivePreviewMenu.Header = T("_Adaptive", "随窗口宽度调整");
+        ShowPreviewMenu.Header = T("_Show", "显示");
+        HidePreviewMenu.Header = T("_Hide", "隐藏");
         ClearRecentsMenu.Header = T("Clear recent forms…", "清除最近打开的表单…");
         HelpMenu.Header = T("_Help", "帮助");
         AboutMenu.Header = T("_About VeraFlow…", "关于核流…");
@@ -256,15 +273,82 @@ public partial class MainWindow : Window
             CopyImportedSnippetMenu.IsEnabled = RollBackDesktopImportMenu.IsEnabled = desktopImport is { Exists: true };
     }
 
-    private static string ImportSummary(DesktopLibraryMigration migration) =>
-        T($"Imported {migration.Templates.Length} templates, {migration.Records?.Length ?? 0} records, and {migration.Snippets?.Length ?? 0} snippets. Skipped {migration.Skipped} templates.",
+    private static string ImportSummary(DesktopLibraryMigration migration)
+    {
+        var summary = T($"Imported {migration.Templates.Length} templates, {migration.Records?.Length ?? 0} records, and {migration.Snippets?.Length ?? 0} snippets. Skipped {migration.Skipped} templates.",
             $"已导入 {migration.Templates.Length} 个模板、{migration.Records?.Length ?? 0} 条记录及 {migration.Snippets?.Length ?? 0} 个片段，已跳过 {migration.Skipped} 个模板。");
+        var preferences = (migration.Preferences?.Theme is null ? 0 : 1) + (migration.Preferences?.HideLivePreview is null ? 0 : 1);
+        return preferences == 0 ? summary : summary + " " +
+            T($"Applied {preferences} appearance preferences.", $"已应用 {preferences} 项外观设置。");
+    }
+
+    private bool? EffectiveHideLivePreview => importedPreferences?.HideLivePreview ?? settings.HideLivePreview;
+
+#pragma warning disable WPF0001 // This .NET 10 preview uses WPF's Fluent theme API.
+    private static WpfThemeMode ApplicationTheme
+    {
+        get => Application.Current.ThemeMode;
+        set => Application.Current.ThemeMode = value;
+    }
+#pragma warning restore WPF0001
+
+    private void ApplyAppearance()
+    {
+        var mode = (importedPreferences?.Theme ?? settings.Theme) switch
+        {
+            "LIGHT" => WpfThemeMode.Light,
+            "DARK" => WpfThemeMode.Dark,
+            _ => WpfThemeMode.System
+        };
+        if (ApplicationTheme != mode) ApplicationTheme = mode;
+        SystemThemeMenu.IsChecked = mode == WpfThemeMode.System;
+        LightThemeMenu.IsChecked = mode == WpfThemeMode.Light;
+        DarkThemeMenu.IsChecked = mode == WpfThemeMode.Dark;
+        ThemeMenu.IsEnabled = importedPreferences?.Theme is null;
+        var themeLabel = mode == WpfThemeMode.Light ? T("Light", "浅色") :
+            mode == WpfThemeMode.Dark ? T("Dark", "深色") : T("System", "跟随系统");
+        ThemeMenu.Header = T("_Theme", "主题") + (ThemeMenu.IsEnabled ? "" : $" ({themeLabel})");
+        ThemeMenu.ToolTip = ThemeMenu.IsEnabled ? null : T("Using the imported Desktop theme.", "正在使用导入的桌面版主题。");
+
+        var hide = EffectiveHideLivePreview;
+        AdaptivePreviewMenu.IsChecked = hide is null;
+        ShowPreviewMenu.IsChecked = hide is false;
+        HidePreviewMenu.IsChecked = hide is true;
+        PreviewDefaultMenu.IsEnabled = importedPreferences?.HideLivePreview is null;
+        var previewLabel = hide is true ? T("Hide", "隐藏") : T("Show", "显示");
+        PreviewDefaultMenu.Header = T("Review _Preview by Default", "审阅预览默认设置") +
+            (PreviewDefaultMenu.IsEnabled ? "" : $" ({previewLabel})");
+        PreviewDefaultMenu.ToolTip = PreviewDefaultMenu.IsEnabled ? null :
+            T("Using the imported Desktop preview preference.", "正在使用导入的桌面版预览设置。");
+        if (form is not null) RenderReviewPreview();
+    }
+
+    private string? ReloadDesktopAppearance(bool force = false)
+    {
+        string? error = null;
+        try
+        {
+            var stamp = desktopImport?.FileStamp();
+            if (!force && stamp == desktopImportStamp) return null;
+            importedPreferences = stamp is null ? null : desktopImport!.Browse().Migration.Preferences;
+            desktopImportStamp = stamp;
+        }
+        catch (Exception)
+        {
+            desktopImportStamp = null;
+            importedPreferences = null;
+            error = T("The Desktop import could not be read. Showing Windows appearance preferences.",
+                "无法读取桌面版导入。正在使用 Windows 版外观设置。");
+        }
+        ApplyAppearance();
+        return error;
+    }
 
     private void ImportDesktopLibrary(string source)
     {
         var migration = desktopImport!.Import(source);
         UpdateDesktopImportMenu();
-        Feedback(ImportSummary(migration));
+        Feedback(ReloadDesktopAppearance(force: true) ?? ImportSummary(migration));
     }
 
     private void PickDesktopLibrary()
@@ -350,7 +434,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true) return;
         shelf.RollBack(snapshot);
         UpdateDesktopImportMenu();
-        Feedback(T("Desktop import rolled back.", "已回退桌面版导入。"));
+        Feedback(ReloadDesktopAppearance(force: true) ?? T("Desktop import rolled back.", "已回退桌面版导入。"));
     }
 
     private void ShowForm(FormSnapshot snapshot, string? sourcePath, bool newForm = false,
@@ -797,7 +881,8 @@ public partial class MainWindow : Window
     private void RenderReviewPreview()
     {
         var sideBySide = ActualWidth >= SideBySideWidth;
-        var visible = form is { Snippets: false, OutputId: not null } && (reviewPreviewPreference ?? sideBySide);
+        var defaultVisible = EffectiveHideLivePreview is bool hide ? !hide : sideBySide;
+        var visible = form is { Snippets: false, OutputId: not null } && (reviewPreviewPreference ?? defaultVisible);
         PreviewOutputButton.Content = visible ? T("Hide Preview", "隐藏预览") : T("Show Preview", "显示预览");
         ReviewPreviewHost.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetColumn(ReviewPreviewHost, sideBySide ? 1 : 0);
@@ -1157,6 +1242,22 @@ public partial class MainWindow : Window
         RenderReviewPreview();
     });
 
+    private void ThemeClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        if (importedPreferences?.Theme is not null) return;
+        settings.Theme = (string)((MenuItem)sender).Tag;
+        SaveSettings();
+        ApplyAppearance();
+    });
+
+    private void PreviewDefaultClick(object sender, RoutedEventArgs e) => Run(() =>
+    {
+        if (importedPreferences?.HideLivePreview is not null) return;
+        settings.HideLivePreview = sender == HidePreviewMenu ? true : sender == ShowPreviewMenu ? false : null;
+        SaveSettings();
+        ApplyAppearance();
+    });
+
     private void OnResize(object sender, SizeChangedEventArgs e)
     {
         if (ReviewPreviewHost is not null && form is not null &&
@@ -1375,7 +1476,7 @@ public partial class MainWindow : Window
 
         var examples = Path.GetFullPath(Path.Combine(directory, "..", ".."));
         SmokeAppRecord(Path.Combine(examples, "apps"), dispatchInput, dispatchOutput);
-        SmokeDesktopLibrary(Path.Combine(examples, "migration", "desktop-library.json"));
+        SmokeDesktopLibrary(Path.Combine(examples, "migration", "desktop-library.json"), source);
     }
 
     private void SmokeAppRecord(string examples, string? dispatchInput, string? dispatchOutput)
@@ -1462,7 +1563,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SmokeDesktopLibrary(string fixture)
+    private void SmokeDesktopLibrary(string fixture, string formFixture)
     {
         const string shipmentId = "VF-22222222-2222-4222-8222-222222222222";
         const string gateSnippetId = "VF-33333333-3333-4333-8333-333333333333";
@@ -1496,6 +1597,23 @@ public partial class MainWindow : Window
             menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         }
 
+        static void CheckAppearance(MainWindow window, bool imported)
+        {
+            window.UpdateLayout();
+            if (ApplicationTheme != (imported ? WpfThemeMode.Dark : WpfThemeMode.Light) ||
+                window.ThemeMenu.IsEnabled == imported || window.PreviewDefaultMenu.IsEnabled == imported ||
+                window.DarkThemeMenu.IsChecked != imported || window.LightThemeMenu.IsChecked == imported ||
+                window.HidePreviewMenu.IsChecked != imported || window.ShowPreviewMenu.IsChecked == imported ||
+                (imported && (!(window.ThemeMenu.Header as string ?? "").EndsWith($" ({T("Dark", "深色")})") ||
+                    !(window.PreviewDefaultMenu.Header as string ?? "").EndsWith($" ({T("Hide", "隐藏")})"))) ||
+                window.ReviewPreviewHost.Visibility != (imported ? Visibility.Collapsed : Visibility.Visible))
+                throw new InvalidOperationException("The effective theme or Review preview did not match the expected appearance.");
+        }
+
+        LightThemeMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        ShowPreviewMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        CheckAppearance(this, imported: false);
+
         var original = File.ReadAllBytes(fixture);
         var originalSettings = System.Text.Json.JsonSerializer.Serialize(settings);
         var originalRecents = settings.Recent.ToArray();
@@ -1505,6 +1623,26 @@ public partial class MainWindow : Window
             var libraryPath = Path.Combine(temp.FullName, "library.json");
             File.WriteAllBytes(libraryPath, original);
             var shelfPath = Path.Combine(temp.FullName, "desktop-library-import.json");
+            var baselinePath = Path.Combine(temp.FullName, "settings.json");
+            settings.Save(baselinePath);
+            var baselineBytes = File.ReadAllBytes(baselinePath);
+            void CheckReopenedAppearance(string path, bool imported)
+            {
+                var reopened = new MainWindow(true, baselinePath, path);
+                try
+                {
+                    reopened.LoadPath(formFixture);
+                    CheckAppearance(reopened, imported);
+                }
+                finally { reopened.Close(); }
+            }
+
+            var corruptPath = Path.Combine(temp.FullName, "corrupt-shelf.json");
+            Files.Write(corruptPath, "{");
+            CheckReopenedAppearance(corruptPath, imported: false);
+            if (Files.Read(corruptPath) != "{")
+                throw new InvalidOperationException("Opening a corrupt shelf changed it.");
+
             desktopImport = new(shelfPath, engine);
             var savedCopy = Path.Combine(temp.FullName, "saved-copy.veraflow");
             ImportDesktopLibrary(libraryPath);
@@ -1520,6 +1658,15 @@ public partial class MainWindow : Window
                 ImportDesktopMenu.IsEnabled || !OpenImportedTemplateMenu.IsEnabled ||
                 !OpenImportedRecordMenu.IsEnabled || !CopyImportedSnippetMenu.IsEnabled || !RollBackDesktopImportMenu.IsEnabled)
                 throw new InvalidOperationException("Desktop import did not persist the expected shelf and counts.");
+            CheckAppearance(this, imported: true);
+            CheckReopenedAppearance(shelfPath, imported: true);
+            PreviewOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (ReviewPreviewHost.Visibility != Visibility.Visible || !HidePreviewMenu.IsChecked)
+                throw new InvalidOperationException("The per-form preview control could not override the imported default.");
+            Tabs.SelectedItem = OutputTab;
+            if (OutputPanel.Children.Count < 2)
+                throw new InvalidOperationException("The imported review preference hid the Output tab's content.");
+            Tabs.SelectedItem = ReviewTab;
 
             var shelfBefore = File.ReadAllBytes(shelfPath);
             var replacement = Path.Combine(temp.FullName, "replacement.json");
@@ -1535,6 +1682,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Opening an imported template did not start a clean local draft.");
 
             ChooseFromShelf(OpenImportedRecordMenu, shipmentId);
+            CheckAppearance(this, imported: true);
             if (form?.Title != "North Depot shipment" || editors["reference"].Value() != "000042" ||
                 editors["destination"].Value() != "North Depot" || path is not null ||
                 form.Instructions?.Contains("Dispatch manifest") != true || !form.Instructions.Contains("MN-0042") ||
@@ -1581,10 +1729,11 @@ public partial class MainWindow : Window
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Copying the linked snippet changed its text or disturbed the open draft or native settings.");
 
-            void RollBack(bool confirm)
+            void RollBack(bool confirm, bool stale = false)
             {
                 InteractWithNextDialog(dialog =>
                 {
+                    if (stale) Files.Write(shelfPath, Files.Read(shelfPath) + "\n");
                     var buttons = ((StackPanel)dialog.Content).Children.OfType<WrapPanel>().Single().Children.OfType<Button>();
                     buttons.Single(button => button.IsCancel == !confirm).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 });
@@ -1593,10 +1742,18 @@ public partial class MainWindow : Window
             RollBack(confirm: false);
             if (!desktopImport.Exists || !HasPendingEdits())
                 throw new InvalidOperationException("Canceling rollback changed the shelf or open draft.");
+            CheckAppearance(this, imported: true);
+            RollBack(confirm: true, stale: true);
+            if (!desktopImport.Exists || !HasPendingEdits() || Status.Text.Length == 0)
+                throw new InvalidOperationException("A stale rollback changed the shelf, appearance, or open draft.");
+            CheckAppearance(this, imported: true);
             RollBack(confirm: true);
+            CheckAppearance(this, imported: false);
+            CheckReopenedAppearance(shelfPath, imported: false);
             if (desktopImport.Exists || !ImportDesktopMenu.IsEnabled || OpenImportedTemplateMenu.IsEnabled ||
                 OpenImportedRecordMenu.IsEnabled || CopyImportedSnippetMenu.IsEnabled || RollBackDesktopImportMenu.IsEnabled ||
                 !File.ReadAllBytes(libraryPath).SequenceEqual(original) || !File.ReadAllBytes(savedCopy).SequenceEqual(savedBytes) ||
+                !File.ReadAllBytes(baselinePath).SequenceEqual(baselineBytes) ||
                 System.Text.Json.JsonSerializer.Serialize(settings) != settingsBeforeRollback)
                 throw new InvalidOperationException("Rollback changed the original library, native settings or recents, or the saved copy.");
             OpenImportedForm(record: true);
@@ -1614,6 +1771,7 @@ public partial class MainWindow : Window
             smokeSaveCopyPath = null;
             desktopImport = null;
             UpdateDesktopImportMenu();
+            ReloadDesktopAppearance(force: true);
             temp.Delete(recursive: true);
         }
     }
