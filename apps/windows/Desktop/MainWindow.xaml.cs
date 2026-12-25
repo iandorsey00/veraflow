@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private bool closingConfirmed;
     private int guidedIndex;
     private string? smokeClipboard;
+    private string? smokeSaveCopyPath;
 
     public MainWindow(bool smoke = false)
     {
@@ -307,7 +308,8 @@ public partial class MainWindow : Window
             DefaultExt = linked ? ".json" : ".veraflow",
             OverwritePrompt = !linked
         };
-        if (picker.ShowDialog(this) != true || picker.FileName is not { Length: > 0 } selectedPath) return false;
+        var selectedPath = smokeSaveCopyPath ?? (picker.ShowDialog(this) == true ? picker.FileName : null);
+        if (string.IsNullOrEmpty(selectedPath)) return false;
         SaveCopyTo(selectedPath, result);
         return true;
     }
@@ -1123,7 +1125,7 @@ public partial class MainWindow : Window
         Process.Start(launch);
     });
 
-    internal void Smoke(string source)
+    internal void Smoke(string source, string? dispatchInput, string? dispatchOutput)
     {
         LoadPath(source);
         UpdateLayout();
@@ -1242,12 +1244,13 @@ public partial class MainWindow : Window
         if (!cancelAligned || form is null || !HasPendingEdits())
             throw new InvalidOperationException("Cancel should align with the save actions and keep the edited form open.");
 
-        SmokeAppRecord(Path.GetFullPath(Path.Combine(directory, "..", "..", "apps")));
+        SmokeAppRecord(Path.GetFullPath(Path.Combine(directory, "..", "..", "apps")), dispatchInput, dispatchOutput);
     }
 
-    private void SmokeAppRecord(string examples)
+    private void SmokeAppRecord(string examples, string? dispatchInput, string? dispatchOutput)
     {
-        var inputs = new AppRecordFiles(Path.Combine(examples, "dispatch.app.json"), Path.Combine(examples, "dispatch.record.json"));
+        var input = string.IsNullOrEmpty(dispatchInput) ? Path.Combine(examples, "dispatch.record.json") : Path.GetFullPath(dispatchInput);
+        var inputs = new AppRecordFiles(Path.Combine(examples, "dispatch.app.json"), input);
         var app = Files.Read(inputs.AppPath, Files.AppInputLimit);
         var record = Files.Read(inputs.RecordPath, Files.AppInputLimit);
         var workspaces = engine.Send(new { action = "inspect-app-record", app, record }).AppWorkspaces!;
@@ -1279,29 +1282,52 @@ public partial class MainWindow : Window
         Run(() => OpenAppRecord(inputs, app, "{}", selected));
         if (form?.AppRecord?.WorkspaceId != "front-desk" || !editors.ContainsKey("packages"))
             throw new InvalidOperationException("A rejected App Record replaced the working record.");
-        ((TextBox)editors["packages"].Control).Text = "6";
-        CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        if (smokeClipboard?.Contains("Expect 6 packages") != true || smokeClipboard.Contains("North Depot"))
-            throw new InvalidOperationException("Review copied the wrong workspace output.");
+        var recordId = form.AppRecord.RecordId;
 
         var temp = Directory.CreateTempSubdirectory("veraflow-app-record-smoke-");
         try
         {
-            var saved = engine.Send(new { action = "save" });
-            var target = Path.Combine(temp.FullName, saved.Filename!);
-            Files.Write(target, "Existing fictional file");
-            Run(() => SaveCopyTo(target, saved));
-            if (Files.Read(target) != "Existing fictional file" || !HasPendingEdits())
+            var packages = (TextBox)editors["packages"].Control;
+            var rejectedCount = packages.Text == "5" ? "7" : "5";
+            packages.Text = rejectedCount;
+            var existing = Path.Combine(temp.FullName, "existing-record.json");
+            Files.Write(existing, "Existing fictional file");
+            smokeSaveCopyPath = existing;
+            Feedback("");
+            SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (Files.Read(existing) != "Existing fictional file" || !HasPendingEdits() || Status.Text.Length == 0 ||
+                form.Fields.Single(field => field.Id == "packages").Value != rejectedCount)
                 throw new InvalidOperationException("An existing file was overwritten or saving cleared pending edits on failure.");
-            target = Path.Combine(temp.FullName, "app-record-copy.json");
-            SaveCopyTo(target, saved);
+
+            packages.Text = "6";
+            if (form.Fields.Single(field => field.Id == "packages").Value == "6")
+                throw new InvalidOperationException("The package count committed before Save Copy.");
+            var target = string.IsNullOrEmpty(dispatchOutput)
+                ? Path.Combine(temp.FullName, "app-record-copy.json")
+                : Path.GetFullPath(dispatchOutput);
+            smokeSaveCopyPath = target;
+            SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (HasPendingEdits() || !File.Exists(target))
+                throw new InvalidOperationException($"Save Copy did not write the edited App Record. Status: {Status.Text}");
+
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (smokeClipboard?.StartsWith("Expect 6 packages", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException("Review copied the wrong workspace output.");
+
             OpenAppRecord(new AppRecordFiles(inputs.AppPath, target), app, Files.Read(target), "outbound");
             UpdateLayout();
             if (form?.AppRecord?.WorkspaceId != "outbound" || form.Outputs.Single().Id != "note" ||
-                editors["packages"].Value() != "6" || Files.Read(inputs.RecordPath) != record ||
+                form.AppRecord.RecordId != recordId || editors["packages"].Value() != "6" || Files.Read(inputs.RecordPath) != record ||
                 settings.Recent.Any(recent => recent.Path == inputs.RecordPath || recent.Path == target))
                 throw new InvalidOperationException("The App Record copy lost edits, changed its source, or entered the ordinary recent forms list.");
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (smokeClipboard?.StartsWith("Dispatch ", StringComparison.Ordinal) != true || !smokeClipboard.Contains("(6 packages)"))
+                throw new InvalidOperationException("The reopened Record did not copy its edited outbound dispatch output.");
         }
-        finally { temp.Delete(recursive: true); }
+        finally
+        {
+            smokeSaveCopyPath = null;
+            temp.Delete(recursive: true);
+        }
     }
 }
