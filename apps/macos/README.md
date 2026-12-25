@@ -17,6 +17,8 @@ open "apps/macos/.build/VeraFlow Swift.app"
 
 The package runner builds the shared engine and assembles an ad hoc signed application under the Swift package build directory. The preview uses its own bundle identifier and registers as an alternate editor for `.vf` and `.veraflow` files.
 
+The native dispatch test can use a CLI-created seed and preserve the App Record it saves for independent CLI verification. Set `VERAFLOW_DISPATCH_INPUT` to the seed Record's absolute path and `VERAFLOW_DISPATCH_OUTPUT` to a new `.json` file in an existing directory before running `./apps/macos/test.sh`. The test saves six packages, rejects a second save to the same path, and reopens the saved Record in Front desk.
+
 ## Prepare and save an output
 
 Select the named output for the current step. In **Review**, choose **Preview Output** to open a pane beside the fields in a wide window or below them in a narrow window. It shows your answers as you type and highlights missing required values as placeholders. Copying individual sections, exporting text, and using **Copy Output** (Command-Return) require the form to pass its checks. The **Output** tab also shows the preview in a dedicated view.

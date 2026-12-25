@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 @testable import VeraFlowMac
 
 @MainActor
@@ -38,6 +39,74 @@ struct FormModelTests {
         #expect(model.form == nil)
         model.open(ordinary)
         #expect(model.form?.appRecord == nil)
+    }
+
+    @Test func dispatchRecordSaveCopyWritesPrivateJSONAndRejectsOverwrite() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let engineURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_ENGINE"]))
+        let app = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_APP"]))
+        let seed = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_APP_RECORD"]))
+        let seedData = try Data(contentsOf: seed)
+        let seedEnvelope = try #require(JSONSerialization.jsonObject(with: seedData) as? [String: Any])
+        let recordID = try #require(seedEnvelope["id"] as? String)
+        let suiteName = "VeraFlowMacTests.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+        let output = environment["VERAFLOW_DISPATCH_OUTPUT"].flatMap { path in
+            path.isEmpty ? nil : URL(fileURLWithPath: path)
+        } ?? directory.appendingPathComponent("dispatch-copy.json")
+        try #require(!manager.fileExists(atPath: output.path))
+
+        let model = FormModel(
+            preferences: preferences,
+            engine: try FormEngine(engineURL: engineURL, chinese: false)
+        ) { filename, type in
+            #expect(filename == "veraflow-record-\(recordID).json")
+            #expect(type == .json)
+            return output
+        }
+        model.openAppRecord(app, record: seed) { _ in "outbound" }
+        #expect(model.form?.appRecord?.workspaceId == "outbound")
+        let packages = try #require(model.form?.fields.first(where: { $0.id == "packages" }))
+        model.draftValue("6", for: packages)
+        try #require(model.saveCopy())
+        #expect(model.document?.resolvingSymlinksInPath() == output.resolvingSymlinksInPath())
+        #expect(!model.dirty && model.drafts.isEmpty)
+        #expect(model.recent.isEmpty)
+        let savedData = try Data(contentsOf: output)
+        let savedEnvelope = try #require(JSONSerialization.jsonObject(with: savedData) as? [String: Any])
+        #expect(savedEnvelope["format"] as? String == "veraflow-app-record")
+        #expect(savedEnvelope["version"] as? Int == 1)
+        for key in ["id", "app", "appRevision", "definition"] {
+            #expect(savedEnvelope[key] as? String == seedEnvelope[key] as? String)
+        }
+        let attributes = try manager.attributesOfItem(atPath: output.path)
+        let permissions = try #require(attributes[.posixPermissions] as? NSNumber)
+        #expect(permissions.intValue & 0o777 == 0o600)
+
+        model.draftValue("7", for: packages)
+        #expect(!model.saveCopy())
+        #expect(model.dirty && model.problem != nil)
+        #expect(model.form?.fields.first(where: { $0.id == "packages" })?.value == "7")
+        let outputAfterRejection = try Data(contentsOf: output)
+        let seedAfterRejection = try Data(contentsOf: seed)
+        #expect(outputAfterRejection == savedData)
+        #expect(seedAfterRejection == seedData)
+
+        let reopened = FormModel(
+            preferences: preferences, engine: try FormEngine(engineURL: engineURL, chinese: false)
+        )
+        reopened.openAppRecord(app, record: output) { _ in "front-desk" }
+        #expect(reopened.form?.appRecord?.recordId == recordID)
+        #expect(reopened.form?.appRecord?.workspaceId == "front-desk")
+        #expect(reopened.form?.outputs.map(\.id) == ["desk"])
+        #expect(reopened.form?.fields.first(where: { $0.id == "packages" })?.value == "6")
+        reopened.prepareOutput()
+        #expect(reopened.preparedOutput?.clipboardText.hasPrefix("Expect 6 packages") == true)
     }
 
     @Test func inlineDraftsRequireValidationAndInvalidateVerifiedValuesOnlyOnCommit() throws {
