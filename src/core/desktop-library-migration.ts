@@ -62,12 +62,10 @@ function toNativeForm(template: Template): string {
   if (template.placeholderStyle === "source") {
     const content = sourceDefinitionText(template.content, template.name);
     const source = supportedForm(content);
-    if (
-      (source.verifyByDefault ||
-        [...source.controls.values()].some((control) => control.verify)) &&
-      !usesDefaultComparison(template)
-    )
-      throw Error(snapshotError);
+    const verify = source.fields.some(
+      (name) => source.controls.get(name)?.verify ?? source.verifyByDefault,
+    );
+    if (verify && !usesDefaultComparison(template)) throw Error(snapshotError);
     return content;
   }
 
@@ -135,7 +133,7 @@ export function prepareDesktopLibraryMigration(text: string) {
   )
     throw Error(desktopError);
   exchangeObject(library.preferences, desktopError);
-  if (library.workspace !== undefined)
+  if (library.workspace !== undefined && library.workspace !== null)
     exchangeObject(library.workspace, desktopError);
   const templates: MigratedTemplate[] = [];
   const ids = new Set<string>();

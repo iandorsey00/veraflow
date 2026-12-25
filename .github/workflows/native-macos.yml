@@ -12,8 +12,10 @@ on:
       - "src/locales/**"
       - "src-tauri/icons/icon.icns"
       - "examples/apps/**"
+      - "examples/migration/**"
       - "examples/source/**"
       - "tests/macos-bridge.test.ts"
+      - "tests/desktop-library-migration.test.ts"
       - "tests/native-app-record.test.ts"
       - "package-lock.json"
       - ".github/workflows/native-macos.yml"
@@ -37,6 +39,7 @@ jobs:
       - name: Check native Save Copy against the CLI
         run: |
           xcodebuild -version
+          node --import tsx --test tests/desktop-library-migration.test.ts
           export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
           export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
@@ -76,7 +79,7 @@ jobs:
       - run: npm ci
       - name: Check the shared bridge and JavaScriptCore
         run: |
-          node --import tsx --test tests/macos-bridge.test.ts tests/native-app-record.test.ts
+          node --import tsx --test tests/macos-bridge.test.ts tests/native-app-record.test.ts tests/desktop-library-migration.test.ts
           export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
           export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
