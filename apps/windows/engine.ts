@@ -8,6 +8,7 @@ import {
   reviewCollectionResponse,
 } from "../../src/core/collection";
 import { currentRecordScope } from "../../src/core/gaps";
+import { emailDraftText } from "../../src/core/email-draft";
 import {
   browseDesktopLibraryMigration,
   openDesktopLibraryRecord,
@@ -558,24 +559,25 @@ export function createBridge(chinese = false) {
           };
         }
         if (request.action === "prepare-output") noteStepPrepared(s);
+        const draft = output.emailDraft ? emailDraftText(parts) : undefined;
         const phone = parts.filter(({ text }) => text.trim());
         return {
           output: {
             id: output.id,
             label: output.label,
             sections: parts,
-            clipboardText: parts
-              .map(({ text }) => text)
-              .join(output.delivery.separator),
+            clipboardText:
+              draft ??
+              parts.map(({ text }) => text).join(output.delivery.separator),
             textFile: {
-              text: sectionText(parts),
+              text: draft ?? sectionText(parts),
               filename: parseSource(s.template.content).filename
                 ? sourceFilename(s, "txt")
                 : "veraflow-output.txt",
             },
             iphoneFile: phone.length
               ? {
-                  text: sectionText(phone, { labelSingle: true }),
+                  text: draft ?? sectionText(phone, { labelSingle: true }),
                   filename: `veraflow-${output.id.slice(0, 60)}-iphone.txt`,
                 }
               : undefined,

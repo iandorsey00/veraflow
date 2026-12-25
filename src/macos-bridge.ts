@@ -1,4 +1,5 @@
 import { defaultPreferences, type Session } from "./core/model";
+import { emailDraftText } from "./core/email-draft";
 import {
   browseDesktopLibraryMigration,
   openDesktopLibraryRecord,
@@ -160,16 +161,16 @@ function preparedOutput(s: Session, allowed?: ReadonlySet<string>) {
   currentOutputId(s, allowed);
   const output = selectedSourceOutput(s);
   const sections = prepareSections(s);
+  const draft = output.emailDraft ? emailDraftText(sections) : undefined;
   const phoneSections = sections.filter(({ text }) => text.trim());
   return {
     id: output.id,
     label: output.label,
     sections,
-    clipboardText: sections
-      .map(({ text }) => text)
-      .join(output.delivery.separator),
+    clipboardText:
+      draft ?? sections.map(({ text }) => text).join(output.delivery.separator),
     textFile: {
-      text: sectionText(sections),
+      text: draft ?? sectionText(sections),
       filename:
         parseSource(s.template.content).filename !== undefined
           ? sourceFilename(s, "txt")
@@ -177,7 +178,7 @@ function preparedOutput(s: Session, allowed?: ReadonlySet<string>) {
     },
     iphoneFile: phoneSections.length
       ? {
-          text: sectionText(phoneSections, { labelSingle: true }),
+          text: draft ?? sectionText(phoneSections, { labelSingle: true }),
           filename: `veraflow-${output.id.slice(0, 60)}-iphone.txt`,
         }
       : undefined,

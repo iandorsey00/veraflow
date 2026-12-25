@@ -37,7 +37,7 @@
       "name": "Dispatch email",
       "folder": "Dispatch",
       "placeholderStyle": "braces",
-      "content": "Your package {{reference}} has shipped.",
+      "content": "Your package {{reference}} has shipped.\nUse the north entrance.",
       "fieldOrder": ["reference"],
       "verificationEnabled": true,
       "comparison": {
@@ -49,12 +49,40 @@
       },
       "email": {
         "enabled": true,
-        "subject": "Dispatch confirmation",
+        "subject": "Dispatch {{reference}}",
         "to": "dispatch@example.test",
-        "cc": "",
-        "bcc": "",
-        "ccEnabled": false,
+        "cc": "audit@example.test",
+        "bcc": "{{disabled-bcc}}",
+        "order": ["to", "cc", "subject", "bcc"],
+        "ccEnabled": true,
         "bccEnabled": false
+      }
+    },
+    {
+      "id": "dock-email",
+      "name": "Dock email",
+      "folder": "Dispatch",
+      "placeholderStyle": "angle",
+      "content": "Bay <bay> is ready.\nUse the north entrance.",
+      "fieldOrder": ["bay"],
+      "verificationEnabled": false,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      },
+      "email": {
+        "enabled": true,
+        "subject": "<disabled-subject>",
+        "subjectEnabled": false,
+        "to": "warehouse@example.test",
+        "cc": "<disabled-cc>",
+        "bcc": "archive@example.test",
+        "order": ["bcc", "to", "subject", "cc"],
+        "ccEnabled": false,
+        "bccEnabled": true
       }
     }
   ],

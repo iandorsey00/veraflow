@@ -1,8 +1,9 @@
 import { exchangeObject, readExchangeJSON } from "./exchange-json";
+import { emailDraftLabels } from "./email-draft";
 import { defaultComparison, type Preferences, type Template } from "./model";
 import { parseSource, sourceDefinitionText, sourceWithHeader } from "./source";
 import { recordFormSource } from "./source-record";
-import { captureFieldNames, templateTokens } from "./template";
+import { captureFieldNames, emailSections, templateTokens } from "./template";
 import { parseTemplateArchive } from "./transfer";
 import {
   emptyWorkspace,
@@ -111,7 +112,6 @@ function nativeOutput(parts: { text: string; name?: string }[]) {
 }
 
 function toNativeForm(template: Template): string {
-  if (template.email?.enabled) throw Error(snapshotError);
   if (template.placeholderStyle === "source") {
     const content = sourceDefinitionText(template.content, template.name);
     const source = supportedForm(content);
@@ -124,17 +124,36 @@ function toNativeForm(template: Template): string {
 
   const verify =
     template.verificationEnabled || template.typingVerification === true;
-  const tokens = templateTokens(template.content, template.placeholderStyle);
+  const sections = emailSections(template).map(({ key, text }) => ({
+    key,
+    tokens: templateTokens(text, template.placeholderStyle),
+  }));
   if (
     template.extraFields?.length ||
     (verify && !usesDefaultComparison(template)) ||
-    tokens.some(({ directive }) => directive?.control || directive?.choices)
+    sections.some(({ tokens }) =>
+      tokens.some(({ directive }) => directive?.control || directive?.choices),
+    )
   )
     throw Error(snapshotError);
 
-  const body = nativeOutput(
-    tokens.map(({ text, directive }) => ({ text, name: directive?.name })),
-  );
+  const compiled = sections.map(({ key, tokens }) => ({
+    key,
+    text: nativeOutput(
+      tokens.map(({ text, directive }) => ({ text, name: directive?.name })),
+    ),
+  }));
+  const email = template.email?.enabled;
+  const body = email
+    ? [
+        '{{#output email-draft "Email Draft"}}',
+        ...compiled.map(
+          ({ key, text }) =>
+            `{{#section ${key} "${emailDraftLabels[key]}"}}\n${text}${text.endsWith("\r") ? "\r\n" : "\n"}{{/section}}`,
+        ),
+        "{{/output}}",
+      ].join("\n")
+    : compiled[0].text;
   const names = captureFieldNames(template);
   const content = sourceWithHeader(
     {
@@ -144,6 +163,7 @@ function toNativeForm(template: Template): string {
       fields: Object.fromEntries(
         names.map((name) => [name, { type: "textarea" }]),
       ),
+      ...(email && { outputs: { "email-draft": { emailDraft: true } } }),
     },
     body,
   );
@@ -278,7 +298,7 @@ export function prepareDesktopLibraryMigration(
   const skipped = library.templates.length - templates.length;
   const content = JSON.stringify({
     format,
-    version: 4,
+    version: 5,
     templates,
     skipped,
     workspace,
@@ -301,8 +321,12 @@ function readMigration(text: string, clone?: typeof structuredClone) {
   const { templates, skipped, version } = snapshot;
   if (
     snapshot.format !== format ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4) ||
-    (version !== 4 && snapshot.preferences !== undefined) ||
+    (version !== 1 &&
+      version !== 2 &&
+      version !== 3 &&
+      version !== 4 &&
+      version !== 5) ||
+    (version < 4 && snapshot.preferences !== undefined) ||
     !Array.isArray(templates) ||
     (version === 1 &&
       (!templates.length || snapshot.workspace !== undefined)) ||
@@ -326,7 +350,7 @@ function readMigration(text: string, clone?: typeof structuredClone) {
           clone,
         );
   const preferences =
-    version === 4 ? readSnapshotPreferences(snapshot.preferences) : {};
+    version >= 4 ? readSnapshotPreferences(snapshot.preferences) : {};
   if (
     !templates.length &&
     !hasWorkspaceEntries(workspace) &&
@@ -344,7 +368,9 @@ function readMigration(text: string, clone?: typeof structuredClone) {
     const label = templateLabel(raw, snapshotError);
     if (ids.has(label.id) || typeof raw.content !== "string")
       throw Error(snapshotError);
-    supportedForm(raw.content);
+    const form = supportedForm(raw.content);
+    if (version < 5 && form.outputs.some(({ emailDraft }) => emailDraft))
+      throw Error(snapshotError);
     ids.add(label.id);
     return { ...label, content: raw.content };
   });

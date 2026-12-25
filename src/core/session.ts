@@ -7,6 +7,7 @@ import {
   type SectionUsage,
 } from "./source";
 import { compare } from "./compare";
+import { isEmailHeader } from "./email-draft";
 import {
   captureFieldNames,
   outputParts,
@@ -726,18 +727,26 @@ function checkedSource(
   const parsed = parseSource(template.content);
   // Validate fields visited by the selected branches. Hidden values can remain in the session.
   const used = new Set<string>();
-  const id = sourceOutput(parsed, outputId).id;
+  const output = sourceOutput(parsed, outputId);
+  const id = output.id;
   sourceParts(parsed, values, used, id, context);
   const parts = sourceParts(parsed, values, undefined, id, context);
   validateSourceValues(parsed, values, used);
-  return parts.map((part) => {
+  const rendered = parts.map((part) => {
     if (part.parts.some((token) => token.missing)) throw Error("missingValue");
+    const text = part.parts.map((token) => token.text).join("");
     return {
       id: part.id,
       label: part.label,
-      text: part.parts.map((token) => token.text).join(""),
+      text: output.emailDraft && isEmailHeader(part.id) ? text.trim() : text,
     };
   });
+  if (output.emailDraft)
+    checkEmailHeaders(
+      rendered.map(({ id, text }) => ({ key: id, text })),
+      output.sections.some(({ id }) => id === "subject"),
+    );
+  return rendered;
 }
 function validateSourceValues(
   parsed: ReturnType<typeof parseSource>,
@@ -1038,17 +1047,24 @@ function checkedEmail(
   template: Template,
   sections: { key: EmailHeader | "body"; text: string }[],
 ) {
+  checkEmailHeaders(sections, template.email?.subjectEnabled !== false);
+  return sections;
+}
+
+function checkEmailHeaders(
+  sections: { key: string; text: string }[],
+  requireSubject: boolean,
+) {
   if (
-    (template.email?.subjectEnabled !== false &&
+    (requireSubject &&
       !sections.find((p) => p.key === "subject")?.text.trim()) ||
     !sections.find((p) => p.key === "to")?.text.trim()
   )
     throw new Error("emailRequired");
   for (const part of sections) {
-    if (part.key !== "body" && /[\p{Cc}\p{Zl}\p{Zp}]/u.test(part.text))
+    if (isEmailHeader(part.key) && /[\p{Cc}\p{Zl}\p{Zp}]/u.test(part.text))
       throw new EmailHeaderError(part.key);
   }
-  return sections;
 }
 
 export async function deliverEmailSection(

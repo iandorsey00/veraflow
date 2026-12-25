@@ -1,5 +1,6 @@
 import { parseSourceMetadata, sourceHeader } from "./source-header";
 import { filenamePatternError } from "./filenames";
+import { isEmailHeader } from "./email-draft";
 import { readRecordState, type RecordState } from "./record-state";
 import {
   normalizeText,
@@ -133,6 +134,7 @@ type SourceOutput = {
   row?: Section[];
   instructions?: string;
   delivery: Delivery;
+  emailDraft?: true;
 };
 const id = /^[A-Za-z0-9_-]+$/;
 const doubleQuoted = String.raw`"(?:[^"\\\r\n]|\\[^\r\n])*"`;
@@ -1151,13 +1153,19 @@ export function parseSource(text: string): Source {
     let outputDelivery = delivery;
     let row: Section[] | undefined;
     let instructions: string | undefined;
+    let emailDraft: true | undefined;
     const manualSections = new Set<string>();
     if (configured) {
       const {
         instructions: guidance,
         manualSections: manual,
+        emailDraft: draft,
         ...settings
       } = configured;
+      if (draft !== undefined) {
+        if (draft !== true) fail('"emailDraft" must be true when present.');
+        emailDraft = draft;
+      }
       if (manual !== undefined) {
         if (
           !namedSections ||
@@ -1223,12 +1231,27 @@ export function parseSource(text: string): Source {
         }
       } else if (
         Object.keys(settings).length ||
-        (guidance === undefined && manual === undefined)
+        (guidance === undefined && manual === undefined && draft === undefined)
       ) {
         // Existing source files used the delivery keys directly under the output ID.
         outputDelivery = deliverySettings(settings);
       }
     }
+    if (
+      emailDraft &&
+      (workflow !== "form" ||
+        csv ||
+        append ||
+        row ||
+        outputDelivery.mode !== "step" ||
+        outputDelivery.after.size ||
+        sections.at(-1)?.id !== "body" ||
+        !sections.some(({ id }) => id === "to") ||
+        sections.slice(0, -1).some(({ id }) => !isEmailHeader(id)))
+    )
+      fail(
+        '"emailDraft" needs a form with a To section, a final Body section, optional Subject, Cc, and Bcc sections, and no delivery actions.',
+      );
     for (const [sectionId, keys] of outputDelivery.after) {
       const index = sections.findIndex((section) => section.id === sectionId);
       if (index < 0)
@@ -1249,6 +1272,7 @@ export function parseSource(text: string): Source {
       row,
       instructions,
       delivery: outputDelivery,
+      ...(emailDraft && { emailDraft }),
     };
   });
   if (
@@ -1471,21 +1495,23 @@ export function sourceParts(
   let length = 0;
   const local = new Map<string, string>();
   const valueOf = (name: string) => local.get(name) ?? values.get(name);
-  const sections =
-    outputId === undefined && used
-      ? source.outputs.flatMap((output) => [
-          ...output.sections,
-          ...(output.row ?? []),
-        ])
-      : row
-        ? (sourceOutput(source, outputId).row ?? [])
-        : sourceOutput(source, outputId).sections;
-  const outputName =
-    outputId === undefined && used
-      ? undefined
-      : sourceOutput(source, outputId).label;
-  const variables = { templateName: source.title, ...context, outputName };
+  const output =
+    outputId === undefined && used ? undefined : sourceOutput(source, outputId);
+  const sections = output
+    ? row
+      ? (output.row ?? [])
+      : output.sections
+    : source.outputs.flatMap((output) => [
+        ...output.sections,
+        ...(output.row ?? []),
+      ]);
+  const variables = {
+    templateName: source.title,
+    ...context,
+    outputName: output?.label,
+  };
   return sections.map((section) => {
+    const trimHeader = output?.emailDraft && isEmailHeader(section.id);
     const parts: { text: string; missing: boolean }[] = [];
     const usage = sectionUsage
       ? { fields: new Set<string>(), rendersField: false }
@@ -1523,7 +1549,10 @@ export function sourceParts(
             ? undefined
             : source.controls.get(node.field)?.options;
           if (value === undefined) emit(`{{${node.field}}}`, true);
-          else emit(options?.get(value) ?? value);
+          else {
+            const text = options?.get(value) ?? value;
+            emit(trimHeader ? text.trim() : text);
+          }
         } else if ("variable" in node) {
           if (used || deferred) continue;
           const value = variableValue(node.variable, variables);
