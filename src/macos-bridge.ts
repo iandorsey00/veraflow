@@ -66,6 +66,7 @@ type Request =
       action: "assign-app-record-reference";
       app: string;
       record: string;
+      namespace: string;
       number: number;
     }
   | { action: "inspect-managed-app"; app: string }
@@ -305,6 +306,7 @@ export function createBridge(
       return assignNativeAppRecordReference(
         request.app,
         request.record,
+        request.namespace,
         request.number,
         digest,
         cloneJSON,

@@ -7,7 +7,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createBridge as createWindowsBridge } from "../apps/windows/engine";
-import { readAppPackage } from "../src/core/app-package";
+import {
+  formatAppRecordReference,
+  readAppPackage,
+} from "../src/core/app-package";
 import { parseSource } from "../src/core/source";
 import { createBridge } from "../src/macos-bridge";
 
@@ -284,7 +287,7 @@ test("numbering adopts compatible fields, preserves private state and gates the 
 
   const next = structuredClone(previous);
   next.release = "1.1.0";
-  next.recordReference = { prefix: "VF7", minimumWidth: 6 };
+  next.recordReference = { prefix: "VF7", minimumWidth: 4 };
   next.actions[1].requires = ["priority", "tracking"];
   next.templates[0].source = next.templates[0].source
     .replace(
@@ -317,19 +320,50 @@ test("numbering adopts compatible fields, preserves private state and gates the 
   assert.ok(current.fields.includes("case_note"));
   assert.equal(current.controls.get("contact")?.optional, true);
 
+  const namespace = "7Q9K2F6R";
   const assign = (record: string, number: unknown) =>
-    send("assign-app-record-reference", { app, record, number });
+    send("assign-app-record-reference", { app, record, namespace, number });
   const { content: record } = await assign(original, 23);
   assert.deepEqual(JSON.parse(record), {
     ...migrated,
-    reference: "VF7-000023",
+    reference: "VF7-7Q9K2F6R-000023",
   });
   for (const invalid of [0, -1, 1.5, "23", Number.MAX_SAFE_INTEGER + 1])
     assert.ok((await assign(original, invalid)).error);
+  for (const invalidNamespace of [
+    undefined,
+    123,
+    "",
+    "7Q9K2F6",
+    "7Q9K2F6RZ",
+    "OILU0000",
+    "7q9K2F6R",
+    "7Q9K2F6\n",
+    "７Q9K2F6R",
+  ])
+    assert.ok(
+      (
+        await send("assign-app-record-reference", {
+          app,
+          record: original,
+          namespace: invalidNamespace,
+          number: 23,
+        })
+      ).error,
+    );
+  assert.equal(
+    JSON.parse((await assign(original, Number.MAX_SAFE_INTEGER)).content)
+      .reference,
+    "VF7-7Q9K2F6R-9007199254740991",
+  );
+  assert.equal(
+    formatAppRecordReference({ prefix: "VF7", minimumWidth: 9 }, namespace, 23),
+    "VF7-7Q9K2F6R-000000023",
+  );
   assert.ok((await assign(record, 23)).error);
   assert.equal(
     (await send("inspect-app-record", { app, record })).reference,
-    "VF7-000023",
+    "VF7-7Q9K2F6R-000023",
   );
   for (const reference of [
     "VF7-23",
@@ -337,6 +371,12 @@ test("numbering adopts compatible fields, preserves private state and gates the 
     "vf7-000023",
     "VF7-0000023",
     "VF7-9007199254740992",
+    "VF7-7Q9K2F6R-0023",
+    "VF7-7Q9K2F6R-000000",
+    "VF7-7Q9K2F6R-0000023",
+    "VF7-7Q9K2F6R-9007199254740992",
+    "VF7-7O9K2F6R-000023",
+    "VF7-7Q9K2F6R-000023-extra",
   ])
     assert.ok(
       (
@@ -350,13 +390,28 @@ test("numbering adopts compatible fields, preserves private state and gates the 
     ...next,
     experience: { ...next.experience, name: "Dispatch preview" },
   });
+  const legacyNumbered = {
+    ...migrated,
+    id: randomUUID(),
+    reference: "VF7-0023",
+  };
+  const legacyText = JSON.stringify(legacyNumbered);
+  assert.equal(
+    (await send("inspect-app-record", { app, record: legacyText })).reference,
+    legacyNumbered.reference,
+  );
+  assert.ok((await assign(legacyText, 23)).error);
   const presentational = await send("update-managed-app", {
     previousApp: app,
     app: presentation,
-    records: [record],
+    records: [record, legacyText],
   });
   assert.deepEqual(JSON.parse(presentational.migratedRecords[0]), {
     ...JSON.parse(record),
+    appRevision: presentational.managedApp.revision,
+  });
+  assert.deepEqual(JSON.parse(presentational.migratedRecords[1]), {
+    ...legacyNumbered,
     appRevision: presentational.managedApp.revision,
   });
   const incompatible = structuredClone(next);
@@ -374,7 +429,7 @@ test("numbering adopts compatible fields, preserves private state and gates the 
     ).error,
   );
   for (const candidate of [
-    { ...next, recordReference: { ...next.recordReference, minimumWidth: 4 } },
+    { ...next, recordReference: { ...next.recordReference, minimumWidth: 5 } },
     { ...next, recordReference: undefined },
   ])
     assert.ok(
@@ -389,13 +444,14 @@ test("numbering adopts compatible fields, preserves private state and gates the 
 
   const selected = { app, record, workspace: "front-desk" };
   const opened = await send("open-app-record", selected);
-  assert.equal(opened.form.appRecord.reference, "VF7-000023");
+  assert.equal(opened.form.appRecord.reference, "VF7-7Q9K2F6R-000023");
   assert.deepEqual(opened.form.requiredByAction, ["priority", "tracking"]);
   assert.ok((await send("prepare-output")).error);
   assert.ok((await send("edit", { field: "priority", value: "demo" })).changed);
   assert.ok((await send("prepare-output")).error);
   assert.ok((await send("edit", { field: "tracking", value: "0001" })).changed);
-  const expected = "Case VF7-000023: expect 4 packages for Fictional desk.";
+  const expected =
+    "Case VF7-7Q9K2F6R-000023: expect 4 packages for Fictional desk.";
   assert.equal(
     (await send("prepare-output")).output.clipboardText.trim(),
     expected,
@@ -415,7 +471,7 @@ test("numbering adopts compatible fields, preserves private state and gates the 
   ) => JSON.parse(await windowsBridge(JSON.stringify({ action, ...payload })));
   assert.equal(
     (await windows("open-app-record", selected)).form.appRecord.reference,
-    "VF7-000023",
+    "VF7-7Q9K2F6R-000023",
   );
   assert.ok((await windows("prepare-output")).error);
   assert.ok(
@@ -433,7 +489,7 @@ test("numbering adopts compatible fields, preserves private state and gates the 
     expected,
   );
   const windowsCopy = (await windows("save")).content;
-  assert.equal(JSON.parse(windowsCopy).reference, "VF7-000023");
+  assert.equal(JSON.parse(windowsCopy).reference, "VF7-7Q9K2F6R-000023");
 
   const directory = mkdtempSync(join(tmpdir(), "veraflow-reference-"));
   t.after(() => rmSync(directory, { recursive: true }));
@@ -467,6 +523,17 @@ test("numbering adopts compatible fields, preserves private state and gates the 
   assert.equal(copy.status, 0, copy.stderr);
   assert.equal(
     JSON.parse(readFileSync(copyPath, "utf8")).reference,
-    "VF7-000023",
+    "VF7-7Q9K2F6R-000023",
+  );
+  const legacyCopyPath = join(directory, "legacy-copy.json");
+  writeFileSync(recordPath, legacyText);
+  const legacyCopy = cli(
+    ["app-update-record", appPath, recordPath, "-", "--output", legacyCopyPath],
+    '{"tracking":"0002"}',
+  );
+  assert.equal(legacyCopy.status, 0, legacyCopy.stderr);
+  assert.equal(
+    JSON.parse(readFileSync(legacyCopyPath, "utf8")).reference,
+    "VF7-0023",
   );
 });

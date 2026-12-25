@@ -30,11 +30,27 @@ function readRecordReference(value: unknown): RecordReference {
 
 export function formatAppRecordReference(
   rule: RecordReference | undefined,
+  namespace: string,
   number: number,
 ) {
-  if (!rule || !Number.isSafeInteger(number) || number < 1)
+  if (
+    !rule ||
+    typeof namespace !== "string" ||
+    namespace.length !== 8 ||
+    /[^0123456789ABCDEFGHJKMNPQRSTVWXYZ]/.test(namespace)
+  )
     throw Error("invalidAppRecord");
-  return `${rule.prefix}-${String(number).padStart(rule.minimumWidth, "0")}`;
+  const sequence = formatReferenceSequence(
+    number,
+    Math.max(6, rule.minimumWidth),
+  );
+  return `${rule.prefix}-${namespace}-${sequence}`;
+}
+
+function formatReferenceSequence(number: number, minimumWidth: number) {
+  if (!Number.isSafeInteger(number) || number < 1)
+    throw Error("invalidAppRecord");
+  return String(number).padStart(minimumWidth, "0");
 }
 
 function validateAppRecordReference(
@@ -48,12 +64,17 @@ function validateAppRecordReference(
     !value.startsWith(`${rule.prefix}-`)
   )
     throw Error("invalidAppRecord");
-  const digits = value.slice(rule.prefix.length + 1);
-  if (
-    !/^\d{1,16}$/.test(digits) ||
-    formatAppRecordReference(rule, Number(digits)) !== value
-  )
-    throw Error("invalidAppRecord");
+  const suffix = value.slice(rule.prefix.length + 1);
+  const separator = suffix.indexOf("-");
+  const digits = suffix.slice(separator + 1);
+  if (!/^\d{1,16}$/.test(digits)) throw Error("invalidAppRecord");
+  const number = Number(digits);
+  // References assigned before namespaces retain their original width.
+  const canonical =
+    separator === -1
+      ? `${rule.prefix}-${formatReferenceSequence(number, rule.minimumWidth)}`
+      : formatAppRecordReference(rule, suffix.slice(0, separator), number);
+  if (canonical !== value) throw Error("invalidAppRecord");
   return value;
 }
 

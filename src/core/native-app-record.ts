@@ -141,6 +141,7 @@ export function updateManagedApp(
 export function assignNativeAppRecordReference(
   appText: string,
   recordText: string,
+  namespace: string,
   number: number,
   digest: Digest,
   clone?: typeof structuredClone,
@@ -152,7 +153,11 @@ export function assignNativeAppRecordReference(
     clone,
   );
   if (reference) throw Error("invalidAppRecord");
-  const assigned = formatAppRecordReference(app.recordReference, number);
+  const assigned = formatAppRecordReference(
+    app.recordReference,
+    namespace,
+    number,
+  );
   return { content: saveAppRecord(app, definition, form, id, assigned).text };
 }
 
