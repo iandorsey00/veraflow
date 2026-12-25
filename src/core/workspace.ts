@@ -89,7 +89,10 @@ function refs(x: unknown) {
       throw Error("invalidImport");
   }
 }
-export function validateWorkspace(value: unknown): Workspace {
+export function validateWorkspace(
+  value: unknown,
+  clone: typeof structuredClone = structuredClone,
+): Workspace {
   keys(value, ["folders", "tables", "snippets"], ["snippets"]);
   if (
     !Array.isArray(value.folders) ||
@@ -177,7 +180,7 @@ export function validateWorkspace(value: unknown): Workspace {
   }
   if (new TextEncoder().encode(JSON.stringify(value)).length > 16 * 1024 * 1024)
     throw Error("invalidImport");
-  return structuredClone(value) as Workspace;
+  return clone(value) as Workspace;
 }
 export function exportWorkspace(workspace: Workspace): string {
   validateWorkspace(workspace);

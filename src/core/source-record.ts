@@ -161,6 +161,10 @@ export function recordFormSource(
   title: string,
   values: ReadonlyMap<string, string | null>,
   output: string,
+  {
+    instructions,
+    limit = recordInputLimit,
+  }: { instructions?: string; limit?: number } = {},
 ) {
   const fields = Object.fromEntries(
     [...values].map(([name, value]) => [
@@ -184,6 +188,7 @@ export function recordFormSource(
   const header = `--- veraflow 2\n${JSON.stringify(
     {
       title,
+      instructions,
       workflow: "form",
       "verify-by-default": false,
       fields,
@@ -193,7 +198,7 @@ export function recordFormSource(
     2,
   )}\n---\n`;
   const content = header + body;
-  if (new TextEncoder().encode(content).length > recordInputLimit)
+  if (new TextEncoder().encode(content).length > limit)
     throw Error("recordInputLimit");
   let source: ReturnType<typeof parseSource>;
   try {

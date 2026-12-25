@@ -10,6 +10,7 @@ import {
 import { currentRecordScope } from "../../src/core/gaps";
 import {
   browseDesktopLibraryMigration,
+  openDesktopLibraryRecord,
   openDesktopLibraryTemplate,
   prepareDesktopLibraryMigration,
 } from "../../src/core/desktop-library-migration";
@@ -88,7 +89,11 @@ type Request =
       action: "desktop-library-prepare" | "desktop-library-browse";
       content: string;
     }
-  | { action: "desktop-library-template"; content: string; id: string }
+  | {
+      action: "desktop-library-template" | "desktop-library-record";
+      content: string;
+      id: string;
+    }
   | {
       action:
         | "close"
@@ -392,6 +397,8 @@ export function createBridge(chinese = false) {
         return browseDesktopLibraryMigration(request.content);
       case "desktop-library-template":
         return openDesktopLibraryTemplate(request.content, request.id);
+      case "desktop-library-record":
+        return openDesktopLibraryRecord(request.content, request.id);
       case "inspect": {
         const source = parseSource(request.content);
         return {

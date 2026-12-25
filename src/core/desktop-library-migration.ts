@@ -1,8 +1,15 @@
 import { exchangeObject, readExchangeJSON } from "./exchange-json";
 import { defaultComparison, type Template } from "./model";
 import { parseSource, sourceDefinitionText, sourceWithHeader } from "./source";
+import { recordFormSource } from "./source-record";
 import { captureFieldNames, templateTokens } from "./template";
 import { parseTemplateArchive } from "./transfer";
+import {
+  scannerTemplateParts,
+  validateWorkspace,
+  type DataRow,
+  type Workspace,
+} from "./workspace";
 
 const limit = 16 * 1024 * 1024;
 const formLimit = 4 * 1024 * 1024;
@@ -12,6 +19,7 @@ const format = "veraflow-desktop-template-migration";
 
 type TemplateLabel = { id: string; name: string; folder: string };
 type MigratedTemplate = TemplateLabel & { content: string };
+type MigratedWorkspace = Pick<Workspace, "folders" | "tables">;
 
 function templateLabel(
   raw: Record<string, unknown>,
@@ -57,6 +65,22 @@ function usesDefaultComparison(template: Template) {
   ).every((key) => template.comparison[key] === defaultComparison[key]);
 }
 
+function nativeOutput(parts: { text: string; name?: string }[]) {
+  // Re-escape complete literal spans before switching placeholder grammars.
+  const escape = (text: string) =>
+    text.replaceAll("\\", "\\\\").replaceAll("{{", "\\{{");
+  let literal = "";
+  let body = "";
+  for (const { text, name } of parts) {
+    if (!name) literal += text;
+    else {
+      body += escape(literal) + `{{${JSON.stringify(name)}}}`;
+      literal = "";
+    }
+  }
+  return body + escape(literal);
+}
+
 function toNativeForm(template: Template): string {
   if (template.email?.enabled) throw Error(snapshotError);
   if (template.placeholderStyle === "source") {
@@ -79,19 +103,9 @@ function toNativeForm(template: Template): string {
   )
     throw Error(snapshotError);
 
-  // Re-escape complete literal spans before switching placeholder grammars.
-  const escape = (text: string) =>
-    text.replaceAll("\\", "\\\\").replaceAll("{{", "\\{{");
-  let literal = "";
-  let body = "";
-  for (const { text, directive } of tokens) {
-    if (!directive) literal += text;
-    else {
-      body += escape(literal) + `{{${JSON.stringify(directive.name)}}}`;
-      literal = "";
-    }
-  }
-  body += escape(literal);
+  const body = nativeOutput(
+    tokens.map(({ text, directive }) => ({ text, name: directive?.name })),
+  );
   const names = captureFieldNames(template);
   const content = sourceWithHeader(
     {
@@ -113,14 +127,61 @@ function toNativeForm(template: Template): string {
   return content;
 }
 
-function migrationSummary(templates: MigratedTemplate[], skipped: number) {
+function validateMigratedWorkspace(
+  value: unknown,
+  error: string,
+  clone?: typeof structuredClone,
+): MigratedWorkspace {
+  try {
+    const { folders, tables } = exchangeObject(value, error, [
+      "folders",
+      "tables",
+      "snippets",
+    ]);
+    return validateWorkspace({ folders, tables }, clone);
+  } catch {
+    throw Error(error);
+  }
+}
+
+function displayLabel(value: string) {
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").trim();
+}
+
+function recordLabel(row: DataRow, folder: string): TemplateLabel {
+  return { id: row.id, name: displayLabel(row.title) || row.id, folder };
+}
+
+function tableLabel(
+  workspace: MigratedWorkspace,
+  table: MigratedWorkspace["tables"][number],
+) {
+  const folder = workspace.folders.find((item) => item.id === table.folderId);
+  return [folder?.name ?? "", table.name]
+    .map(displayLabel)
+    .filter(Boolean)
+    .join(" / ");
+}
+
+function migrationSummary(
+  templates: MigratedTemplate[],
+  skipped: number,
+  workspace: MigratedWorkspace,
+) {
   return {
     templates: templates.map(({ id, name, folder }) => ({ id, name, folder })),
+    records: workspace.tables.flatMap((table) => {
+      const folder = tableLabel(workspace, table);
+      return table.rows.map((row) => recordLabel(row, folder));
+    }),
     skipped,
   };
 }
 
-export function prepareDesktopLibraryMigration(text: string) {
+export function prepareDesktopLibraryMigration(
+  text: string,
+  clone?: typeof structuredClone,
+) {
   const library = exchangeObject(
     readExchangeJSON(text, limit, desktopError),
     desktopError,
@@ -133,8 +194,14 @@ export function prepareDesktopLibraryMigration(text: string) {
   )
     throw Error(desktopError);
   exchangeObject(library.preferences, desktopError);
-  if (library.workspace !== undefined && library.workspace !== null)
-    exchangeObject(library.workspace, desktopError);
+  const workspace =
+    library.workspace == null
+      ? { folders: [], tables: [] }
+      : validateMigratedWorkspace(
+          library.workspace,
+          "invalidDesktopWorkspace",
+          clone,
+        );
   const templates: MigratedTemplate[] = [];
   const ids = new Set<string>();
   for (const entry of library.templates) {
@@ -157,31 +224,55 @@ export function prepareDesktopLibraryMigration(text: string) {
       // Leave templates that cannot keep their semantics in the original Desktop library.
     }
   }
-  if (!templates.length) throw Error("desktopLibraryNoTemplates");
+  if (!templates.length && !workspace.tables.some((table) => table.rows.length))
+    throw Error("desktopLibraryNoTemplates");
   const skipped = library.templates.length - templates.length;
-  const content = JSON.stringify({ format, version: 1, templates, skipped });
+  const content = JSON.stringify({
+    format,
+    version: 2,
+    templates,
+    skipped,
+    workspace,
+  });
   if (new TextEncoder().encode(content).length > limit)
     throw Error(snapshotError);
-  return { content, migration: migrationSummary(templates, skipped) };
+  return {
+    content,
+    migration: migrationSummary(templates, skipped, workspace),
+  };
 }
 
-function readMigration(text: string) {
+function readMigration(text: string, clone?: typeof structuredClone) {
   const snapshot = exchangeObject(
     readExchangeJSON(text, limit, snapshotError),
     snapshotError,
-    ["format", "version", "templates", "skipped"],
+    ["format", "version", "templates", "skipped", "workspace"],
   );
-  const { templates, skipped } = snapshot;
+  const { templates, skipped, version } = snapshot;
   if (
     snapshot.format !== format ||
-    snapshot.version !== 1 ||
+    (version !== 1 && version !== 2) ||
     !Array.isArray(templates) ||
-    !templates.length ||
+    (version === 1 &&
+      (!templates.length || snapshot.workspace !== undefined)) ||
     typeof skipped !== "number" ||
     !Number.isInteger(skipped) ||
     skipped < 0 ||
     templates.length + skipped > 1000
   )
+    throw Error(snapshotError);
+  const workspace =
+    version === 1
+      ? { folders: [], tables: [] }
+      : validateMigratedWorkspace(
+          exchangeObject(snapshot.workspace, snapshotError, [
+            "folders",
+            "tables",
+          ]),
+          snapshotError,
+          clone,
+        );
+  if (!templates.length && !workspace.tables.some((table) => table.rows.length))
     throw Error(snapshotError);
   const ids = new Set<string>();
   const checked = templates.map((item): MigratedTemplate => {
@@ -198,17 +289,63 @@ function readMigration(text: string) {
     ids.add(label.id);
     return { ...label, content: raw.content };
   });
-  return { templates: checked, skipped };
+  return { templates: checked, skipped, workspace };
 }
 
-export function browseDesktopLibraryMigration(text: string) {
-  const { templates, skipped } = readMigration(text);
-  return { migration: migrationSummary(templates, skipped) };
+export function browseDesktopLibraryMigration(
+  text: string,
+  clone?: typeof structuredClone,
+) {
+  const { templates, skipped, workspace } = readMigration(text, clone);
+  return { migration: migrationSummary(templates, skipped, workspace) };
 }
 
-export function openDesktopLibraryTemplate(text: string, id: string) {
-  const { templates } = readMigration(text);
+export function openDesktopLibraryTemplate(
+  text: string,
+  id: string,
+  clone?: typeof structuredClone,
+) {
+  const { templates } = readMigration(text, clone);
   const template = templates.find((entry) => entry.id === id);
   if (!template) throw Error("desktopMigrationTemplateMissing");
   return { content: template.content };
+}
+
+export function openDesktopLibraryRecord(
+  text: string,
+  id: string,
+  clone?: typeof structuredClone,
+) {
+  const { workspace } = readMigration(text, clone);
+  for (const table of workspace.tables) {
+    const row = table.rows.find((item) => item.id === id);
+    if (!row) continue;
+    const folder = tableLabel(workspace, table);
+    const label = recordLabel(row, folder);
+    const values = new Map(
+      table.fields.map((name) => [
+        name,
+        Object.hasOwn(row.values, name) ? row.values[name] : null,
+      ]),
+    );
+    const output = scannerTemplateParts(table.output);
+    const compatible = output.every(({ name }) => !name || values.has(name));
+    const instructions = [
+      `${folder} · ${table.id}`,
+      row.id,
+      ...table.externalIds.map(
+        ({ label, value }) => `${label} (${table.name}): ${value}`,
+      ),
+      ...row.externalIds.map(({ label, value }) => `${label}: ${value}`),
+    ].join("\n");
+    return {
+      content: recordFormSource(
+        label.name.slice(0, 250),
+        values,
+        compatible ? nativeOutput(output) : "",
+        { instructions, limit: formLimit },
+      ),
+    };
+  }
+  throw Error("desktopMigrationRecordMissing");
 }

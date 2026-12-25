@@ -1,6 +1,7 @@
 import { defaultPreferences, type Session } from "./core/model";
 import {
   browseDesktopLibraryMigration,
+  openDesktopLibraryRecord,
   openDesktopLibraryTemplate,
   prepareDesktopLibraryMigration,
 } from "./core/desktop-library-migration";
@@ -44,7 +45,11 @@ type Request =
       action: "desktop-library-prepare" | "desktop-library-browse";
       content: string;
     }
-  | { action: "desktop-library-template"; content: string; id: string }
+  | {
+      action: "desktop-library-template" | "desktop-library-record";
+      content: string;
+      id: string;
+    }
   | { action: "open"; content: string; name: string }
   | { action: "inspect-app-record"; app: string; record: string }
   | {
@@ -244,11 +249,13 @@ export function createBridge(
 
   function execute(request: Request) {
     if (request.action === "desktop-library-prepare")
-      return prepareDesktopLibraryMigration(request.content);
+      return prepareDesktopLibraryMigration(request.content, cloneJSON);
     if (request.action === "desktop-library-browse")
-      return browseDesktopLibraryMigration(request.content);
+      return browseDesktopLibraryMigration(request.content, cloneJSON);
     if (request.action === "desktop-library-template")
-      return openDesktopLibraryTemplate(request.content, request.id);
+      return openDesktopLibraryTemplate(request.content, request.id, cloneJSON);
+    if (request.action === "desktop-library-record")
+      return openDesktopLibraryRecord(request.content, request.id, cloneJSON);
     if (request.action === "close") {
       session = undefined;
       appRecord = undefined;

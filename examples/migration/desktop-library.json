@@ -89,22 +89,40 @@
     }
   },
   "workspace": {
-    "folders": [],
+    "folders": [
+      { "id": "VF-44444444-4444-4444-8444-444444444444", "name": "Fulfillment" }
+    ],
     "tables": [
       {
         "id": "VF-11111111-1111-4111-8111-111111111111",
         "name": "Dispatch workspace",
-        "folderId": "",
-        "fields": ["reference"],
-        "rowTitles": false,
-        "output": "{{reference}}",
-        "externalIds": [],
+        "folderId": "VF-44444444-4444-4444-8444-444444444444",
+        "fields": ["reference", "destination", "remarks", "other"],
+        "rowTitles": true,
+        "output": "Dispatch {{reference}} to {{destination}}.",
+        "externalIds": [{ "label": "Register", "value": "REG-9" }],
         "rows": [
           {
             "id": "VF-22222222-2222-4222-8222-222222222222",
-            "title": "",
+            "title": "North Depot shipment",
+            "externalIds": [
+              { "label": "Dispatch manifest", "value": "MN-0042" }
+            ],
+            "values": {
+              "reference": "000042",
+              "destination": "North Depot",
+              "remarks": ""
+            }
+          },
+          {
+            "id": "VF-55555555-5555-4555-8555-555555555555",
+            "title": "South Annex shipment",
             "externalIds": [],
-            "values": { "reference": "DESKTOP-ONLY-000042" }
+            "values": {
+              "reference": "000043",
+              "destination": "South Annex",
+              "remarks": "Handle with care\nRoute by rail."
+            }
           }
         ]
       }
