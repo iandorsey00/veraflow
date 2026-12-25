@@ -10,6 +10,10 @@ import {
 import { currentRecordScope } from "../../src/core/gaps";
 import { defaultPreferences, type Session } from "../../src/core/model";
 import {
+  inspectNativeAppRecord,
+  openNativeAppRecord,
+} from "../../src/core/native-app-record";
+import {
   activateFormStep,
   activeSourceFields,
   applyRecordChanges,
@@ -69,8 +73,11 @@ import { en } from "../../src/locales/en";
 import { zh } from "../../src/locales/zh-CN";
 
 declare function hostReadTables(html: string, heading: string): string;
+declare function hostSha256(text: string): string;
 
 type Values = [string, string | null][];
+type LinkedAppRecord = ReturnType<typeof openNativeAppRecord>;
+type CsvContext = { data: CSVRecords; index: number };
 type Request =
   | {
       action:
@@ -86,6 +93,13 @@ type Request =
         | "commit-draft";
     }
   | { action: "inspect"; content: string }
+  | { action: "inspect-app-record"; app: string; record: string }
+  | {
+      action: "open-app-record";
+      app: string;
+      record: string;
+      workspace: string;
+    }
   | { action: "open"; content: string; name: string; csv?: string }
   | { action: "open-json" | "open-csv"; text: string; name: string }
   | { action: "new-form"; fields: string[]; name: string }
@@ -108,12 +122,33 @@ type Request =
   | { action: "profile-row"; index: number; mapping: [string, string][] }
   | { action: "validate-candidates" | "apply"; values: Values };
 
-function availableOutputs(s: Session) {
+const ordinaryFormActions = new Set<Request["action"]>([
+  "export-record",
+  "spreadsheet",
+  "plan-append",
+  "collection-questions",
+  "collection-export",
+  "collection-review",
+  "collection-apply",
+  "collection-requests",
+  "collection-close",
+  "commit-draft",
+]);
+
+const digest = (text: string) => hostSha256(text).toLowerCase();
+
+function availableOutputs(s: Session, allowed?: ReadonlySet<string>) {
   const step = currentFormStep(s);
   const source = parseSource(s.template.content);
-  return step
+  const outputs = step
     ? step.outputs.map((id) => sourceOutput(source, id))
     : source.outputs;
+  return allowed ? outputs.filter(({ id }) => allowed.has(id)) : outputs;
+}
+
+function selectAvailableAppOutput(s: Session, linked: LinkedAppRecord) {
+  const outputs = availableOutputs(s, linked.outputIds);
+  if (!outputs.some(({ id }) => id === s.outputId)) s.outputId = outputs[0]?.id;
 }
 
 export function createBridge(chinese = false) {
@@ -121,7 +156,8 @@ export function createBridge(chinese = false) {
   const message = (key: string) =>
     Object.hasOwn(words, key) ? words[key as keyof typeof en] : key;
   let session: Session | undefined;
-  let csv: { data: CSVRecords; index: number } | undefined;
+  let csv: CsvContext | undefined;
+  let appRecord: LinkedAppRecord | undefined;
   let records: ReturnType<typeof previewStructuredProfile>["records"] = [];
   let extraction: ReadonlyMap<string, Candidate> = new Map();
   let draft: Session | undefined;
@@ -162,18 +198,26 @@ export function createBridge(chinese = false) {
     return { scope, questions };
   }
 
-  function snapshot(s: Session) {
+  function snapshot(
+    s: Session,
+    context: { csv?: CsvContext; appRecord?: LinkedAppRecord } = {
+      csv,
+      appRecord,
+    },
+  ) {
     const source = parseSource(s.template.content);
     const step = currentFormStep(s);
     const active = activeSourceFields(s)!;
     const attention = new Map(
       formAttention(s).map((entry) => [entry.index, entry.check]),
     );
-    const output = availableOutputs(s).find(({ id }) => id === s.outputId);
+    const outputs = availableOutputs(s, context.appRecord?.outputIds);
+    const output = outputs.find(({ id }) => id === s.outputId);
     return {
       title: s.template.name,
       instructions: source.instructions,
-      workflow: csv ? "csv" : (source.workflow ?? "form"),
+      workflow: context.csv ? "csv" : (source.workflow ?? "form"),
+      appRecord: context.appRecord?.binding,
       snippets: source.snippets,
       readOnly: s.readOnlySource ?? false,
       fields: s.fields.flatMap((field, index) => {
@@ -206,12 +250,15 @@ export function createBridge(chinese = false) {
           },
         ];
       }),
-      outputs: availableOutputs(s).map(({ id, label }) => ({ id, label })),
+      outputs: outputs.map(({ id, label }) => ({ id, label })),
       outputId: output?.id,
       outputInstructions: output?.instructions,
       items:
         output && !source.snippets
-          ? guidedItems(s).map((item) => ({
+          ? guidedItems(
+              s,
+              context.appRecord ? { outputOnly: true } : undefined,
+            ).map((item) => ({
               ...item,
               statusLabel: message(
                 {
@@ -234,7 +281,9 @@ export function createBridge(chinese = false) {
             ready: attention.size === 0,
           }
         : undefined,
-      csv: csv ? { index: csv.index, count: csv.data.rows.length } : undefined,
+      csv: context.csv
+        ? { index: context.csv.index, count: context.csv.data.rows.length }
+        : undefined,
     };
   }
 
@@ -282,27 +331,30 @@ export function createBridge(chinese = false) {
     prepareWorkflow(s, true);
     if (!parsed.steps)
       s.outputId = parsed.defaultOutput ?? parsed.outputs[0]?.id;
-    let nextCsv: typeof csv;
+    let nextCsv: CsvContext | undefined;
     if (parsed.workflow === "csv" || csvText !== undefined) {
       if (csvText === undefined) throw Error("invalidCSV");
       const data = csvRecords(csvText);
       loadCsvRow(s, data, 0);
       nextCsv = { data, index: 0 };
     }
-    const previousCsv = csv;
+    return activate(s, nextCsv);
+  }
+
+  function activate(
+    s: Session,
+    nextCsv?: CsvContext,
+    nextAppRecord?: LinkedAppRecord,
+  ) {
+    const form = snapshot(s, { csv: nextCsv, appRecord: nextAppRecord });
+    session = s;
     csv = nextCsv;
-    try {
-      const form = snapshot(s);
-      session = s;
-      draft = undefined;
-      response = undefined;
-      records = [];
-      extraction = new Map();
-      return { form };
-    } catch (error) {
-      csv = previousCsv;
-      throw error;
-    }
+    appRecord = nextAppRecord;
+    draft = undefined;
+    response = undefined;
+    records = [];
+    extraction = new Map();
+    return { form };
   }
 
   function review(s: Session, candidates: ReadonlyMap<string, Candidate>) {
@@ -335,13 +387,44 @@ export function createBridge(chinese = false) {
           },
         };
       }
+      case "inspect-app-record":
+        return {
+          appWorkspaces: inspectNativeAppRecord(
+            request.app,
+            request.record,
+            digest,
+          ).workspaces,
+        };
+      case "open-app-record": {
+        const linked = openNativeAppRecord(
+          request.app,
+          request.record,
+          request.workspace,
+          digest,
+        );
+        selectAvailableAppOutput(linked.session, linked);
+        return activate(linked.session, undefined, linked);
+      }
       case "open":
         return open(request.content, request.name, request.csv);
-      case "open-json":
+      case "open-json": {
+        let format: unknown;
+        try {
+          format = JSON.parse(request.text.replace(/^\uFEFF/, ""))?.format;
+        } catch {
+          // Ordinary form input also supports JSON5.
+        }
+        if (format === "veraflow-app" || format === "veraflow-app-record")
+          throw Error(
+            chinese
+              ? "请选择“打开 App 记录”，并指定 App 软件包及记录文件。"
+              : "Use Open App Record to choose an App package and its record file.",
+          );
         return open(
           recordFormSource(request.name, readRecordInput(request.text), ""),
           request.name,
         );
+      }
       case "open-csv": {
         const data = csvRecords(request.text);
         const content = recordFormSource(request.name, csvRecord(data, 0), "");
@@ -361,6 +444,7 @@ export function createBridge(chinese = false) {
         draft = undefined;
         response = undefined;
         csv = undefined;
+        appRecord = undefined;
         records = [];
         extraction = new Map();
         forgetSource();
@@ -379,6 +463,8 @@ export function createBridge(chinese = false) {
 
     if (!session) throw Error("invalidSource");
     const s = session;
+    if (appRecord && ordinaryFormActions.has(request.action))
+      throw Error("appActionUnavailable");
     switch (request.action) {
       case "edit":
       case "validate-candidates":
@@ -412,13 +498,19 @@ export function createBridge(chinese = false) {
         }
       }
       case "output":
-        if (!availableOutputs(s).some(({ id }) => id === request.id))
-          throw Error("invalidSource");
+        if (
+          !availableOutputs(s, appRecord?.outputIds).some(
+            ({ id }) => id === request.id,
+          )
+        )
+          throw Error(appRecord ? "appActionUnavailable" : "invalidSource");
         s.outputId = request.id;
         return { form: snapshot(s) };
       case "preview-output":
       case "prepare-output": {
         if (!s.outputId) throw Error("missingValue");
+        if (appRecord && !appRecord.outputIds.has(s.outputId))
+          throw Error("appActionUnavailable");
         const output = selectedSourceOutput(s);
         let parts: ReturnType<typeof prepareSections>;
         try {
@@ -462,6 +554,8 @@ export function createBridge(chinese = false) {
         };
       }
       case "transfer":
+        if (appRecord && (!s.outputId || !appRecord.outputIds.has(s.outputId)))
+          throw Error("appActionUnavailable");
         noteStepTransfer(s, request.id);
         return {};
       case "step": {
@@ -474,9 +568,11 @@ export function createBridge(chinese = false) {
           if (attention.length) throw Error("unverified");
         }
         activateFormStep(s, next);
+        if (appRecord) selectAvailableAppOutput(s, appRecord);
         return { form: snapshot(s) };
       }
       case "save":
+        if (appRecord) return appRecord.save();
         return {
           content: prefilledContent(s),
           filename: sourceFilename(s, "veraflow"),

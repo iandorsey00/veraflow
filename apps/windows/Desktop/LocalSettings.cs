@@ -78,6 +78,7 @@ internal static class Files
     private static readonly UTF8Encoding Utf8 = new(false, true);
     internal const int FormLimit = 16 * 1024 * 1024;
     internal const int CsvLimit = 64 * 1024 * 1024;
+    internal const int AppInputLimit = 4 * 1024 * 1024;
 
     public static string Read(string path, int limit = FormLimit)
     {
@@ -109,7 +110,7 @@ internal static class Files
         }
     }
 
-    public static void Write(string path, string content)
+    public static void Write(string path, string content, bool overwrite = true)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var pending = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -120,7 +121,7 @@ internal static class Files
                 stream.Write(Utf8.GetBytes(content));
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(pending, path, overwrite: true);
+            File.Move(pending, path, overwrite: overwrite);
         }
         finally
         {

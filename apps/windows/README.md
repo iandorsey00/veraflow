@@ -13,19 +13,27 @@ Download **VeraFlow-Native-Windows-x64** from the latest successful [native Wind
 - **Open Recent** opens a popup from the welcome screen or an open form. Entries use the declared title or filename, and show the path on hover. Use **View → Clear recent forms…** to clear recents. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
 - Use **Help → About VeraFlow…** to check the preview version and build ID.
 
+### Review an App Record
+
+1. Choose **File → Open App Record…**. Select the [fictional Dispatch App package](../../examples/apps/dispatch.app.json), then its [matching Record](../../examples/apps/dispatch.record.json). Select **Front desk** or **Outbound dispatch** when prompted. A Record with one eligible workspace opens there automatically.
+2. Review or edit the fields. **Preview**, **Copy Output**, and **Guided Entry** use the selected workspace’s output. The **Front desk** output contains the package count and contact. The **Outbound dispatch** output also includes the reference and destination.
+3. Choose **Save Copy…** and use a new JSON filename. To reopen the copy, choose **Open App Record…**, select the same App package, and choose the saved file. The copy keeps the existing Record ID and App binding.
+
+The App Record workflow supports local review and text rendering. Use an ordinary form for the separate CSV and collection tools described above.
+
 ### Test source extraction
 
 1. Open [the synthetic troubleshooting form](../../examples/source/profiles/troubleshooting-demo.veraflow), then choose **Extract from source…** or press **Ctrl+Shift+E**.
-2. Import [the MAXHUB Sales Model profile](../../examples/source/profiles/maxhub-access-order-detail-sales-model.vfsp). Map `serial_number` to **Serial number** and `sales_model` to **Model number**. Save the mapping.
-3. Open [the synthetic ticket page](../../examples/source/profiles/access-order-detail-demo.html) in a browser and copy the heading and table. Paste into the empty source box, or select all in the box before replacing the paste. Check for `text/html` in the clipboard formats and verify the record picker shows two rows.
-4. Select **DEMO-01** and review the proposed `001234` and `SALES-01`. Apply them. **DEMO-02** leaves the serial unresolved and proposes `SALES-02`. Fill **Issue** manually from the expanded **Problem description** when it provides a usable description.
+2. Import [the fictional catalog model profile](../../examples/source/profiles/service-cases-catalog-model.vfsp). Map `serial_number` to **Serial number** and `catalog_model` to **Model number**. Save the mapping.
+3. Open [the fictional service cases page](../../examples/source/profiles/service-cases-demo.html) in a browser and copy the heading and table. Paste into the empty source box, or select all in the box before replacing the paste. Check for `text/html` in the clipboard formats and verify the record picker shows two rows.
+4. Select **DEMO-01** and review the proposed `001234` and `CATALOG-01`. Apply them. **DEMO-02** leaves the serial unresolved and proposes `CATALOG-02`. Fill **Issue** from the reported fault after reviewing the source.
 5. Close and reopen the form. Check that the same profile and mapping are offered. Repeat with [the text records profile](../../examples/source/profiles/device-summary.vfsp) and [its sample](../../examples/source/profiles/device-summary-demo.txt) to test extraction when empty lines carry meaning.
 
 On a ThinkPad, also check focus using Tab, Windows contrast and dark themes, and pasting into the destination app. Use synthetic data when sharing a test failure.
 
 ### Current scope
 
-The released VeraFlow Desktop app handles PDF work, destination setup, the hosted answer collection flow, the saved template library, and global keyboard and tray actions. Use **File → Open in VeraFlow Desktop…** to hand off an on-disk form. Save a copy before handing off a record that has pending edits.
+The released VeraFlow Desktop app handles PDF work, destination setup, the hosted answer collection flow, the saved template library, and global keyboard and tray actions. Use **File → Open in VeraFlow Desktop…** to hand off an on-disk form. Save a copy before handing off an ordinary form with pending edits.
 
 ## Build from source
 
