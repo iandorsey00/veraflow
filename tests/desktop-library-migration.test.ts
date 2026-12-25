@@ -36,6 +36,7 @@ const summary = {
     { id: "dispatch-priority", name: "Dispatch priority", folder: "Dispatch" },
     { id: "dispatch-seal", name: "Dispatch seal", folder: "Dispatch" },
     { id: "dispatch-alert", name: "Dispatch alert", folder: "Dispatch" },
+    { id: "dispatch-weight", name: "Dispatch weight", folder: "Dispatch" },
   ],
   records: [
     {
@@ -541,9 +542,10 @@ test("dropdown conversion preserves legacy output mappings and their literal tex
     template,
     {
       ...template,
-      id: "legacy-number",
-      content: '{{number parcels:"1"}}',
-      fieldOrder: ["parcels"],
+      id: "legacy-conditional-number",
+      content:
+        '{{dropdown route: local="Local courier" | freight="Regional freight"}} {{number parcels: "1" when route=freight}}',
+      fieldOrder: ["route", "parcels"],
     },
   ];
   const mixed = prepareDesktopLibraryMigration(JSON.stringify(desktop));
@@ -625,6 +627,60 @@ test("legacy checkbox and switch output survives conversion, including empty and
     assert.equal(
       on,
       renderTemplateValues(template, new Map([["enabled", "yes"]]))[0].text,
+    );
+  }
+});
+
+test("migrated number fields preserve Desktop validation, optional values, and exact spelling", () => {
+  const id = "dispatch-weight";
+  const [original] = parseTemplateArchive(
+    JSON.stringify({
+      format: "veraflow-templates",
+      version: 1,
+      templates: JSON.parse(library).templates.filter(
+        (template: { id: string }) => template.id === id,
+      ),
+    }),
+  );
+  const { content: shelf } = prepareDesktopLibraryMigration(library);
+  const { content } = openDesktopLibraryTemplate(shelf, id);
+  const converted = startUnifiedForm(id, original.name, content).template;
+  const { controls, fields, responses } = parseSource(content);
+  assert.deepEqual(fields, ["weight", "allowance", "reference"]);
+  assert.deepEqual(responses, new Map());
+  assert.equal(controls.get("weight")?.kind, "number");
+  assert.equal(controls.get("weight")?.optional, false);
+  assert.equal(controls.get("weight")?.defaultValue, undefined);
+  assert.equal(controls.get("allowance")?.kind, "number");
+  assert.equal(controls.get("allowance")?.optional, true);
+  assert.equal(controls.get("allowance")?.defaultValue, "0.50");
+
+  const values = new Map([["reference", "000153"]]);
+  for (const template of [original, converted]) {
+    assert.throws(() => renderTemplateValues(template, values), /missingValue/);
+    for (const weight of ["12kg", "1e309", "1,2"]) {
+      assert.throws(
+        () =>
+          renderTemplateValues(
+            template,
+            new Map([...values, ["weight", weight]]),
+          ),
+        /invalidControlValue/,
+      );
+    }
+    assert.equal(
+      renderTemplateValues(
+        template,
+        new Map([...values, ["weight", "0012.50"]]),
+      )[0].text,
+      "Reference 000153\nWeight: 0012.50 kg\nAllowance: 0.50 kg",
+    );
+    assert.equal(
+      renderTemplateValues(
+        template,
+        new Map([...values, ["weight", "+1.20e1"], ["allowance", ""]]),
+      )[0].text,
+      "Reference 000153\nWeight: +1.20e1 kg\nAllowance:  kg",
     );
   }
 });
@@ -1024,6 +1080,56 @@ for (const fixture of [
     }
   });
 }
+
+test("both native bridges block invalid migrated numbers and reopen a valid saved copy", async () => {
+  const { content: shelf } = prepareDesktopLibraryMigration(library);
+  const id = "dispatch-weight";
+  const expected = "Reference 000153\nWeight: 0012.50 kg\nAllowance: 0.50 kg";
+  for (const [createBridge, mac] of [
+    [createWindowsBridge, false],
+    [createMacBridge, true],
+  ] as const) {
+    const bridge = createBridge();
+    const send = async (action: string, fields: Record<string, unknown> = {}) =>
+      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+    const edit = (field: string, value: string) =>
+      send("edit", mac ? { field, value } : { values: [[field, value]] });
+    const { content } = await send("desktop-library-template", {
+      content: shelf,
+      id,
+    });
+    const open = (content: string) => send("open", { content, name: id });
+    const { form } = await open(content);
+    const [weight, allowance] = form.fields;
+    assert.equal(weight.id, "weight");
+    assert.equal(weight.kind, "number");
+    assert.equal(weight.value, null);
+    assert.equal(weight.needsValue, true);
+    assert.equal(allowance.id, "allowance");
+    assert.equal(allowance.kind, "number");
+    assert.equal(allowance.optional, true);
+    assert.equal(allowance.value, "0.50");
+    assert.equal((await edit("reference", "000153")).changed, true);
+    assert.ok((await send("prepare-output")).error);
+    for (const input of ["12kg", "1e309"]) {
+      assert.ok((await edit("weight", input)).error);
+      assert.ok((await send("prepare-output")).error);
+    }
+    assert.equal((await edit("weight", "0012.50")).changed, true);
+    assert.equal((await send("prepare-output")).output.clipboardText, expected);
+
+    const saved = await send("save");
+    assert.equal(parseSource(saved.content).responses.get("weight"), "0012.50");
+    const reopened = await open(saved.content);
+    assert.equal(reopened.form.fields[0].value, "0012.50");
+    assert.equal((await send("prepare-output")).output.clipboardText, expected);
+    const fresh = await open(content);
+    assert.deepEqual(
+      fresh.form.fields.map(({ value }: { value: string | null }) => value),
+      [null, "0.50", null],
+    );
+  }
+});
 
 test("both native bridges copy and export verified email drafts and reopen saved form copies", async () => {
   const { content: shelf } = prepareDesktopLibraryMigration(library);

@@ -163,8 +163,12 @@ function toNativeForm(template: Template): string {
   if (
     template.extraFields?.length ||
     [...controls.values()].some(
-      ({ kind }) =>
-        kind !== "dropdown" && kind !== "radio" && !isLegacyBoolean(kind),
+      ({ kind, when }) =>
+        when !== undefined ||
+        (kind !== "dropdown" &&
+          kind !== "radio" &&
+          kind !== "number" &&
+          !isLegacyBoolean(kind)),
     )
   )
     throw Error(snapshotError);
@@ -212,6 +216,15 @@ function toNativeForm(template: Template): string {
             return [
               name,
               { type: "boolean", default: control.defaultValue === "yes" },
+            ];
+          if (control?.kind === "number")
+            return [
+              name,
+              {
+                type: "number",
+                default: control.defaultValue,
+                optional: control.optional,
+              },
             ];
           return [
             name,
