@@ -538,21 +538,33 @@ test("dropdown conversion preserves legacy output mappings and their literal tex
   assert.equal(subject, "Route: Local courier/North/dispatch");
   assert.equal(subject, renderTemplateValues(email, new Map())[0].text);
 
-  desktop.templates = [
-    template,
-    {
-      ...template,
-      id: "legacy-conditional-number",
-      content:
-        '{{dropdown route: local="Local courier" | freight="Regional freight"}} {{number parcels: "1" when route=freight}}',
-      fieldOrder: ["route", "parcels"],
-    },
-  ];
+  const conditional = {
+    ...template,
+    id: "legacy-conditional-number",
+    content:
+      '{{dropdown route: local="Local courier" | freight="Regional freight"}} {{number parcels: "1" when route=freight}}',
+    fieldOrder: ["route", "parcels"],
+  };
+  desktop.templates = [conditional];
   const mixed = prepareDesktopLibraryMigration(JSON.stringify(desktop));
-  assert.equal(mixed.migration.skipped, 1);
-  assert.deepEqual(mixed.migration.templates, [
-    { id: "dispatch-routing", name: "Dispatch routing", folder: "Dispatch" },
-  ]);
+  assert.equal(mixed.migration.skipped, 0);
+  const numberForm = openDesktopLibraryTemplate(mixed.content, conditional.id);
+  const importedNumber = startUnifiedForm(
+    conditional.id,
+    conditional.name,
+    numberForm.content,
+  ).template;
+  for (const [route, expected] of [
+    ["local", "Local courier "],
+    ["freight", "Regional freight 1"],
+  ]) {
+    const values = new Map([["route", route]]);
+    assert.equal(renderTemplateValues(conditional, values)[0].text, expected);
+    assert.equal(
+      renderTemplateValues(importedNumber, values)[0].text,
+      expected,
+    );
+  }
 });
 
 test("legacy radio and select declarations preserve the authored radio control", () => {
@@ -681,6 +693,160 @@ test("migrated number fields preserve Desktop validation, optional values, and e
         new Map([...values, ["weight", "+1.20e1"], ["allowance", ""]]),
       )[0].text,
       "Reference 000153\nWeight: +1.20e1 kg\nAllowance:  kg",
+    );
+  }
+});
+
+const typedDispatch = (() => {
+  const id = "typed-dispatch";
+  const [packingSlip] = JSON.parse(library).templates;
+  const template = {
+    ...packingSlip,
+    id,
+    name: "Typed dispatch",
+    placeholderStyle: "braces",
+    fieldOrder: [
+      "route",
+      "weight",
+      "allowance",
+      "notify",
+      "contact",
+      "inspection",
+      "parcel",
+      "notes",
+    ],
+    content: [
+      '{{dropdown route: road="Road" | rail="Rail"}}',
+      "Weight: [{{number weight: when route=rail}}] {{weight}}",
+      'Allowance: {{number allowance?: "0.50" when route=rail}} kg',
+      '{{checkbox notify: yes="Notify" | no="Do not notify"}}',
+      "Contact: {{email contact: when notify=yes}}",
+      'Inspection: {{date inspection?: "2028-02-29" when notify=no}}',
+      'Parcel: {{text parcel: "  BX-04  "}}',
+      'Notes: {{textarea notes: "Line one\\n\\nLine three"}}',
+    ].join("\n"),
+  };
+  const [desktop] = parseTemplateArchive(
+    JSON.stringify({
+      format: "veraflow-templates",
+      version: 1,
+      templates: [template],
+    }),
+  );
+  return {
+    desktop,
+    library: JSON.stringify({
+      version: 1,
+      preferences: {},
+      templates: [
+        template,
+        ...["text", "textarea"].map((kind) => ({
+          ...template,
+          id: `optional-${kind}`,
+          content: `{{${kind} optional-note?:}}`,
+          fieldOrder: [],
+        })),
+      ],
+    }),
+    on: [
+      "Rail",
+      "Weight: [0012.50] 0012.50",
+      "Allowance: 0.50 kg",
+      "Notify",
+      "Contact: rail@example.test",
+      "Inspection: ",
+      "Parcel:   BX-04  ",
+      "Notes: Line one\n\nLine three",
+    ].join("\n"),
+    off: [
+      "Road",
+      "Weight: [] ",
+      "Allowance:  kg",
+      "Do not notify",
+      "Contact: ",
+      "Inspection: 2028-02-29",
+      "Parcel:   BX-04  ",
+      "Notes: Line one\n\nLine three",
+    ].join("\n"),
+  };
+})();
+
+test("migrated typed inputs preserve Desktop rendering, validation, and visibility", () => {
+  const { content: shelf, migration } = prepareDesktopLibraryMigration(
+    typedDispatch.library,
+  );
+  const { desktop, on, off } = typedDispatch;
+  assert.deepEqual(
+    migration.templates.map(({ id }) => id),
+    [desktop.id],
+  );
+  assert.equal(migration.skipped, 2);
+  const { content } = openDesktopLibraryTemplate(shelf, desktop.id);
+  const converted = startUnifiedForm(
+    desktop.id,
+    desktop.name,
+    content,
+  ).template;
+  const { controls, fields } = parseSource(content);
+  assert.deepEqual(fields, desktop.fieldOrder);
+  assert.equal(controls.get("weight")?.kind, "number");
+  assert.equal(controls.get("weight")?.optional, false);
+  assert.equal(controls.get("allowance")?.optional, true);
+  assert.equal(controls.get("allowance")?.defaultValue, "0.50");
+  assert.equal(controls.get("contact")?.kind, "email");
+  assert.equal(controls.get("inspection")?.kind, "date");
+  assert.equal(controls.get("inspection")?.optional, true);
+  assert.equal(controls.get("inspection")?.defaultValue, "2028-02-29");
+  assert.equal(controls.get("parcel")?.kind, "text");
+  assert.equal(controls.get("notes")?.kind, "textarea");
+
+  for (const [template, yes] of [
+    [desktop, "yes"],
+    [converted, "true"],
+  ] as const) {
+    const render = (input: [string, string][] = []) =>
+      renderTemplateValues(template, new Map(input))[0].text;
+    const rail: [string, string] = ["route", "rail"];
+    const notify: [string, string] = ["notify", yes];
+    const weight: [string, string] = ["weight", "0012.50"];
+    const contact: [string, string] = ["contact", "rail@example.test"];
+    assert.equal(render(), off);
+    assert.equal(
+      render([
+        ["weight", "12kg"],
+        ["contact", "invalid"],
+      ]),
+      off,
+    );
+    assert.throws(() => render([rail]), /missingValue/);
+    assert.throws(
+      () => render([rail, ["weight", "12kg"]]),
+      /invalidControlValue/,
+    );
+    assert.throws(
+      () => render([rail, ["weight", "1e309"]]),
+      /invalidControlValue/,
+    );
+    assert.throws(() => render([notify]), /missingValue/);
+    assert.throws(
+      () => render([notify, ["contact", "invalid"]]),
+      /invalidControlValue/,
+    );
+    assert.throws(
+      () => render([["inspection", "2027-02-29"]]),
+      /invalidControlValue/,
+    );
+    assert.equal(render([rail, weight, notify, contact]), on);
+    assert.equal(
+      render([rail, weight, notify, contact, ["allowance", ""]]),
+      on.replace("0.50 kg", " kg"),
+    );
+    assert.equal(
+      render([
+        ["inspection", ""],
+        ["parcel", "BX-04\n\nOverflow"],
+      ]),
+      off.replace("2028-02-29", "").replace("  BX-04  ", "BX-04\n\nOverflow"),
     );
   }
 });
@@ -1128,6 +1294,90 @@ test("both native bridges block invalid migrated numbers and reopen a valid save
       fresh.form.fields.map(({ value }: { value: string | null }) => value),
       [null, "0.50", null],
     );
+  }
+});
+
+test("both native bridges preserve typed conditional fields through Save Copy", async () => {
+  for (const [createBridge, mac] of [
+    [createWindowsBridge, false],
+    [createMacBridge, true],
+  ] as const) {
+    const bridge = createBridge();
+    const send = async (action: string, fields: Record<string, unknown> = {}) =>
+      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+    const edit = (field: string, value: string) =>
+      send("edit", mac ? { field, value } : { values: [[field, value]] });
+    const { desktop, on, off } = typedDispatch;
+    const { content: shelf, migration } = await send(
+      "desktop-library-prepare",
+      {
+        content: typedDispatch.library,
+      },
+    );
+    assert.equal(migration.skipped, 2);
+    const { content } = await send("desktop-library-template", {
+      content: shelf,
+      id: desktop.id,
+    });
+    const open = (content: string) =>
+      send("open", { content, name: desktop.id });
+    const { form } = await open(content);
+    assert.deepEqual(
+      form.fields.map(({ id, kind }: { id: string; kind: string }) => [
+        id,
+        kind,
+      ]),
+      [
+        ["route", "dropdown"],
+        ["notify", "boolean"],
+        ["inspection", "date"],
+        ["parcel", "text"],
+        ["notes", "textarea"],
+      ],
+    );
+    const output = () => send("prepare-output");
+    assert.equal((await output()).output.clipboardText, off);
+    assert.ok((await edit("inspection", "2027-02-29")).error);
+
+    const rail = await edit("route", "rail");
+    const weight = rail.form.fields[1];
+    assert.equal(weight.id, "weight");
+    assert.equal(weight.kind, "number");
+    assert.equal(weight.value, null);
+    assert.equal(weight.needsValue, true);
+    assert.equal(rail.form.fields[2].value, "0.50");
+    assert.ok((await output()).error);
+    assert.ok((await edit("weight", "12kg")).error);
+    assert.ok((await edit("weight", "1e309")).error);
+    assert.equal((await edit("weight", "0012.50")).changed, true);
+    const notified = await edit("notify", "true");
+    const contact = notified.form.fields[4];
+    assert.equal(contact.id, "contact");
+    assert.equal(contact.kind, "email");
+    assert.equal(contact.needsValue, true);
+    assert.equal(
+      notified.form.fields.some(
+        ({ id }: { id: string }) => id === "inspection",
+      ),
+      false,
+    );
+    assert.ok((await output()).error);
+    assert.ok((await edit("contact", "invalid")).error);
+    assert.equal((await edit("contact", "rail@example.test")).changed, true);
+    assert.equal((await output()).output.clipboardText, on);
+
+    assert.equal((await edit("route", "road")).changed, true);
+    assert.equal((await edit("notify", "false")).changed, true);
+    assert.equal((await output()).output.clipboardText, off);
+    const saved = await send("save");
+    const { responses } = parseSource(saved.content);
+    assert.equal(responses.get("weight"), "0012.50");
+    assert.equal(responses.get("contact"), "rail@example.test");
+    await open(saved.content);
+    assert.equal((await output()).output.clipboardText, off);
+    assert.equal((await edit("route", "rail")).changed, true);
+    assert.equal((await edit("notify", "true")).changed, true);
+    assert.equal((await output()).output.clipboardText, on);
   }
 });
 

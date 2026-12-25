@@ -105,12 +105,18 @@ function isLegacyBoolean(kind: Control["kind"] | undefined) {
   return kind === "checkbox" || kind === "switch";
 }
 
+function nativeChoiceId(id: string, legacyBoolean: boolean) {
+  if (!legacyBoolean) return id;
+  return id === "yes" ? "true" : "false";
+}
+
 function nativeOutput(
   parts: {
     text: string;
     name?: string;
     choices?: ReadonlyMap<string, string>;
     legacyBoolean?: boolean;
+    when?: Control["when"];
   }[],
   trimChoices = false,
 ) {
@@ -119,7 +125,7 @@ function nativeOutput(
     text.replaceAll("\\", "\\\\").replaceAll("{{", "\\{{");
   let literal = "";
   let body = "";
-  for (const { text, name, choices, legacyBoolean } of parts) {
+  for (const { text, name, choices, legacyBoolean = false, when } of parts) {
     if (!name) literal += text;
     else {
       const field = JSON.stringify(name);
@@ -129,10 +135,15 @@ function nativeOutput(
           const output = JSON.stringify(
             escape(trimChoices ? value.trim() : value),
           );
-          const option = legacyBoolean ? (id === "yes" ? "true" : "false") : id;
+          const option = nativeChoiceId(id, legacyBoolean);
           body += `{{when ${field}=${option}: ${output}}}`;
         }
-      } else body += `{{${field}}}`;
+      } else {
+        const placeholder = `{{${field}}}`;
+        body += when
+          ? `{{when ${JSON.stringify(when.name)}=${when.value}: ${JSON.stringify(placeholder)}}}`
+          : placeholder;
+      }
       literal = "";
     }
   }
@@ -163,12 +174,9 @@ function toNativeForm(template: Template): string {
   if (
     template.extraFields?.length ||
     [...controls.values()].some(
-      ({ kind, when }) =>
-        when !== undefined ||
-        (kind !== "dropdown" &&
-          kind !== "radio" &&
-          kind !== "number" &&
-          !isLegacyBoolean(kind)),
+      // Desktop rejects whitespace-only optional text, whereas source accepts it.
+      ({ kind, optional }) =>
+        optional && (kind === "text" || kind === "textarea"),
     )
   )
     throw Error(snapshotError);
@@ -179,6 +187,7 @@ function toNativeForm(template: Template): string {
       tokens.map(({ text, directive }) => {
         const control = directive && controls.get(directive.name);
         const legacyBoolean = isLegacyBoolean(control?.kind);
+        const when = control?.when;
         return {
           text,
           name: directive?.name,
@@ -186,6 +195,13 @@ function toNativeForm(template: Template): string {
             directive?.choices ??
             (legacyBoolean ? control?.options : undefined),
           legacyBoolean,
+          when: when && {
+            name: when.name,
+            value: nativeChoiceId(
+              when.value,
+              isLegacyBoolean(controls.get(when.name)?.kind),
+            ),
+          },
         };
       }),
       key !== "body",
@@ -217,25 +233,27 @@ function toNativeForm(template: Template): string {
               name,
               { type: "boolean", default: control.defaultValue === "yes" },
             ];
-          if (control?.kind === "number")
+          if (control?.options)
             return [
               name,
               {
-                type: "number",
+                type: control.kind,
                 default: control.defaultValue,
-                optional: control.optional,
+                options: Array.from(control.options, ([id, label]) => ({
+                  id,
+                  label,
+                })),
               },
             ];
           return [
             name,
-            control?.options
+            control
               ? {
                   type: control.kind,
                   default: control.defaultValue,
-                  options: Array.from(control.options, ([id, label]) => ({
-                    id,
-                    label,
-                  })),
+                  optional: control.optional,
+                  // Desktop's text validator permits line breaks in stored values.
+                  ...(control.kind === "text" && { multiline: true }),
                 }
               : { type: "textarea" },
           ];
