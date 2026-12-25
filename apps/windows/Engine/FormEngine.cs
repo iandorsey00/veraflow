@@ -108,7 +108,8 @@ public sealed record CollectionQuestion(string Id, string Label, bool Required);
 public sealed record CollectionChange(string Id, string Label, string? Previous, string? Value);
 public sealed record CollectionRequest(string Id, int Responses);
 public sealed record DesktopLibraryItem(string Id, string Name, string Folder);
-public sealed record DesktopLibraryMigration(DesktopLibraryItem[] Templates, int Skipped, DesktopLibraryItem[]? Records);
+public sealed record DesktopLibraryMigration(
+    DesktopLibraryItem[] Templates, int Skipped, DesktopLibraryItem[]? Records, DesktopLibraryItem[]? Snippets);
 public sealed record EngineReply(
     string? Error, FormSnapshot? Form, SourceInfo? Source, bool? Changed, bool? Matched,
     PreparedOutput? Output, string? Content, string? Filename, Profile? Profile, SourcePreview? Preview,

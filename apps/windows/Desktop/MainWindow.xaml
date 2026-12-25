@@ -19,6 +19,7 @@
     <MenuItem x:Name="ImportDesktopMenu" Header="_Import Desktop Library…" Click="ImportDesktopClick"/>
     <MenuItem x:Name="OpenImportedTemplateMenu" Header="Open Imported _Template…" Click="OpenImportedTemplateClick"/>
     <MenuItem x:Name="OpenImportedRecordMenu" Header="Open Imported Re_cord…" Click="OpenImportedRecordClick"/>
+    <MenuItem x:Name="CopyImportedSnippetMenu" Header="Copy Imported _Snippet…" Click="CopyImportedSnippetClick"/>
     <MenuItem x:Name="RollBackDesktopImportMenu" Header="_Roll Back Desktop Import…" Click="RollBackDesktopImportClick"/>
    </MenuItem>
    <MenuItem x:Name="ToolsMenu" Header="_Tools">
