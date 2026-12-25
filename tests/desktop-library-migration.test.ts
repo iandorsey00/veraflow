@@ -28,6 +28,8 @@ const summary = {
   templates: [
     { id: "legacy-packing-slip", name: "Packing slip", folder: "Dispatch" },
     { id: "dispatch-note", name: "Dispatch note", folder: "Dispatch" },
+    { id: "dispatch-email", name: "Dispatch email", folder: "Dispatch" },
+    { id: "dock-email", name: "Dock email", folder: "Dispatch" },
   ],
   records: [
     {
@@ -50,7 +52,7 @@ const summary = {
     },
   ],
   preferences: { theme: "DARK", hideLivePreview: true },
-  skipped: 1,
+  skipped: 0,
 };
 
 test("Desktop migration preserves template order and checks while leaving saved responses and unrelated data in Desktop", () => {
@@ -62,7 +64,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
   );
   assert.doesNotMatch(
     migration.content,
-    /dispatch@example\.test|alwaysOnTop|000099/,
+    /disabled-bcc|disabled-subject|disabled-cc|alwaysOnTop|000099/,
   );
   const { content } = openDesktopLibraryTemplate(
     migration.content,
@@ -73,7 +75,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
   assert.equal(form.responses.size, 0);
   assert.equal(form.verification.size, 0);
   assert.throws(
-    () => openDesktopLibraryTemplate(migration.content, "dispatch-email"),
+    () => openDesktopLibraryTemplate(migration.content, "missing-template"),
     /desktopMigrationTemplateMissing/,
   );
 });
@@ -81,7 +83,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
 test("Workspace record copies preserve identity, refs, exact values, and column order", () => {
   const migration = prepareDesktopLibraryMigration(library);
   const snapshot = JSON.parse(migration.content);
-  assert.equal(snapshot.version, 4);
+  assert.equal(snapshot.version, 5);
   assert.deepEqual(
     snapshot.workspace.tables,
     JSON.parse(library).workspace.tables,
@@ -125,16 +127,27 @@ test("Workspace record copies preserve identity, refs, exact values, and column 
   );
 });
 
-test("versions 1 through 3 stay readable and record-only libraries can migrate", () => {
+test("versions 1 through 4 stay readable and record-only libraries can migrate", () => {
   const { content } = prepareDesktopLibraryMigration(library);
   const {
     workspace: { snippets, ...workspace },
     preferences,
-    ...snapshot
+    templates,
+    ...metadata
   } = JSON.parse(content);
+  const snapshot = {
+    ...metadata,
+    templates: templates.slice(0, 2),
+    skipped: 1,
+  };
+  const olderSummary = {
+    ...summary,
+    templates: summary.templates.slice(0, 2),
+    skipped: 1,
+  };
   const v1 = JSON.stringify({ ...snapshot, version: 1 });
   assert.deepEqual(browseDesktopLibraryMigration(v1).migration, {
-    ...summary,
+    ...olderSummary,
     records: [],
     snippets: [],
     preferences: {},
@@ -146,7 +159,7 @@ test("versions 1 through 3 stay readable and record-only libraries can migrate",
   );
   const v2 = JSON.stringify({ ...snapshot, version: 2, workspace });
   assert.deepEqual(browseDesktopLibraryMigration(v2).migration, {
-    ...summary,
+    ...olderSummary,
     snippets: [],
     preferences: {},
   });
@@ -155,13 +168,22 @@ test("versions 1 through 3 stay readable and record-only libraries can migrate",
   assert.deepEqual(
     browseDesktopLibraryMigration(JSON.stringify(v3)).migration,
     {
-      ...summary,
+      ...olderSummary,
       preferences: {},
     },
   );
   assert.equal(
     readDesktopLibrarySnippet(JSON.stringify(v3), handoff).content,
     handoffText,
+  );
+  const v4 = { ...v3, version: 4, preferences };
+  assert.deepEqual(
+    browseDesktopLibraryMigration(JSON.stringify(v4)).migration,
+    olderSummary,
+  );
+  assert.throws(
+    () => browseDesktopLibraryMigration(JSON.stringify({ ...v4, templates })),
+    /invalidDesktopMigration/,
   );
   assert.throws(
     () => browseDesktopLibraryMigration(JSON.stringify({ ...v3, preferences })),
@@ -369,6 +391,68 @@ test("converting legacy placeholders preserves literal syntax and authored field
   }
 });
 
+test("migrated email drafts match Desktop rendering, including literal tags and line endings", () => {
+  const desktop = JSON.parse(library);
+  const email = desktop.templates.find(
+    ({ id }: { id: string }) => id === "dispatch-email",
+  );
+  email.content = `  Route {{reference}}.\n\\{{#section extra "Literal"}}\n\\{{/section}}\r`;
+  const values = new Map([["reference", " 000042 "]]);
+  const migration = prepareDesktopLibraryMigration(JSON.stringify(desktop));
+  const { content } = openDesktopLibraryTemplate(migration.content, email.id);
+  const draft = startUnifiedForm(email.id, email.name, content).template;
+  assert.deepEqual(
+    renderTemplateValues(draft, values).map((part) => part.text),
+    renderTemplateValues(email, values).map((part) => part.text),
+  );
+  assert.match(
+    renderTemplateValues(draft, values).at(-1)!.text,
+    /\{\{#section extra "Literal"\}\}\n\{\{\/section\}\}\r$/,
+  );
+
+  assert.throws(
+    () =>
+      renderTemplateValues(
+        draft,
+        new Map([["reference", "000042\nBcc: injected@example.test"]]),
+      ),
+    /emailHeaderInvalid/,
+  );
+  email.email.to = " ";
+  const withoutRecipient = prepareDesktopLibraryMigration(
+    JSON.stringify(desktop),
+  );
+  const missingTo = openDesktopLibraryTemplate(
+    withoutRecipient.content,
+    email.id,
+  );
+  assert.throws(
+    () =>
+      renderTemplateValues(
+        startUnifiedForm(email.id, email.name, missingTo.content).template,
+        values,
+      ),
+    /emailRequired/,
+  );
+  assert.throws(
+    () =>
+      parseSource(
+        content.replace('{{#section to "To"}}', '{{#section recipient "To"}}'),
+      ),
+    /invalidSource/,
+  );
+  assert.throws(
+    () =>
+      parseSource(
+        content.replace(
+          '"emailDraft": true',
+          '"emailDraft": true, "delivery": {"after": {"to": ["Tab"]}}',
+        ),
+      ),
+    /invalidSource/,
+  );
+});
+
 test("Desktop migration rejects unknown versions, duplicate IDs, empty plans, and invalid snapshots", () => {
   const duplicate = JSON.parse(library);
   duplicate.templates.push(duplicate.templates[0]);
@@ -392,6 +476,7 @@ test("Desktop migration rejects unknown versions, duplicate IDs, empty plans, an
   );
   const desktop = JSON.parse(library);
   desktop.templates = [desktop.templates[2]];
+  desktop.templates[0].comparison.mode = "exact";
   desktop.preferences = { globalShortcuts: true };
   delete desktop.workspace;
   assert.throws(
@@ -483,5 +568,69 @@ test("both native bridges open migrated forms and read snippets beside an active
     const saved = parseSource(afterSnippet);
     assert.equal(saved.responses.get("reference"), "000042");
     assert.match(saved.instructions ?? "", /Dispatch manifest: MN-0042/);
+  }
+});
+
+test("both native bridges copy and export verified email drafts and reopen saved form copies", async () => {
+  const { content: shelf } = prepareDesktopLibraryMigration(library);
+  const dispatchText =
+    "To: dispatch@example.test\nCc: audit@example.test\nSubject: Dispatch 000042\n\nYour package 000042 has shipped.\nUse the north entrance.";
+  const dockText =
+    "Bcc: archive@example.test\nTo: warehouse@example.test\n\nBay 4 is ready.\nUse the north entrance.";
+  for (const [createBridge, mac] of [
+    [createWindowsBridge, false],
+    [createMacBridge, true],
+  ] as const) {
+    const bridge = createBridge();
+    const send = async (action: string, fields: Record<string, unknown> = {}) =>
+      JSON.parse(await bridge(JSON.stringify({ action, ...fields })));
+    const edit = (field: string, value: string) =>
+      send("edit", mac ? { field, value } : { values: [[field, value]] });
+    const openDraft = async (id: string) => {
+      const { content } = await send("desktop-library-template", {
+        id,
+        content: shelf,
+      });
+      return send("open", { content, name: id });
+    };
+    const dispatch = await openDraft("dispatch-email");
+    assert.deepEqual(
+      dispatch.form.fields.map(({ id }: { id: string }) => id),
+      ["reference"],
+    );
+    assert.equal((await edit("reference", "000042")).changed, true);
+    assert.ok((await send("prepare-output")).error);
+    assert.equal(
+      (await send("verify", { field: "reference", value: "000042" })).matched,
+      true,
+    );
+    const { output } = await send("prepare-output");
+    assert.deepEqual(
+      output.sections.map(({ id }: { id: string }) => id),
+      ["to", "cc", "subject", "body"],
+    );
+    assert.equal(output.clipboardText, dispatchText);
+    assert.equal(output.textFile.text, dispatchText);
+    assert.equal(output.iphoneFile.text, dispatchText);
+    const { content: saved } = await send("save");
+
+    const dock = await openDraft("dock-email");
+    assert.deepEqual(
+      dock.form.fields.map(({ id }: { id: string }) => id),
+      ["bay"],
+    );
+    assert.equal((await edit("bay", "4")).changed, true);
+    const { output: dockOutput } = await send("prepare-output");
+    assert.deepEqual(
+      dockOutput.sections.map(({ id }: { id: string }) => id),
+      ["bcc", "to", "body"],
+    );
+    assert.equal(dockOutput.clipboardText, dockText);
+
+    await send("open", { content: saved, name: "Saved email form" });
+    assert.equal(
+      (await send("prepare-output")).output.clipboardText,
+      dispatchText,
+    );
   }
 });

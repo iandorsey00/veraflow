@@ -35,13 +35,13 @@ Choose **File → Open App Record…** and select the App package JSON and its m
 
 ## Import Desktop templates and records
 
-Choose **File → Import Desktop Library…** and select the Desktop library JSON. The fictional fixture reports two imported templates, two imported Workspace records, and one skipped template. The preview keeps the imported items in a private file in its own Application Support folder. Settings, snippets, and unsupported items remain in the original library. [Fictional Desktop library](../../examples/migration/desktop-library.json)
+Choose **File → Import Desktop Library…** and select the Desktop library JSON. The fictional fixture has four compatible templates, two Workspace records, two snippets, and two appearance preferences. The preview stores its import in a private file in its own Application Support folder. [Fictional Desktop library](../../examples/migration/desktop-library.json)
 
 Choose **File → Open Imported Template…**, then **Packing slip**. Enter `000184` and `North Depot` to prepare `Pack 000184 for North Depot.` Use **Save Copy…** to keep a working form as its own file. The import stays available when the preview restarts.
 
 Choose **File → Open Imported Record…** and select **North Depot shipment**. Check the **Dispatch manifest** reference and prepare `Dispatch 000042 to North Depot.` Edit the destination and use **Save Copy…** to write a separate form.
 
-Choose **File → Roll Back Desktop Import…** and confirm to remove the imported templates and records from the preview. The current working form stays open. The original library, existing native recents, and saved copies stay available.
+Choose **File → Open Imported Template… → Dispatch email**, enter and verify `000042`, and prepare the ordered email draft in **Output**. Copy the full draft or save it as text. **Save Copy…** keeps an editable form. Rollback removes the import and restores native appearance settings. The current form and separate saved copies remain usable. [Migration rehearsal](../../docs/native-library-migration.md)
 
 ## Review the native workflow
 

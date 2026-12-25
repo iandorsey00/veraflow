@@ -24,8 +24,8 @@ The App Record workflow supports local review and text rendering. Use an ordinar
 ### Import Desktop templates and records
 
 1. Quit VeraFlow Desktop and make a private copy of its `%APPDATA%\com.veraflow.desktop\library.json`. In VeraFlow for Windows, choose **File → Import Desktop Library…** and select that copy. The import reports the number of imported templates, imported Workspace records, and skipped templates. For a fictional trial, use the [sample Desktop library](../../examples/migration/desktop-library.json).
-2. Choose **File → Open Imported Template…** to start a blank form, or **File → Open Imported Record…** to review a prefilled Workspace row with its reference details. Use **Save Copy…** and choose a new `.veraflow` filename for the imported record. The private library shelf is stored in `%LOCALAPPDATA%\VeraFlow\WindowsPreview\desktop-library-import.json`.
-3. Choose **File → Roll Back Desktop Import…** and confirm to remove the shelf. You can continue editing an open form after rollback or open a saved copy normally. Roll back before importing a different library.
+2. Choose **File → Open Imported Template…** to start a blank form or prepare an email draft. For the fictional **Dispatch email**, enter and verify `000042`, then use **Prepare Output** to copy or export the ordered headers and body. Use **File → Open Imported Record…** to open a prefilled Workspace row. **Save Copy…** keeps an editable `.veraflow` file for either workflow.
+3. Choose **File → Roll Back Desktop Import…** and confirm to remove the private import and restore native appearance settings. Open working forms and separate saved copies stay available. [Migration rehearsal](../../docs/native-library-migration.md)
 
 ### Test source extraction
 
