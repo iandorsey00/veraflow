@@ -198,16 +198,38 @@ Console.WriteLine("PASS explicit App Record open, workspace scope, retained stat
 
 var desktopLibrary = File.ReadAllText(Path.Combine(root, "examples", "migration", "desktop-library.json"));
 var migration = Send(new { action = "desktop-library-prepare", content = desktopLibrary });
-Check(migration.Migration!.Skipped == 1 && migration.Migration.Templates.Select(template => template.Id)
+const string shipmentId = "VF-22222222-2222-4222-8222-222222222222";
+Check(migration.Migration!.Skipped == 1 && migration.Migration.Records is { Length: 2 } &&
+    migration.Migration.Records.Any(item => item.Id == shipmentId && item is
+        { Name: "North Depot shipment", Folder: "Fulfillment / Dispatch workspace" }) &&
+    migration.Migration.Templates.Select(template => template.Id)
     .SequenceEqual(new[] { "legacy-packing-slip", "dispatch-note" }), "Desktop import lost a supported template or accepted the email.");
 var shelf = migration.Content!;
 var restored = Send(new { action = "desktop-library-browse", content = shelf }).Migration!;
 Check(restored.Skipped == 1 && restored.Templates.SequenceEqual(migration.Migration.Templates) &&
-    !shelf.Contains("DESKTOP-ONLY-000042") && !shelf.Contains("000099"), "The shelf changed its inventory or retained original working data.");
+    restored.Records!.SequenceEqual(migration.Migration.Records!) && !shelf.Contains("000099"),
+    "The shelf changed its inventory or retained saved template responses.");
+using var shelfJson = JsonDocument.Parse(shelf);
+var v1Shelf = JsonSerializer.Serialize(new {
+    format = shelfJson.RootElement.GetProperty("format").GetString(),
+    version = 1,
+    templates = shelfJson.RootElement.GetProperty("templates"),
+    skipped = 1,
+});
+var v1 = Send(new { action = "desktop-library-browse", content = v1Shelf }).Migration!;
+Check(v1.Templates.SequenceEqual(restored.Templates) && (v1.Records?.Length ?? 0) == 0, "A version 1 shelf stopped opening.");
 Reject(new { action = "desktop-library-template", content = shelf, id = "dispatch-email" }, "The skipped email was openable.");
 var packing = Send(new { action = "desktop-library-template", content = shelf, id = "legacy-packing-slip" });
 Check(Open(packing.Content!).Fields.All(field => field.Value is null), "The packing slip reopened with values.");
 Send(new { action = "edit", values = Values(("reference", "000184"), ("destination", "North Depot")) });
 Check(Send(new { action = "prepare-output" }).Output!.ClipboardText == "Pack 000184 for North Depot.",
     "The migrated packing slip rendered differently.");
-Console.WriteLine("PASS Desktop template migration, persisted shelf schema, skipped email, and legacy rendering");
+var shipment = Send(new { action = "desktop-library-record", content = shelf, id = shipmentId });
+var shipmentForm = Open(shipment.Content!);
+Check(shipmentForm.Title == "North Depot shipment" && FieldValue(shipmentForm, "reference") == "000042" &&
+    FieldValue(shipmentForm, "destination") == "North Depot" && FieldValue(shipmentForm, "remarks") == "" &&
+    FieldValue(shipmentForm, "other") is null && shipmentForm.Instructions?.Contains("Dispatch manifest: MN-0042") == true &&
+    Send(new { action = "prepare-output" }).Output!.ClipboardText == "Dispatch 000042 to North Depot.",
+    "The imported shipment lost its title, exact values, external reference, or output.");
+Reject(new { action = "desktop-library-record", content = v1Shelf, id = shipmentId }, "A version 1 shelf exposed records.");
+Console.WriteLine("PASS Desktop template and Workspace record migration, version 1 shelf, skipped email, and rendering");
