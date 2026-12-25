@@ -13,7 +13,9 @@ Build this checkout to try App Records. The earlier unsigned x64 preview is avai
 - **Open Recent** opens a popup from the welcome screen or an open form. Entries use the declared title or filename, and show the path on hover. Use **View → Clear recent forms…** to clear recents. Preview settings and source mappings are local to `%LOCALAPPDATA%\VeraFlow\WindowsPreview`. Clipboard source text is kept in memory while you review it. Saved copies and exports are plain text.
 - Use **Help → About VeraFlow…** to check the preview version and build ID.
 
-### Review an App Record
+### Create or review an App Record
+
+Choose **File → New App Record…** with an App package to start a blank Record in a Workspace. Fill its fields and use **Save Copy…** to write its JSON. Reopen that copy with the same App package on Windows, macOS, or the CLI.
 
 1. Choose **File → Open App Record…**. Select the [fictional Dispatch App package](../../examples/apps/dispatch.app.json), then its [matching Record](../../examples/apps/dispatch.record.json). Select **Front desk** or **Outbound dispatch** when prompted. A Record with one eligible workspace opens there automatically.
 2. Review or edit the fields. **Preview**, **Copy Output**, and **Guided Entry** use the selected workspace’s output. The **Front desk** output contains the package count and contact. The **Outbound dispatch** output also includes the reference and destination.

@@ -25,9 +25,11 @@ Select the named output for the current step. In **Review**, choose **Preview Ou
 
 Copy a section on its own, or choose **Copy Entire Output** to join sections with the form's configured separator. Under **Save Output…**, choose **Save Output as Text…** for standard UTF-8 text or **Save for iPhone…** for UTF-8 text with a label on every nonempty section, including single-section outputs. Transfer the file through AirDrop or a private folder you can access on your phone.
 
-## Open an App Record
+## Create or open an App Record
 
 Choose **File → Open App Record…** and select the App package JSON and its matching Record JSON in order. If more than one Workspace can open the Record, choose the one you need. The Workspace name appears above Review. Output preview, copying, and Guided Entry use the outputs available in that Workspace and step. **Save Copy…** creates a separate Record JSON with the same Record ID and definition. Reopen it with the same App package.
+
+Choose **File → New App Record…** with the App package alone to start a blank Record in a Workspace. Fill its fields and use **Save Copy…** to write the new Record. Open that JSON with the same App package on macOS, Windows, or the CLI.
 
 1. With the fictional [dispatch App](../../examples/apps/dispatch.app.json) and [dispatch Record](../../examples/apps/dispatch.record.json), open **Outbound dispatch**. Under **Preview Output**, check for `Dispatch 000184 to North Depot for 林晓 / Alex Lin`.
 2. Change **destination** to `South Depot`, save a copy to a new path, and open it again with the same App package. Confirm that the edited value persists and the original still shows **North Depot**.

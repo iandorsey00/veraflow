@@ -9,6 +9,7 @@
    <MenuItem x:Name="FileMenu" Header="_File">
     <MenuItem x:Name="OpenMenu" Header="_Open Form…" Click="OpenClick" InputGestureText="Ctrl+O"/>
     <MenuItem x:Name="OpenAppRecordMenu" Header="Open _App Record…" Click="OpenAppRecordClick"/>
+    <MenuItem x:Name="NewAppRecordMenu" Header="New App _Record…" Click="NewAppRecordClick"/>
     <MenuItem x:Name="NewMenu" Header="_New Form…" Click="NewClick"/>
     <MenuItem x:Name="OpenJsonMenu" Header="Open _JSON / JSON5…" Click="JsonClick"/>
     <Separator/>
@@ -61,6 +62,7 @@
       <WrapPanel>
        <Button x:Name="OpenWelcome" Click="OpenClick" Margin="0,0,8,6">Open Form…</Button>
        <Button x:Name="OpenAppRecordWelcome" Click="OpenAppRecordClick" Margin="0,0,8,6">Open App Record…</Button>
+       <Button x:Name="NewAppRecordWelcome" Click="NewAppRecordClick" Margin="0,0,8,6">New App Record…</Button>
        <Button x:Name="OpenRecentWelcome" Click="OpenRecentClick" Margin="0,0,8,6">Open Recent</Button>
        <Button x:Name="NewWelcome" Click="NewClick" Margin="0,0,0,6">New Form…</Button>
       </WrapPanel>

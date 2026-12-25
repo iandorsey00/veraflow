@@ -30,6 +30,7 @@ struct VeraFlowMacApp: App {
                 Button("Open Form…", action: model.chooseForm)
                     .keyboardShortcut("o")
                 Button("Open App Record…", action: model.chooseAppRecord)
+                Button("New App Record…", action: model.chooseNewAppRecord)
                 Divider()
                 Button("Import Desktop Library…", action: model.chooseDesktopLibraryToImport)
                     .disabled(model.hasDesktopImport)

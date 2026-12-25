@@ -22,7 +22,7 @@ public partial class MainWindow : Window
 {
     private const double SideBySideWidth = 900;
     private sealed record Editor(Control Control, Func<string?> Value, TextBlock State, Button? Verify);
-    private sealed record AppRecordFiles(string AppPath, string RecordPath);
+    private sealed record AppRecordFiles(string AppPath, string? RecordPath);
     private readonly LocalSettings settings;
     private readonly FormEngine engine = new(Chinese);
     private readonly Dictionary<string, Editor> editors = new(StringComparer.Ordinal);
@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         FileMenu.Header = T("_File", "文件");
         OpenMenu.Header = T("_Open Form…", "打开表单…");
         OpenAppRecordMenu.Header = T("Open _App Record…", "打开 App 记录…");
+        NewAppRecordMenu.Header = T("New App _Record…", "新建 App 记录…");
         NewMenu.Header = T("_New Form…", "新建表单…");
         OpenJsonMenu.Header = T("Open _JSON / JSON5…", "打开 JSON / JSON5…");
         SaveMenu.Header = T("_Save Copy…", "保存副本…");
@@ -124,6 +125,7 @@ public partial class MainWindow : Window
         AboutMenu.Header = T("_About VeraFlow…", "关于核流…");
         OpenWelcome.Content = OpenButton.Content = T("Open Form…", "打开表单…");
         OpenAppRecordWelcome.Content = T("Open App Record…", "打开 App 记录…");
+        NewAppRecordWelcome.Content = T("New App Record…", "新建 App 记录…");
         OpenRecentButton.Content = OpenRecentWelcome.Content = T("Open Recent", "打开最近使用的表单");
         WelcomeTitle.Text = T("Open a form", "打开表单");
         WelcomeHelp.Text = T("Open a form or App Record, or return to a recent form.", "打开表单或 App 记录，或返回最近使用的表单。");
@@ -215,32 +217,50 @@ public partial class MainWindow : Window
         if (picker.ShowDialog(this) == true) LoadPath(picker.FileName);
     }
 
-    private void PickAppRecord()
+    private string? PickAppPackage()
     {
         var package = new OpenFileDialog
         {
             Filter = "JSON (*.json)|*.json",
             Title = T("Choose an App package", "选择 App 软件包")
         };
-        if (package.ShowDialog(this) != true) return;
+        return package.ShowDialog(this) == true ? Path.GetFullPath(package.FileName) : null;
+    }
+
+    private void PickAppRecord()
+    {
+        var appPath = PickAppPackage();
+        if (appPath is null) return;
         var picker = new OpenFileDialog
         {
             Filter = "JSON (*.json)|*.json",
             Title = T("Choose an App Record", "选择 App 记录")
         };
         if (picker.ShowDialog(this) != true) return;
-        var input = new AppRecordFiles(Path.GetFullPath(package.FileName), Path.GetFullPath(picker.FileName));
+        var recordPath = Path.GetFullPath(picker.FileName);
+        var input = new AppRecordFiles(appPath, recordPath);
         var app = Files.Read(input.AppPath, Files.AppInputLimit);
-        var record = Files.Read(input.RecordPath, Files.AppInputLimit);
+        var record = Files.Read(recordPath, Files.AppInputLimit);
         var workspaces = engine.Send(new { action = "inspect-app-record", app, record }).AppWorkspaces!;
         var selected = SelectAppWorkspace(workspaces);
         if (selected is null || !CanLeave()) return;
         OpenAppRecord(input, app, record, selected);
     }
 
-    private string? SelectAppWorkspace(Choice[] workspaces) =>
+    private void PickNewAppRecord()
+    {
+        var appPath = PickAppPackage();
+        if (appPath is null) return;
+        var app = Files.Read(appPath, Files.AppInputLimit);
+        var workspaces = engine.Send(new { action = "inspect-app-package", app }).AppWorkspaces!;
+        var selected = SelectAppWorkspace(workspaces, T("Create Record", "创建记录"));
+        if (selected is null || !CanLeave()) return;
+        CreateAppRecord(appPath, app, selected);
+    }
+
+    private string? SelectAppWorkspace(Choice[] workspaces, string? accept = null) =>
         workspaces.Length == 1 ? workspaces[0].Id :
-        ChooseItem(workspaces, T("Choose a workspace", "选择工作区"), T("Workspace", "工作区"), T("Open Record", "打开记录"));
+        ChooseItem(workspaces, T("Choose a workspace", "选择工作区"), T("Workspace", "工作区"), accept ?? T("Open Record", "打开记录"));
 
     private string? ChooseItem(Choice[] choices, string title, string label, string accept, string? summary = null)
     {
@@ -266,6 +286,12 @@ public partial class MainWindow : Window
     {
         var snapshot = engine.Send(new { action = "open-app-record", app, record, workspace }).Form!;
         ShowForm(snapshot, input.RecordPath, appFiles: input);
+    }
+
+    private void CreateAppRecord(string appPath, string app, string workspace)
+    {
+        var snapshot = engine.Send(new { action = "create-app-record", app, workspace }).Form!;
+        ShowForm(snapshot, sourcePath: null, appFiles: new(appPath, RecordPath: null));
     }
 
     private void UpdateDesktopImportMenu()
@@ -1291,6 +1317,7 @@ public partial class MainWindow : Window
     }
     private void OpenClick(object sender, RoutedEventArgs e) => Run(PickForm);
     private void OpenAppRecordClick(object sender, RoutedEventArgs e) => Run(PickAppRecord);
+    private void NewAppRecordClick(object sender, RoutedEventArgs e) => Run(PickNewAppRecord);
     private void ImportDesktopClick(object sender, RoutedEventArgs e) => Run(PickDesktopLibrary);
     private void OpenImportedTemplateClick(object sender, RoutedEventArgs e) => Run(() => OpenImportedForm(record: false));
     private void OpenImportedRecordClick(object sender, RoutedEventArgs e) => Run(() => OpenImportedForm(record: true));
@@ -1499,7 +1526,7 @@ public partial class MainWindow : Window
         var input = string.IsNullOrEmpty(dispatchInput) ? Path.Combine(examples, "dispatch.record.json") : Path.GetFullPath(dispatchInput);
         var inputs = new AppRecordFiles(Path.Combine(examples, "dispatch.app.json"), input);
         var app = Files.Read(inputs.AppPath, Files.AppInputLimit);
-        var record = Files.Read(inputs.RecordPath, Files.AppInputLimit);
+        var record = Files.Read(input, Files.AppInputLimit);
         var workspaces = engine.Send(new { action = "inspect-app-record", app, record }).AppWorkspaces!;
         var requiredSelection = false;
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -1564,12 +1591,43 @@ public partial class MainWindow : Window
             OpenAppRecord(new AppRecordFiles(inputs.AppPath, target), app, Files.Read(target), "outbound");
             UpdateLayout();
             if (form?.AppRecord?.WorkspaceId != "outbound" || form.Outputs.Single().Id != "note" ||
-                form.AppRecord.RecordId != recordId || editors["packages"].Value() != "6" || Files.Read(inputs.RecordPath) != record ||
+                form.AppRecord.RecordId != recordId || editors["packages"].Value() != "6" || Files.Read(input) != record ||
                 settings.Recent.Any(recent => recent.Path == inputs.RecordPath || recent.Path == target))
                 throw new InvalidOperationException("The App Record copy lost edits, changed its source, or entered the ordinary recent forms list.");
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (smokeClipboard?.StartsWith("Dispatch ", StringComparison.Ordinal) != true || !smokeClipboard.Contains("(6 packages)"))
                 throw new InvalidOperationException("The reopened Record did not copy its edited outbound dispatch output.");
+
+            var workspacesForNew = engine.Send(new { action = "inspect-app-package", app }).AppWorkspaces!;
+            if (!workspacesForNew.SequenceEqual(workspaces))
+                throw new InvalidOperationException("The fictional App did not offer its workspaces for Record creation.");
+            Run(() => CreateAppRecord(inputs.AppPath, app, "missing"));
+            if (form?.AppRecord?.RecordId != recordId || path != target)
+                throw new InvalidOperationException("A rejected workspace replaced the current App Record.");
+
+            CreateAppRecord(inputs.AppPath, app, "front-desk");
+            var createdId = form?.AppRecord?.RecordId;
+            if (!Guid.TryParse(createdId, out _) || createdId == recordId || path is not null ||
+                form?.AppRecord?.WorkspaceId != "front-desk" || form.Outputs.Single().Id != "desk" ||
+                editors["packages"].Value() is not null || editors["contact"].Value() is not null)
+                throw new InvalidOperationException("Creating a Record did not open a fresh draft in the selected workspace.");
+            var clipboardBeforeIncomplete = smokeClipboard;
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (output is not null || smokeClipboard != clipboardBeforeIncomplete)
+                throw new InvalidOperationException("The new Record prepared output before its required fields were supplied.");
+
+            ((TextBox)editors["packages"].Control).Text = "3";
+            ((TextBox)editors["contact"].Control).Text = "Fictional Dispatch";
+            var created = Path.Combine(temp.FullName, "native-created-record.json");
+            smokeSaveCopyPath = created;
+            SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (HasPendingEdits() || !File.Exists(created) ||
+                settings.Recent.Any(recent => recent.Path == created))
+                throw new InvalidOperationException("The new App Record was not saved as a separate JSON file.");
+            OpenAppRecord(new AppRecordFiles(inputs.AppPath, created), app, Files.Read(created), "front-desk");
+            CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (form?.AppRecord?.RecordId != createdId || smokeClipboard != "Expect 3 packages for Fictional Dispatch.")
+                throw new InvalidOperationException("The new App Record lost its ID or workspace output after reopening.");
         }
         finally
         {

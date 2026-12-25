@@ -161,6 +161,25 @@ final class FormModel: ObservableObject {
         openAppRecord(app, record: record, selectWorkspace: chooseWorkspace)
     }
 
+    func chooseNewAppRecord() {
+        guard let app = chooseJSON(title: String(localized: "Choose a VeraFlow App Package")) else { return }
+        createAppRecord(app) { workspaces in
+            chooseItem(workspaces, title: String(localized: "Choose a Workspace"),
+                       label: String(localized: "Workspace"), confirmTitle: String(localized: "Create Record"))
+        }
+    }
+
+    func createAppRecord(_ app: URL, selectWorkspace: ([FormChoice]) -> String?) {
+        do {
+            let source = try readFile(app, asAppJSON: true)
+            let inspection = try request("inspect-app-package", ["app": source])
+            guard let selection = try selectAppWorkspace(inspection, using: selectWorkspace),
+                  resolveEdits() else { return }
+            let reply = try request("create-app-record", ["app": source, "workspace": selection])
+            try finishOpen(reply, file: nil)
+        } catch { problem = error.localizedDescription }
+    }
+
     func openAppRecord(
         _ app: URL, record: URL, selectWorkspace: ([FormChoice]) -> String?
     ) {
@@ -168,16 +187,22 @@ final class FormModel: ObservableObject {
             let parameters = ["app": try readFile(app, asAppJSON: true),
                               "record": try readFile(record, asAppJSON: true)]
             let inspection = try request("inspect-app-record", parameters)
-            guard let workspaces = inspection.appWorkspaces, !workspaces.isEmpty else {
-                throw FormError.invalidReply
-            }
-            let selection = workspaces.count == 1 ? workspaces[0].id : selectWorkspace(workspaces)
-            guard let selection, resolveEdits() else { return }
+            guard let selection = try selectAppWorkspace(inspection, using: selectWorkspace),
+                  resolveEdits() else { return }
             var opening = parameters
             opening["workspace"] = selection
             let reply = try request("open-app-record", opening)
             try finishOpen(reply, file: Self.canonicalFile(record))
         } catch { problem = error.localizedDescription }
+    }
+
+    private func selectAppWorkspace(
+        _ inspection: EngineReply, using selectWorkspace: ([FormChoice]) -> String?
+    ) throws -> String? {
+        guard let workspaces = inspection.appWorkspaces, let first = workspaces.first else {
+            throw FormError.invalidReply
+        }
+        return workspaces.count == 1 ? first.id : selectWorkspace(workspaces)
     }
 
     private func chooseJSON(title: String, directory: URL? = nil) -> URL? {

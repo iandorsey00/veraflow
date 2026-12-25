@@ -59,8 +59,10 @@ final class FormEngine {
         let digest: @convention(block) (String) -> String = { text in
             SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         }
+        let randomUUID: @convention(block) () -> String = { UUID().uuidString.lowercased() }
         context.setObject(utf8Length, forKeyedSubscript: "veraFlowUTF8Length" as NSString)
         context.setObject(digest, forKeyedSubscript: "veraFlowSHA256" as NSString)
+        context.setObject(randomUUID, forKeyedSubscript: "veraFlowRandomUUID" as NSString)
         // The bundled synchronous App Record path needs only the UTF-8 byte count.
         context.evaluateScript("""
             if (typeof globalThis.TextEncoder === "undefined") {
@@ -75,7 +77,10 @@ final class FormEngine {
         guard context.exception == nil,
               let module = context.objectForKeyedSubscript("VeraFlowNative"),
               let nativeDigest = context.objectForKeyedSubscript("veraFlowSHA256"),
-              let bridge = module.invokeMethod("createBridge", withArguments: [chinese, nativeDigest]),
+              let nativeRandomUUID = context.objectForKeyedSubscript("veraFlowRandomUUID"),
+              let bridge = module.invokeMethod(
+                "createBridge", withArguments: [chinese, nativeDigest, nativeRandomUUID]
+              ),
               context.exception == nil, !bridge.isUndefined else {
             throw FormError.engineUnavailable
         }

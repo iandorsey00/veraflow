@@ -6,6 +6,60 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct FormModelTests {
+    @Test func createsAnAppRecordInTheChosenWorkspaceAndReopensItsCopy() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let engineURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_ENGINE"]))
+        let app = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_APP"]))
+        let ordinary = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_FIXTURE"]))
+        let suiteName = "VeraFlowMacTests.\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+        let output = directory.appendingPathComponent("created-dispatch.json")
+        let model = FormModel(
+            preferences: preferences,
+            engine: try FormEngine(engineURL: engineURL, chinese: false)
+        ) { _, type in
+            #expect(type == .json)
+            return output
+        }
+
+        model.open(ordinary)
+        model.createAppRecord(app) { workspaces in
+            #expect(workspaces.map(\.id) == ["outbound", "front-desk"])
+            return nil
+        }
+        #expect(model.document?.lastPathComponent == ordinary.lastPathComponent)
+        #expect(model.form?.appRecord == nil)
+        model.createAppRecord(app) { _ in "front-desk" }
+        let binding = try #require(model.form?.appRecord)
+        #expect(UUID(uuidString: binding.recordId) != nil)
+        #expect(binding.workspaceId == "front-desk")
+        #expect(model.document == nil)
+        #expect(model.form?.outputs.map(\.id) == ["desk"])
+        let packages = try #require(model.form?.fields.first(where: { $0.id == "packages" }))
+        let contact = try #require(model.form?.fields.first(where: { $0.id == "contact" }))
+        #expect(packages.value == nil)
+        #expect(contact.value == nil)
+        model.prepareOutput()
+        #expect(model.preparedOutput == nil)
+
+        model.draftValue("3", for: packages)
+        model.draftValue("Fictional Dispatch", for: contact)
+        try #require(model.saveCopy())
+        #expect(model.recent.map(\.lastPathComponent) == [ordinary.lastPathComponent])
+        let reopened = FormModel(
+            preferences: preferences, engine: try FormEngine(engineURL: engineURL, chinese: false)
+        )
+        reopened.openAppRecord(app, record: output) { _ in "front-desk" }
+        #expect(reopened.form?.appRecord == binding)
+        reopened.prepareOutput()
+        #expect(reopened.preparedOutput?.clipboardText == "Expect 3 packages for Fictional Dispatch.")
+    }
+
     @Test func appRecordPickerKeepsOrdinaryRecentsAndRejectsAnInvalidPair() throws {
         let environment = ProcessInfo.processInfo.environment
         let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])

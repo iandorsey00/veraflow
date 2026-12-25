@@ -40,6 +40,7 @@ struct FormsView: View {
                         Button("Open Form…", action: model.chooseForm)
                             .buttonStyle(.borderedProminent)
                         Button("Open App Record…", action: model.chooseAppRecord)
+                        Button("New App Record…", action: model.chooseNewAppRecord)
                         Spacer()
                     }
                     .padding(28)
