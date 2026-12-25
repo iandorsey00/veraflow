@@ -28,7 +28,7 @@ function entries<T extends { id: string }>(
   return result;
 }
 
-export async function readAppPackage(text: string) {
+function parseAppPackage(text: string) {
   const raw = exchangeObject(
     readExchangeJSON(text, appInputLimit, invalid),
     invalid,
@@ -119,18 +119,32 @@ export async function readAppPackage(text: string) {
   });
 
   const release = raw.release;
-  const revision = await sha256(
-    JSON.stringify({
-      version: 1,
-      id,
-      release,
-      templates: [...templates.values()],
-      records: [...records.values()],
-      actions: [...actions.values()],
-      workspaces: [...workspaces.values()],
-    }),
-  );
-  return { id, release, revision, workspaces, actions, records, templates };
+  const revisionInput = JSON.stringify({
+    version: 1,
+    id,
+    release,
+    templates: [...templates.values()],
+    records: [...records.values()],
+    actions: [...actions.values()],
+    workspaces: [...workspaces.values()],
+  });
+  return {
+    app: { id, release, workspaces, actions, records, templates },
+    revisionInput,
+  };
+}
+
+export async function readAppPackage(text: string) {
+  const { app, revisionInput } = parseAppPackage(text);
+  return { ...app, revision: await sha256(revisionInput) };
+}
+
+export function readAppPackageWithDigest(
+  text: string,
+  digest: (text: string) => string,
+) {
+  const { app, revisionInput } = parseAppPackage(text);
+  return { ...app, revision: digest(revisionInput).toLowerCase() };
 }
 
 export type AppPackage = Awaited<ReturnType<typeof readAppPackage>>;
@@ -141,11 +155,15 @@ export function appWorkspace(app: AppPackage, id: string) {
   return workspace;
 }
 
-export function appRecordSession(app: AppPackage, definition: string) {
+export function appRecordSession(
+  app: AppPackage,
+  definition: string,
+  clone?: typeof structuredClone,
+) {
   const record = app.records.get(definition);
   if (!record) throw Error("appRecordBinding");
   const { id, source } = app.templates.get(record.template)!;
-  return startUnifiedForm(id, parseSource(source).title ?? id, source);
+  return startUnifiedForm(id, parseSource(source).title ?? id, source, clone);
 }
 
 type AppRecord = {
@@ -179,7 +197,11 @@ export function saveAppRecord(
   return { id, text };
 }
 
-export function readAppRecord(app: AppPackage, text: string) {
+export function readAppRecord(
+  app: AppPackage,
+  text: string,
+  clone?: typeof structuredClone,
+) {
   const invalid = "invalidAppRecord";
   const {
     format,
@@ -213,13 +235,18 @@ export function readAppRecord(app: AppPackage, text: string) {
     throw Error(invalid);
   if (appId !== app.id || appRevision !== app.revision)
     throw Error("appRecordBinding");
-  const blank = appRecordSession(app, definition);
+  const blank = appRecordSession(app, definition, clone);
   if (sourceDefinitionText(form) !== workingDefinition(blank))
     throw Error("appRecordBinding");
   return {
     id,
     definition,
-    session: startUnifiedForm(blank.template.id, blank.template.name, form),
+    session: startUnifiedForm(
+      blank.template.id,
+      blank.template.name,
+      form,
+      clone,
+    ),
   };
 }
 

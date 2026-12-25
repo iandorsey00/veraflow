@@ -312,17 +312,25 @@ export function startSession(
   return s;
 }
 
-export function startUnifiedForm(id: string, name: string, content: string) {
-  const session = startSession({
-    id,
-    name,
-    content,
-    folder: "",
-    fieldOrder: [],
-    placeholderStyle: "source",
-    comparison: defaultComparison,
-    verificationEnabled: defaultPreferences.verificationDefault,
-  });
+export function startUnifiedForm(
+  id: string,
+  name: string,
+  content: string,
+  clone?: typeof structuredClone,
+) {
+  const session = startSession(
+    {
+      id,
+      name,
+      content,
+      folder: "",
+      fieldOrder: [],
+      placeholderStyle: "source",
+      comparison: defaultComparison,
+      verificationEnabled: defaultPreferences.verificationDefault,
+    },
+    clone,
+  );
   session.unifiedForm = true;
   prepareWorkflow(session, true);
   return session;
