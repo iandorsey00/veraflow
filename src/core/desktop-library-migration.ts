@@ -155,7 +155,9 @@ function toNativeForm(template: Template): string {
   const controls = templateControls(template);
   if (
     template.extraFields?.length ||
-    [...controls.values()].some((control) => control.kind !== "dropdown")
+    [...controls.values()].some(
+      ({ kind }) => kind !== "dropdown" && kind !== "radio",
+    )
   )
     throw Error(snapshotError);
 
@@ -195,7 +197,7 @@ function toNativeForm(template: Template): string {
             name,
             control?.options
               ? {
-                  type: "dropdown",
+                  type: control.kind,
                   default: control.defaultValue,
                   options: Array.from(control.options, ([id, label]) => ({
                     id,

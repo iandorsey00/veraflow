@@ -116,6 +116,22 @@
         "punctuation": false,
         "collapseLines": true
       }
+    },
+    {
+      "id": "dispatch-priority",
+      "name": "Dispatch priority",
+      "folder": "Dispatch",
+      "placeholderStyle": "braces",
+      "content": "Reference {{reference}}\nPriority: {{radio priority: routine=\"Routine dispatch\" | urgent=\"Urgent dispatch\"}}\nQueue: {{choice priority: routine=\"Standard lane\" | urgent=\"Expedited lane\"}}.",
+      "fieldOrder": ["priority", "reference"],
+      "verificationEnabled": false,
+      "comparison": {
+        "mode": "whitespace",
+        "caseSensitive": true,
+        "unicode": true,
+        "punctuation": false,
+        "collapseLines": true
+      }
     }
   ],
   "preferences": {
