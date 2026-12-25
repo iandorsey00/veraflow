@@ -255,6 +255,7 @@ export function createBridge(chinese = false) {
             kind: control?.kind ?? "text",
             multiline: control?.multiline ?? false,
             optional: control?.optional ?? false,
+            defaultValue: control?.defaultValue,
             options: Array.from(control?.options ?? [], ([id, label]) => ({
               id,
               label: control?.optionLabels?.get(id) ?? label,
