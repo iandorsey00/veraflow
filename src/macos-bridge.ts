@@ -37,9 +37,11 @@ import {
 } from "./core/source";
 import {
   createNativeAppRecord,
+  inspectManagedApp,
   inspectNativeAppPackage,
   inspectNativeAppRecord,
   openNativeAppRecord,
+  updateManagedApp,
 } from "./core/native-app-record";
 import { en } from "./locales/en";
 import { zh } from "./locales/zh-CN";
@@ -58,6 +60,13 @@ type Request =
       id: string;
     }
   | { action: "open"; content: string; name: string }
+  | { action: "inspect-managed-app"; app: string }
+  | {
+      action: "update-managed-app";
+      previousApp: string;
+      app: string;
+      records: string[];
+    }
   | { action: "inspect-app-package"; app: string }
   | { action: "create-app-record"; app: string; workspace: string }
   | { action: "inspect-app-record"; app: string; record: string }
@@ -275,6 +284,20 @@ export function createBridge(
       appRecord = undefined;
       forgetSource();
       return {};
+    }
+    if (request.action === "inspect-managed-app") {
+      if (!digest) throw Error("invalidAppPackage");
+      return inspectManagedApp(request.app, digest);
+    }
+    if (request.action === "update-managed-app") {
+      if (!digest) throw Error("invalidAppPackage");
+      return updateManagedApp(
+        request.previousApp,
+        request.app,
+        request.records,
+        digest,
+        cloneJSON,
+      );
     }
     if (request.action === "inspect-app-package") {
       if (!digest) throw Error("invalidAppPackage");

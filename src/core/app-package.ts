@@ -28,6 +28,156 @@ function entries<T extends { id: string }>(
   return result;
 }
 
+function presentationEntries<T extends { id: string }>(
+  items: unknown,
+  read: (item: unknown) => T,
+) {
+  return Array.isArray(items) && !items.length
+    ? []
+    : [...entries(items, read).values()];
+}
+
+function displayText(value: unknown, limit = 250) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > limit ||
+    /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
+  )
+    throw Error(invalid);
+  return value;
+}
+
+function displayIcon(value: unknown) {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
+    throw Error(invalid);
+  return value;
+}
+
+function readExperience(
+  value: unknown,
+  workspaceSources: ReadonlyMap<string, string>,
+) {
+  const experience = exchangeObject(value, invalid, [
+    "name",
+    "summary",
+    "icon",
+    "home",
+    "workspaces",
+  ]);
+  const home = exchangeObject(experience.home, invalid, [
+    "id",
+    "title",
+    "summary",
+    "cards",
+  ]);
+  const workspaceID = (value: unknown) => {
+    const id = identifier(value);
+    if (!workspaceSources.has(id)) throw Error(invalid);
+    return id;
+  };
+
+  return {
+    name: displayText(experience.name),
+    summary: displayText(experience.summary, 1000),
+    icon: displayIcon(experience.icon),
+    home: {
+      id: identifier(home.id),
+      title: displayText(home.title),
+      summary: displayText(home.summary, 1000),
+      cards: presentationEntries(home.cards, (raw) => {
+        const card = exchangeObject(raw, invalid, [
+          "id",
+          "title",
+          "summary",
+          "icon",
+          "kind",
+          "workspace",
+        ]);
+        if (card.kind !== "create" && card.kind !== "browse")
+          throw Error(invalid);
+        return {
+          id: identifier(card.id),
+          title: displayText(card.title),
+          summary: displayText(card.summary, 1000),
+          icon: displayIcon(card.icon),
+          kind: card.kind,
+          workspace: workspaceID(card.workspace),
+        };
+      }),
+    },
+    workspaces: presentationEntries(experience.workspaces, (raw) => {
+      const workspace = exchangeObject(raw, invalid, [
+        "id",
+        "icon",
+        "summary",
+        "titleField",
+        "subtitleField",
+        "sections",
+        "links",
+      ]);
+      const id = workspaceID(workspace.id);
+      const fields = new Set(parseSource(workspaceSources.get(id)!).fields);
+      const fieldID = (value: unknown) => {
+        if (typeof value !== "string" || !fields.has(value))
+          throw Error(invalid);
+        return value;
+      };
+      return {
+        id,
+        icon: displayIcon(workspace.icon),
+        summary: displayText(workspace.summary, 1000),
+        titleField:
+          workspace.titleField === undefined
+            ? undefined
+            : fieldID(workspace.titleField),
+        subtitleField:
+          workspace.subtitleField === undefined
+            ? undefined
+            : fieldID(workspace.subtitleField),
+        sections: presentationEntries(workspace.sections, (raw) => {
+          const section = exchangeObject(raw, invalid, [
+            "id",
+            "title",
+            "summary",
+            "fields",
+          ]);
+          if (
+            !Array.isArray(section.fields) ||
+            section.fields.length > fields.size
+          )
+            throw Error(invalid);
+          const ids = section.fields.map(fieldID);
+          if (new Set(ids).size !== ids.length) throw Error(invalid);
+          return {
+            id: identifier(section.id),
+            title: displayText(section.title),
+            summary:
+              section.summary === undefined
+                ? undefined
+                : displayText(section.summary, 1000),
+            fields: ids,
+          };
+        }),
+        links: presentationEntries(workspace.links, (raw) => {
+          const link = exchangeObject(raw, invalid, [
+            "id",
+            "title",
+            "icon",
+            "workspace",
+          ]);
+          return {
+            id: identifier(link.id),
+            title: displayText(link.title),
+            icon: displayIcon(link.icon),
+            workspace: workspaceID(link.workspace),
+          };
+        }),
+      };
+    }),
+  };
+}
+
 function parseAppPackage(text: string) {
   const raw = exchangeObject(
     readExchangeJSON(text, appInputLimit, invalid),
@@ -41,6 +191,7 @@ function parseAppPackage(text: string) {
       "records",
       "actions",
       "workspaces",
+      "experience",
     ],
   );
   const id = identifier(raw.id);
@@ -119,6 +270,18 @@ function parseAppPackage(text: string) {
   });
 
   const release = raw.release;
+  const experience =
+    raw.experience === undefined
+      ? undefined
+      : readExperience(
+          raw.experience,
+          new Map(
+            [...workspaces.values()].map(({ id, record }) => [
+              id,
+              templates.get(records.get(record)!.template)!.source,
+            ]),
+          ),
+        );
   const revisionInput = JSON.stringify({
     version: 1,
     id,
@@ -127,9 +290,10 @@ function parseAppPackage(text: string) {
     records: [...records.values()],
     actions: [...actions.values()],
     workspaces: [...workspaces.values()],
+    experience,
   });
   return {
-    app: { id, release, workspaces, actions, records, templates },
+    app: { id, release, workspaces, actions, records, templates, experience },
     revisionInput,
   };
 }
@@ -247,6 +411,7 @@ export function readAppRecord(
   return {
     id,
     definition,
+    form,
     session: startUnifiedForm(
       blank.template.id,
       blank.template.name,
