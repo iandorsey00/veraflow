@@ -190,8 +190,9 @@ struct ManagedAppStoreTests {
         }
         let firstRecord = try await firstTask.value
         let secondRecord = try await secondTask.value
+        let namespace = try self.namespace(of: firstRecord)
         let references = [firstRecord, secondRecord].compactMap(\.reference)
-        #expect(Set(references) == ["FD-0001", "FD-0002"])
+        #expect(Set(references) == ["FD-\(namespace)-000001", "FD-\(namespace)-000002"])
         #expect(firstRecord.title == firstRecord.reference)
         #expect(secondRecord.title == secondRecord.reference)
 
@@ -208,14 +209,14 @@ struct ManagedAppStoreTests {
         }
         #expect(flock(lockDescriptor, LOCK_UN) == 0)
         let third = try first.addRecord(appID: app.id, workspaceID: "outbound", portable: pending, title: "")
-        #expect(third.reference == "FD-0003")
+        #expect(third.reference == "FD-\(namespace)-000003")
 
-        let imported = try assignedPortable(engine, source: source, number: 42)
+        let imported = try assignedPortable(engine, source: source, namespace: namespace, number: 42)
         let incoming = try second.addRecord(appID: app.id, workspaceID: "outbound", portable: imported, title: "Exported")
-        #expect(incoming.reference == "FD-0042")
+        #expect(incoming.reference == "FD-\(namespace)-000042")
         #expect(incoming.portable == imported)
         let reopen = ManagedAppStore(directory: directory, engine: engine)
-        let duplicate = try assignedPortable(engine, source: source, number: 42)
+        let duplicate = try assignedPortable(engine, source: source, namespace: namespace, number: 42)
         #expect(throws: ManagedAppStoreError.duplicateReference) {
             try reopen.addRecord(appID: app.id, workspaceID: "outbound", portable: duplicate, title: "Collision")
         }
@@ -229,9 +230,9 @@ struct ManagedAppStoreTests {
         let next = try restored.addRecord(
             appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source), title: ""
         )
-        #expect(next.reference == "FD-0043")
+        #expect(next.reference == "FD-\(namespace)-000043")
         let edited = try restored.updateRecord(
-            appID: app.id, workspaceID: "outbound", portable: next.portable, title: "FD-0043",
+            appID: app.id, workspaceID: "outbound", portable: next.portable, title: "FD-\(namespace)-000043",
             drafts: ["destination": "Pending destination"]
         )
         #expect(edited.reference == next.reference)
@@ -249,7 +250,9 @@ struct ManagedAppStoreTests {
         let nextOnEmptyInstall = try emptyInstall.addRecord(
             appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source), title: ""
         )
-        #expect(nextOnEmptyInstall.reference == "FD-0043")
+        let independentNamespace = try self.namespace(of: nextOnEmptyInstall)
+        #expect(independentNamespace != namespace)
+        #expect(nextOnEmptyInstall.reference == "FD-\(independentNamespace)-000001")
     }
 
     @Test func adoptsNumberingForVersionOneArchivesAndRetainsTheLedgerOnUpgrade() throws {
@@ -262,14 +265,15 @@ struct ManagedAppStoreTests {
         let before = try ["MANUAL-02", "MANUAL-01"].map { title in
             try initial.addRecord(
                 appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source, reference: title),
-                title: title, drafts: ["notes": "Working
-notes"]
+                title: title, drafts: ["notes": "Working\nnotes"]
             )
         }
         let archive = directory.appendingPathComponent("store.json")
         let archiveData = try Data(contentsOf: archive)
         var legacy = try #require(JSONSerialization.jsonObject(with: archiveData) as? [String: Any])
         legacy["version"] = 1
+        legacy.removeValue(forKey: "allocator")
+        legacy.removeValue(forKey: "generation")
         try Data(json(legacy).utf8).write(to: archive)
         let store = ManagedAppStore(directory: directory, engine: engine)
         #expect(store.loadError == nil)
@@ -280,8 +284,11 @@ notes"]
         numbered["recordReference"] = ["prefix": "FD", "minimumWidth": 4]
         let adopted = try store.install(json(numbered))
         #expect(adopted.records.map(\.id) == before.map(\.id))
-        #expect(adopted.records.compactMap(\.reference) == ["FD-0001", "FD-0002"])
-        #expect(adopted.records.map(\.title) == ["FD-0001", "FD-0002"])
+        let first = try #require(adopted.records.first)
+        let namespace = try self.namespace(of: first)
+        let expected = ["FD-\(namespace)-000001", "FD-\(namespace)-000002"]
+        #expect(adopted.records.compactMap(\.reference) == expected)
+        #expect(adopted.records.map(\.title) == expected)
         for (original, migrated) in zip(before, adopted.records) {
             #expect(migrated.drafts == original.drafts)
             #expect(migrated.updatedAt == original.updatedAt)
@@ -302,12 +309,119 @@ notes"]
         numbered["release"] = "1.2.0"
         let samePolicy = try store.install(json(numbered))
         #expect(samePolicy.records.map(\.id) == [before[0].id])
-        #expect(samePolicy.records.first?.reference == "FD-0001")
+        #expect(samePolicy.records.first?.reference == "FD-\(namespace)-000001")
         let reloaded = ManagedAppStore(directory: directory, engine: engine)
         let next = try reloaded.addRecord(
             appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: samePolicy.source), title: ""
         )
-        #expect(next.reference == "FD-0003")
+        #expect(next.reference == "FD-\(namespace)-000003")
+    }
+
+    @Test func sharesSequenceAcrossAppsAndRotatesForClonesAndRestoredArchives() async throws {
+        let (engine, package) = try fixture()
+        var firstPackage = package
+        firstPackage["recordReference"] = ["prefix": "FD", "minimumWidth": 4]
+        var secondPackage = firstPackage
+        secondPackage["id"] = "example.second-dispatch"
+        secondPackage["recordReference"] = ["prefix": "OTHER", "minimumWidth": 4]
+        let firstSource = try json(firstPackage)
+        let secondSource = try json(secondPackage)
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let directory = base.appendingPathComponent("original")
+        let store = ManagedAppStore(directory: directory, engine: engine)
+        let first = try store.install(firstSource)
+        let second = try store.install(secondSource)
+        let other = ManagedAppStore(directory: directory, engine: engine)
+
+        let firstPortable = try newPortable(engine, source: firstSource)
+        let secondPortable = try newPortable(engine, source: secondSource)
+        let firstTask = Task { @MainActor in
+            try store.addRecord(appID: first.id, workspaceID: "outbound", portable: firstPortable, title: "")
+        }
+        let secondTask = Task { @MainActor in
+            try other.addRecord(appID: second.id, workspaceID: "outbound", portable: secondPortable, title: "")
+        }
+        let firstRecord = try await firstTask.value
+        let secondRecord = try await secondTask.value
+        let namespace = try self.namespace(of: firstRecord)
+        #expect(try self.namespace(of: secondRecord) == namespace)
+        let suffixes = try [firstRecord, secondRecord].map { try #require($0.reference?.split(separator: "-").last) }
+        #expect(Set(suffixes.map { String($0) }) == ["000001", "000002"])
+
+        let file = directory.appendingPathComponent("store.json")
+        let oldArchive = try Data(contentsOf: file)
+        let clone = base.appendingPathComponent("clone")
+        try FileManager.default.copyItem(at: directory, to: clone)
+        let copied = ManagedAppStore(directory: clone, engine: engine)
+        #expect(copied.apps.flatMap(\.records).contains(firstRecord))
+        let copiedRecord = try copied.addRecord(
+            appID: first.id, workspaceID: "outbound", portable: newPortable(engine, source: firstSource), title: ""
+        )
+        let cloneNamespace = try self.namespace(of: copiedRecord)
+        #expect(cloneNamespace != namespace)
+        #expect(copiedRecord.reference == "FD-\(cloneNamespace)-000001")
+
+        let original = ManagedAppStore(directory: directory, engine: engine)
+        let originalRecord = try original.addRecord(
+            appID: first.id, workspaceID: "outbound", portable: newPortable(engine, source: firstSource), title: ""
+        )
+        #expect(originalRecord.reference == "FD-\(namespace)-000003")
+        try oldArchive.write(to: file)
+        let recovered = ManagedAppStore(directory: directory, engine: engine)
+        let fresh = try recovered.addRecord(
+            appID: first.id, workspaceID: "outbound", portable: newPortable(engine, source: firstSource), title: ""
+        )
+        let recoveryNamespace = try self.namespace(of: fresh)
+        #expect(recoveryNamespace != namespace)
+        #expect(fresh.reference == "FD-\(recoveryNamespace)-000001")
+        let imported = try recovered.addRecord(
+            appID: first.id, workspaceID: "outbound", portable: originalRecord.portable, title: ""
+        )
+        #expect(imported.reference == originalRecord.reference)
+        let next = try recovered.addRecord(
+            appID: second.id, workspaceID: "outbound", portable: newPortable(engine, source: secondSource), title: ""
+        )
+        #expect(next.reference == "OTHER-\(recoveryNamespace)-000002")
+
+        try recovered.rotateRecordReferenceNamespace()
+        let explicitlyRotated = try recovered.addRecord(
+            appID: first.id, workspaceID: "outbound", portable: newPortable(engine, source: firstSource), title: ""
+        )
+        let explicitNamespace = try self.namespace(of: explicitlyRotated)
+        #expect(explicitNamespace != namespace)
+        #expect(explicitNamespace != recoveryNamespace)
+        #expect(explicitlyRotated.reference == "FD-\(explicitNamespace)-000001")
+    }
+
+    @Test func carriesLegacyV2ReferencesAndTheirClaimsIntoNamespacedArchive() throws {
+        let (engine, old) = try fixture()
+        var package = old
+        package["recordReference"] = ["prefix": "FD", "minimumWidth": 4]
+        let source = try json(package)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let initial = ManagedAppStore(directory: directory, engine: engine)
+        let app = try initial.install(source)
+        let raw = try newPortable(engine, source: source)
+        var envelope = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        envelope["reference"] = "FD-0080"
+        let legacy = try initial.addRecord(appID: app.id, workspaceID: "outbound", portable: json(envelope), title: "Legacy")
+        let file = directory.appendingPathComponent("store.json")
+        var archive = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        archive["version"] = 2
+        archive.removeValue(forKey: "allocator")
+        archive.removeValue(forKey: "generation")
+        try Data(json(archive).utf8).write(to: file)
+
+        let recovered = ManagedAppStore(directory: directory, engine: engine)
+        #expect(recovered.apps.first?.records == [legacy])
+        let next = try recovered.addRecord(
+            appID: app.id, workspaceID: "outbound", portable: newPortable(engine, source: source), title: ""
+        )
+        let namespace = try self.namespace(of: next)
+        #expect(next.reference == "FD-\(namespace)-000001")
+        #expect(recovered.apps.first?.records.first?.reference == "FD-0080")
     }
 
     private func newPortable(_ engine: FormEngine, source: String, reference: String? = nil) throws -> String {
@@ -318,10 +432,19 @@ notes"]
         return try #require(engine.request("save").content)
     }
 
-    private func assignedPortable(_ engine: FormEngine, source: String, number: Int) throws -> String {
+    private func namespace(of record: ManagedAppRecord) throws -> String {
+        let reference = try #require(record.reference)
+        let parts = reference.split(separator: "-")
+        try #require(parts.count >= 3)
+        let namespace = parts[parts.count - 2]
+        try #require(namespace.count == 8)
+        return String(namespace)
+    }
+
+    private func assignedPortable(_ engine: FormEngine, source: String, namespace: String, number: Int) throws -> String {
         let portable = try newPortable(engine, source: source)
         return try #require(engine.request("assign-app-record-reference", [
-            "app": source, "record": portable, "number": number,
+            "app": source, "record": portable, "namespace": namespace, "number": number,
         ]).content)
     }
 

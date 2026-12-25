@@ -17,14 +17,24 @@ struct ManagedAppReferencePolicy: Codable, Equatable {
 
     fileprivate static let maximumNumber = 9_007_199_254_740_991
 
-    fileprivate func number(in reference: String) -> Int? {
+    fileprivate static let namespaceAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    fileprivate static func isNamespace(_ value: String) -> Bool {
+        value.utf8.count == 8 && value.allSatisfy(namespaceAlphabet.contains)
+    }
+
+    fileprivate func components(of reference: String) -> (namespace: String?, number: Int)? {
         let stem = prefix + "-"
         guard reference.hasPrefix(stem) else { return nil }
-        let suffix = reference.dropFirst(stem.count)
+        let pieces = reference.dropFirst(stem.count).split(separator: "-", omittingEmptySubsequences: false)
+        guard (1...2).contains(pieces.count), let suffix = pieces.last else { return nil }
+        let namespace = pieces.count == 2 ? String(pieces[0]) : nil
+        if let namespace, !Self.isNamespace(namespace) { return nil }
+        let width = namespace == nil ? minimumWidth : max(6, minimumWidth)
         guard suffix.utf8.allSatisfy({ (48...57).contains($0) }),
               let number = Int(suffix), (1...Self.maximumNumber).contains(number),
-              suffix.utf8.count == max(minimumWidth, String(number).count) else { return nil }
-        return number
+              suffix.utf8.count == max(width, String(number).count) else { return nil }
+        return (namespace, number)
     }
 }
 
@@ -156,6 +166,29 @@ final class ManagedAppStore: ObservableObject {
     private struct Archive: Codable {
         let version: Int
         let apps: [ManagedAppEntry]
+        var allocator: Allocator? = nil
+        var generation: UUID? = nil
+    }
+
+    private struct DirectoryIdentity: Codable, Equatable {
+        let volume: String
+        let inode: UInt64
+    }
+
+    private struct Allocator: Codable, Equatable {
+        let directory: DirectoryIdentity
+        let namespace: String
+        var highWater: Int
+    }
+
+    private struct Checkpoint: Codable, Equatable {
+        let generation: UUID
+        let archiveInode: UInt64
+    }
+
+    private struct ArchiveRead {
+        let archive: Archive
+        let inode: UInt64?
     }
 
     private struct PackageHeader: Decodable {
@@ -187,7 +220,7 @@ final class ManagedAppStore: ObservableObject {
     func reload() throws {
         do {
             let directory = try storageDirectory()
-            apps = try readArchive(in: directory)
+            apps = try readArchive(in: directory).archive.apps
             loadError = nil
         } catch {
             loadError = error.localizedDescription
@@ -200,7 +233,7 @@ final class ManagedAppStore: ObservableObject {
         let bridge = try self.bridge()
         let manifest = try bridge.request("inspect-managed-app", ["app": source]).managedApp
         guard let manifest else { throw FormError.invalidReply }
-        return try transact { apps in
+        return try transact { apps, allocator in
             guard let index = apps.firstIndex(where: { $0.id == manifest.id }) else {
                 let entry = ManagedAppEntry(
                     source: source, manifest: manifest, records: [],
@@ -227,6 +260,7 @@ final class ManagedAppStore: ObservableObject {
                 source: source, manifest: manifest, records: [],
                 referenceLedger: previous.referenceLedger ?? (manifest.recordReference == nil ? nil : ManagedAppReferenceLedger())
             )
+            let otherClaims = Self.claims(in: apps, excluding: manifest.id)
             for (saved, portable) in zip(previous.records, migrated) {
                 guard let envelope = try? Self.recordEnvelope(portable, in: manifest, workspaceID: saved.workspaceID),
                       envelope.id == saved.id, envelope.reference == saved.reference else {
@@ -234,7 +268,10 @@ final class ManagedAppStore: ObservableObject {
                 }
                 var assigned = (content: portable, reference: saved.reference)
                 if saved.reference == nil {
-                    assigned = try reserveReference(portable, envelope: envelope, workspaceID: saved.workspaceID, in: &entry)
+                    assigned = try reserveReference(
+                        portable, envelope: envelope, workspaceID: saved.workspaceID,
+                        in: &entry, allocator: &allocator, otherClaims: otherClaims
+                    )
                 }
                 entry.records.append(ManagedAppRecord(
                     id: saved.id, workspaceID: saved.workspaceID, portable: assigned.content,
@@ -271,7 +308,7 @@ final class ManagedAppStore: ObservableObject {
 
     func removeRecord(appID: String, recordID: String) throws {
         let cached = apps.first(where: { $0.id == appID })?.records.first(where: { $0.id == recordID })
-        try transact { apps in
+        try transact { apps, _ in
             guard let app = apps.firstIndex(where: { $0.id == appID }) else { throw ManagedAppStoreError.missingApp }
             guard let record = apps[app].records.firstIndex(where: { $0.id == recordID }) else {
                 throw ManagedAppStoreError.missingRecord
@@ -286,7 +323,7 @@ final class ManagedAppStore: ObservableObject {
         subtitle: String?, drafts: [String: String], updating: Bool
     ) throws -> ManagedAppRecord {
         let cached = apps.first(where: { $0.id == appID })
-        return try transact(retryLock: !updating) { apps in
+        return try transact(retryLock: !updating) { apps, allocator in
             guard let app = apps.firstIndex(where: { $0.id == appID }) else { throw ManagedAppStoreError.missingApp }
             let envelope = try Self.recordEnvelope(portable, in: apps[app].manifest, workspaceID: workspaceID)
             let index = apps[app].records.firstIndex(where: { $0.id == envelope.id })
@@ -301,7 +338,11 @@ final class ManagedAppStore: ObservableObject {
                 assignment = (portable, envelope.reference)
             } else {
                 guard index == nil else { throw ManagedAppStoreError.duplicateRecord }
-                assignment = try reserveReference(portable, envelope: envelope, workspaceID: workspaceID, in: &apps[app])
+                let otherClaims = Self.claims(in: apps, excluding: appID)
+                assignment = try reserveReference(
+                    portable, envelope: envelope, workspaceID: workspaceID,
+                    in: &apps[app], allocator: &allocator, otherClaims: otherClaims
+                )
             }
 
             let record = ManagedAppRecord(
@@ -316,48 +357,72 @@ final class ManagedAppStore: ObservableObject {
         }
     }
 
+    private static func claims(in apps: [ManagedAppEntry], excluding appID: String) -> [(reference: String, id: String)] {
+        apps.filter { $0.id != appID }.flatMap { app in
+            (app.referenceLedger?.claims ?? [:]).map { (reference: $0.key, id: $0.value) }
+        }
+    }
+
     private func reserveReference(
-        _ portable: String, envelope: RecordEnvelope, workspaceID: String, in app: inout ManagedAppEntry
+        _ portable: String, envelope: RecordEnvelope, workspaceID: String, in app: inout ManagedAppEntry,
+        allocator: inout Allocator, otherClaims: [(reference: String, id: String)]
     ) throws -> (content: String, reference: String?) {
         guard let policy = app.manifest.recordReference else { return (portable, nil) }
         guard var ledger = app.referenceLedger else { throw ManagedAppStoreError.unreadable }
+        guard !otherClaims.contains(where: { $0.id == envelope.id }) else {
+            throw ManagedAppStoreError.duplicateReference
+        }
+
         let bridge = try self.bridge()
         let reference: String
         let content: String
-        let number: Int
-        if let supplied = envelope.reference, let suppliedNumber = policy.number(in: supplied) {
+        if let supplied = envelope.reference {
             let inspection = try bridge.request("inspect-app-record", ["app": app.source, "record": portable])
             guard inspection.appWorkspaces?.contains(where: { $0.id == workspaceID }) == true else {
                 throw ManagedAppStoreError.invalidRecord
             }
             reference = supplied
             content = portable
-            number = suppliedNumber
         } else {
             guard !ledger.claims.values.contains(envelope.id) else { throw ManagedAppStoreError.duplicateReference }
-            guard ledger.highWater < ManagedAppReferencePolicy.maximumNumber else {
+            guard allocator.highWater < ManagedAppReferencePolicy.maximumNumber else {
                 throw ManagedAppStoreError.referenceLimit
             }
-            number = ledger.highWater + 1
+            let number = allocator.highWater + 1
             let assigned = try bridge.request("assign-app-record-reference", [
-                "app": app.source, "record": portable, "number": number,
+                "app": app.source, "record": portable, "namespace": allocator.namespace, "number": number,
             ])
             guard let assignedContent = assigned.content,
                   let assignedEnvelope = try? Self.recordEnvelope(assignedContent, in: app.manifest, workspaceID: workspaceID),
                   assignedEnvelope.id == envelope.id, let assignedReference = assignedEnvelope.reference,
-                  policy.number(in: assignedReference) == number else { throw FormError.invalidReply }
+                  let components = policy.components(of: assignedReference),
+                  components.namespace == allocator.namespace, components.number == number else {
+                throw FormError.invalidReply
+            }
             reference = assignedReference
             content = assignedContent
         }
+
+        guard let components = policy.components(of: reference) else { throw ManagedAppStoreError.invalidRecord }
+        guard !otherClaims.contains(where: { $0.reference == reference }) else { throw ManagedAppStoreError.duplicateReference }
         if let owner = ledger.claims[reference] {
             guard owner == envelope.id else { throw ManagedAppStoreError.duplicateReference }
         } else {
             guard !ledger.claims.values.contains(envelope.id) else { throw ManagedAppStoreError.duplicateReference }
             ledger.claims[reference] = envelope.id
         }
-        ledger.highWater = max(ledger.highWater, number)
+
+        if components.namespace == allocator.namespace {
+            allocator.highWater = max(allocator.highWater, components.number)
+        } else if components.namespace == nil {
+            ledger.highWater = max(ledger.highWater, components.number)
+        }
         app.referenceLedger = ledger
         return (content, reference)
+    }
+
+    func rotateRecordReferenceNamespace() throws {
+        try transact(forceRotation: true) { _, _ in }
     }
 
     private func bridge() throws -> FormEngine {
@@ -372,7 +437,10 @@ final class ManagedAppStore: ObservableObject {
         return directory
     }
 
-    private func transact<T>(retryLock: Bool = false, _ change: (inout [ManagedAppEntry]) throws -> T) throws -> T {
+    private func transact<T>(
+        retryLock: Bool = false, forceRotation: Bool = false,
+        _ change: (inout [ManagedAppEntry], inout Allocator) throws -> T
+    ) throws -> T {
         let directory = try storageDirectory()
         if try !Self.hasPrivateDirectory(directory) {
             try FileManager.default.createDirectory(
@@ -396,9 +464,13 @@ final class ManagedAppStore: ObservableObject {
             }
 
             let previous = try readArchive(in: directory)
-            var entries = previous
-            result = try change(&entries)
-            if entries != previous { try writeArchive(entries, in: directory) }
+            let identity = try Self.directoryIdentity(directory)
+            var allocator = try currentAllocator(previous, directory: directory, identity: identity, forceRotation: forceRotation)
+            var entries = previous.archive.apps
+            result = try change(&entries, &allocator)
+            if entries != previous.archive.apps || forceRotation {
+                try writeArchive(Archive(version: 3, apps: entries, allocator: allocator, generation: UUID()), in: directory)
+            }
             updated = entries
         }
         apps = updated
@@ -406,17 +478,18 @@ final class ManagedAppStore: ObservableObject {
         return result
     }
 
-    private func readArchive(in directory: URL) throws -> [ManagedAppEntry] {
-        guard try Self.hasPrivateDirectory(directory) else { return [] }
+    private func readArchive(in directory: URL) throws -> ArchiveRead {
+        let empty = ArchiveRead(archive: Archive(version: 1, apps: []), inode: nil)
+        guard try Self.hasPrivateDirectory(directory) else { return empty }
         let file = directory.appendingPathComponent("store.json")
         let descriptor = open(file.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
-        if descriptor < 0, errno == ENOENT { return [] }
+        if descriptor < 0, errno == ENOENT { return empty }
         guard descriptor >= 0 else { throw ManagedAppStoreError.unreadable }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         do {
-            try Self.checkPrivateFile(descriptor)
+            let fileInfo = try Self.checkPrivateFile(descriptor)
             let archive = try JSONDecoder().decode(Archive.self, from: handle.readToEnd() ?? Data())
-            guard [1, 2].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
+            guard [1, 2, 3].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
                 throw ManagedAppStoreError.unreadable
             }
             for app in archive.apps {
@@ -439,7 +512,8 @@ final class ManagedAppStore: ObservableObject {
                     }
                 }
             }
-            return archive.apps
+            try Self.validateAllocator(archive)
+            return ArchiveRead(archive: archive, inode: UInt64(fileInfo.st_ino))
         } catch {
             throw ManagedAppStoreError.unreadable
         }
@@ -450,20 +524,103 @@ final class ManagedAppStore: ObservableObject {
             if app.referenceLedger != nil { throw ManagedAppStoreError.unreadable }
             return
         }
-        guard archiveVersion == 2, let ledger = app.referenceLedger, (1...12).contains(policy.minimumWidth),
+        guard archiveVersion >= 2, let ledger = app.referenceLedger, (1...12).contains(policy.minimumWidth),
               Set(ledger.claims.values).count == ledger.claims.count else { throw ManagedAppStoreError.unreadable }
         var highest = 0
         for (reference, owner) in ledger.claims {
-            guard UUID(uuidString: owner) != nil, let number = policy.number(in: reference) else {
-                throw ManagedAppStoreError.unreadable
-            }
-            highest = max(highest, number)
+            guard UUID(uuidString: owner) != nil, let components = policy.components(of: reference),
+                  archiveVersion >= 3 || components.namespace == nil else { throw ManagedAppStoreError.unreadable }
+            if components.namespace == nil { highest = max(highest, components.number) }
         }
         guard ledger.highWater == highest else { throw ManagedAppStoreError.unreadable }
     }
 
-    private func writeArchive(_ apps: [ManagedAppEntry], in directory: URL) throws {
-        let data = try JSONEncoder().encode(Archive(version: 2, apps: apps))
+    private static func validateAllocator(_ archive: Archive) throws {
+        guard archive.version == 3 else {
+            guard archive.allocator == nil, archive.generation == nil else { throw ManagedAppStoreError.unreadable }
+            return
+        }
+        guard let allocator = archive.allocator, archive.generation != nil,
+              ManagedAppReferencePolicy.isNamespace(allocator.namespace) else {
+            throw ManagedAppStoreError.unreadable
+        }
+
+        var highest = 0
+        var namespacedReferences = Set<String>()
+        var namespacedOwners = Set<String>()
+        var legacyOwners = Set<String>()
+        for app in archive.apps {
+            guard let policy = app.manifest.recordReference, let ledger = app.referenceLedger else { continue }
+            for (reference, owner) in ledger.claims {
+                guard let components = policy.components(of: reference) else { throw ManagedAppStoreError.unreadable }
+                if let namespace = components.namespace {
+                    guard namespacedReferences.insert(reference).inserted, namespacedOwners.insert(owner).inserted else {
+                        throw ManagedAppStoreError.unreadable
+                    }
+                    if namespace == allocator.namespace { highest = max(highest, components.number) }
+                } else {
+                    // Legacy Apps could independently issue the same short reference.
+                    legacyOwners.insert(owner)
+                }
+            }
+        }
+        guard allocator.highWater == highest, namespacedOwners.isDisjoint(with: legacyOwners) else {
+            throw ManagedAppStoreError.unreadable
+        }
+    }
+
+    private func currentAllocator(
+        _ previous: ArchiveRead, directory: URL, identity: DirectoryIdentity, forceRotation: Bool
+    ) throws -> Allocator {
+        if !forceRotation, let allocator = previous.archive.allocator, allocator.directory == identity,
+           let generation = previous.archive.generation, let archiveInode = previous.inode,
+           readCheckpoint(in: directory) == Checkpoint(generation: generation, archiveInode: archiveInode) {
+            return allocator
+        }
+        var known = Set<String>()
+        if let previous = previous.archive.allocator { known.insert(previous.namespace) }
+        for app in previous.archive.apps {
+            guard let policy = app.manifest.recordReference, let ledger = app.referenceLedger else { continue }
+            for reference in ledger.claims.keys {
+                if let namespace = policy.components(of: reference)?.namespace { known.insert(namespace) }
+            }
+        }
+        var generator = SystemRandomNumberGenerator()
+        var namespace: String
+        repeat {
+            namespace = String((0..<8).map { _ in
+                ManagedAppReferencePolicy.namespaceAlphabet[
+                    Int.random(in: ManagedAppReferencePolicy.namespaceAlphabet.indices, using: &generator)
+                ]
+            })
+        } while known.contains(namespace)
+        return Allocator(directory: identity, namespace: namespace, highWater: 0)
+    }
+
+    private func readCheckpoint(in directory: URL) -> Checkpoint? {
+        let file = directory.appendingPathComponent("reference-checkpoint.json")
+        let descriptor = open(file.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard (try? Self.checkPrivateFile(descriptor)) != nil, let data = try? handle.read(upToCount: 1024) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(Checkpoint.self, from: data)
+    }
+
+    private func writeArchive(_ archive: Archive, in directory: URL) throws {
+        let data = try JSONEncoder().encode(archive)
+        try writePrivate(data, named: "store.json", in: directory) { inode in
+            guard let generation = archive.generation else { throw ManagedAppStoreError.unreadable }
+            // If the archive rename is interrupted, this checkpoint will fail to match and the next writer rotates.
+            let checkpoint = try JSONEncoder().encode(Checkpoint(generation: generation, archiveInode: inode))
+            try writePrivate(checkpoint, named: "reference-checkpoint.json", in: directory)
+        }
+    }
+
+    private func writePrivate(
+        _ data: Data, named name: String, in directory: URL, beforeRename: (UInt64) throws -> Void = { _ in }
+    ) throws {
         let staging = directory.appendingPathComponent(".store-\(UUID().uuidString).tmp")
         let descriptor = open(staging.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw ManagedAppStoreError.locationUnavailable }
@@ -471,8 +628,10 @@ final class ManagedAppStore: ObservableObject {
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         try handle.write(contentsOf: data)
         try handle.synchronize()
+        let inode = UInt64(try Self.checkPrivateFile(descriptor).st_ino)
         try handle.close()
-        let file = directory.appendingPathComponent("store.json")
+        try beforeRename(inode)
+        let file = directory.appendingPathComponent(name)
         guard rename(staging.path, file.path) == 0 else { throw ManagedAppStoreError.locationUnavailable }
     }
 
@@ -487,7 +646,7 @@ final class ManagedAppStore: ObservableObject {
             throw ManagedAppStoreError.invalidRecord
         }
         if let reference = envelope.reference,
-           manifest.recordReference?.number(in: reference) == nil {
+           manifest.recordReference?.components(of: reference) == nil {
             throw ManagedAppStoreError.invalidRecord
         }
         return envelope
@@ -504,11 +663,22 @@ final class ManagedAppStore: ObservableObject {
         return true
     }
 
-    private static func checkPrivateFile(_ descriptor: Int32) throws {
+    private static func directoryIdentity(_ directory: URL) throws -> DirectoryIdentity {
+        var info = stat()
+        let values = try directory.resourceValues(forKeys: [.volumeUUIDStringKey])
+        guard let volume = values.volumeUUIDString, lstat(directory.path, &info) == 0 else {
+            throw ManagedAppStoreError.locationUnavailable
+        }
+        return DirectoryIdentity(volume: volume, inode: UInt64(info.st_ino))
+    }
+
+    @discardableResult
+    private static func checkPrivateFile(_ descriptor: Int32) throws -> stat {
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
               info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else {
             throw ManagedAppStoreError.locationUnavailable
         }
+        return info
     }
 }
