@@ -19,7 +19,7 @@ const format = "veraflow-desktop-template-migration";
 
 type TemplateLabel = { id: string; name: string; folder: string };
 type MigratedTemplate = TemplateLabel & { content: string };
-type MigratedWorkspace = Pick<Workspace, "folders" | "tables">;
+const emptyWorkspace: Workspace = { folders: [], tables: [] };
 
 function templateLabel(
   raw: Record<string, unknown>,
@@ -131,14 +131,14 @@ function validateMigratedWorkspace(
   value: unknown,
   error: string,
   clone?: typeof structuredClone,
-): MigratedWorkspace {
+): Workspace {
   try {
-    const { folders, tables } = exchangeObject(value, error, [
+    const workspace = exchangeObject(value, error, [
       "folders",
       "tables",
       "snippets",
     ]);
-    return validateWorkspace({ folders, tables }, clone);
+    return validateWorkspace(workspace, clone);
   } catch {
     throw Error(error);
   }
@@ -152,10 +152,7 @@ function recordLabel(row: DataRow, folder: string): TemplateLabel {
   return { id: row.id, name: displayLabel(row.title) || row.id, folder };
 }
 
-function tableLabel(
-  workspace: MigratedWorkspace,
-  table: MigratedWorkspace["tables"][number],
-) {
+function tableLabel(workspace: Workspace, table: Workspace["tables"][number]) {
   const folder = workspace.folders.find((item) => item.id === table.folderId);
   return [folder?.name ?? "", table.name]
     .map(displayLabel)
@@ -163,16 +160,31 @@ function tableLabel(
     .join(" / ");
 }
 
+function hasWorkspaceEntries(workspace: Workspace) {
+  return (
+    !!workspace.snippets?.length ||
+    workspace.tables.some((table) => table.rows.length > 0)
+  );
+}
+
 function migrationSummary(
   templates: MigratedTemplate[],
   skipped: number,
-  workspace: MigratedWorkspace,
+  workspace: Workspace,
 ) {
   return {
     templates: templates.map(({ id, name, folder }) => ({ id, name, folder })),
     records: workspace.tables.flatMap((table) => {
       const folder = tableLabel(workspace, table);
       return table.rows.map((row) => recordLabel(row, folder));
+    }),
+    snippets: (workspace.snippets ?? []).map(({ id, title, tableId }) => {
+      const table = workspace.tables.find((item) => item.id === tableId);
+      return {
+        id,
+        name: displayLabel(title) || id,
+        folder: table ? tableLabel(workspace, table) : "",
+      };
     }),
     skipped,
   };
@@ -196,7 +208,7 @@ export function prepareDesktopLibraryMigration(
   exchangeObject(library.preferences, desktopError);
   const workspace =
     library.workspace == null
-      ? { folders: [], tables: [] }
+      ? emptyWorkspace
       : validateMigratedWorkspace(
           library.workspace,
           "invalidDesktopWorkspace",
@@ -224,12 +236,12 @@ export function prepareDesktopLibraryMigration(
       // Leave templates that cannot keep their semantics in the original Desktop library.
     }
   }
-  if (!templates.length && !workspace.tables.some((table) => table.rows.length))
-    throw Error("desktopLibraryNoTemplates");
+  if (!templates.length && !hasWorkspaceEntries(workspace))
+    throw Error("desktopLibraryNoCompatibleEntries");
   const skipped = library.templates.length - templates.length;
   const content = JSON.stringify({
     format,
-    version: 2,
+    version: 3,
     templates,
     skipped,
     workspace,
@@ -251,7 +263,7 @@ function readMigration(text: string, clone?: typeof structuredClone) {
   const { templates, skipped, version } = snapshot;
   if (
     snapshot.format !== format ||
-    (version !== 1 && version !== 2) ||
+    (version !== 1 && version !== 2 && version !== 3) ||
     !Array.isArray(templates) ||
     (version === 1 &&
       (!templates.length || snapshot.workspace !== undefined)) ||
@@ -263,16 +275,18 @@ function readMigration(text: string, clone?: typeof structuredClone) {
     throw Error(snapshotError);
   const workspace =
     version === 1
-      ? { folders: [], tables: [] }
+      ? emptyWorkspace
       : validateMigratedWorkspace(
-          exchangeObject(snapshot.workspace, snapshotError, [
-            "folders",
-            "tables",
-          ]),
+          version === 2
+            ? exchangeObject(snapshot.workspace, snapshotError, [
+                "folders",
+                "tables",
+              ])
+            : snapshot.workspace,
           snapshotError,
           clone,
         );
-  if (!templates.length && !workspace.tables.some((table) => table.rows.length))
+  if (!templates.length && !hasWorkspaceEntries(workspace))
     throw Error(snapshotError);
   const ids = new Set<string>();
   const checked = templates.map((item): MigratedTemplate => {
@@ -309,6 +323,17 @@ export function openDesktopLibraryTemplate(
   const template = templates.find((entry) => entry.id === id);
   if (!template) throw Error("desktopMigrationTemplateMissing");
   return { content: template.content };
+}
+
+export function readDesktopLibrarySnippet(
+  text: string,
+  id: string,
+  clone?: typeof structuredClone,
+) {
+  const { workspace } = readMigration(text, clone);
+  const snippet = workspace.snippets?.find((entry) => entry.id === id);
+  if (!snippet) throw Error("desktopMigrationSnippetMissing");
+  return { content: snippet.content };
 }
 
 export function openDesktopLibraryRecord(

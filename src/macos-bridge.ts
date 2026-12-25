@@ -4,6 +4,7 @@ import {
   openDesktopLibraryRecord,
   openDesktopLibraryTemplate,
   prepareDesktopLibraryMigration,
+  readDesktopLibrarySnippet,
 } from "./core/desktop-library-migration";
 import {
   activeSourceFields,
@@ -46,7 +47,10 @@ type Request =
       content: string;
     }
   | {
-      action: "desktop-library-template" | "desktop-library-record";
+      action:
+        | "desktop-library-template"
+        | "desktop-library-record"
+        | "desktop-library-snippet";
       content: string;
       id: string;
     }
@@ -256,6 +260,8 @@ export function createBridge(
       return openDesktopLibraryTemplate(request.content, request.id, cloneJSON);
     if (request.action === "desktop-library-record")
       return openDesktopLibraryRecord(request.content, request.id, cloneJSON);
+    if (request.action === "desktop-library-snippet")
+      return readDesktopLibrarySnippet(request.content, request.id, cloneJSON);
     if (request.action === "close") {
       session = undefined;
       appRecord = undefined;

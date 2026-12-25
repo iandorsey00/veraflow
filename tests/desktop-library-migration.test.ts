@@ -7,6 +7,7 @@ import {
   openDesktopLibraryRecord,
   openDesktopLibraryTemplate,
   prepareDesktopLibraryMigration,
+  readDesktopLibrarySnippet,
 } from "../src/core/desktop-library-migration";
 import { parseSource } from "../src/core/source";
 import { renderTemplate } from "../src/core/template";
@@ -19,6 +20,10 @@ const library = readFileSync(
 );
 const north = "VF-22222222-2222-4222-8222-222222222222";
 const south = "VF-55555555-5555-4555-8555-555555555555";
+const gate = "VF-33333333-3333-4333-8333-333333333333";
+const handoff = "VF-66666666-6666-4666-8666-666666666666";
+const handoffText =
+  "Dispatch handoff — keep {{reference}} literal.\nUse bay 4.";
 const summary = {
   templates: [
     { id: "legacy-packing-slip", name: "Packing slip", folder: "Dispatch" },
@@ -36,6 +41,14 @@ const summary = {
       folder: "Fulfillment / Dispatch workspace",
     },
   ],
+  snippets: [
+    { id: gate, name: "Gate note", folder: "" },
+    {
+      id: handoff,
+      name: "Dispatch handoff",
+      folder: "Fulfillment / Dispatch workspace",
+    },
+  ],
   skipped: 1,
 };
 
@@ -48,7 +61,7 @@ test("Desktop migration preserves template order and checks while leaving saved 
   );
   assert.doesNotMatch(
     migration.content,
-    /Use the fictional North Depot gate|dispatch@example\.test|alwaysOnTop|000099/,
+    /dispatch@example\.test|alwaysOnTop|000099/,
   );
   const { content } = openDesktopLibraryTemplate(
     migration.content,
@@ -67,12 +80,11 @@ test("Desktop migration preserves template order and checks while leaving saved 
 test("Workspace record copies preserve identity, refs, exact values, and column order", () => {
   const migration = prepareDesktopLibraryMigration(library);
   const snapshot = JSON.parse(migration.content);
-  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.version, 3);
   assert.deepEqual(
     snapshot.workspace.tables,
     JSON.parse(library).workspace.tables,
   );
-  assert.equal(snapshot.workspace.snippets, undefined);
   const first = parseSource(
     openDesktopLibraryRecord(migration.content, north).content,
   );
@@ -112,18 +124,44 @@ test("Workspace record copies preserve identity, refs, exact values, and column 
   );
 });
 
-test("template-only snapshots stay readable and record-only libraries can migrate", () => {
+test("version 1 and version 2 snapshots stay readable and record-only libraries can migrate", () => {
   const { content } = prepareDesktopLibraryMigration(library);
-  const { workspace, ...snapshot } = JSON.parse(content);
+  const {
+    workspace: { snippets, ...workspace },
+    ...snapshot
+  } = JSON.parse(content);
   const v1 = JSON.stringify({ ...snapshot, version: 1 });
   assert.deepEqual(browseDesktopLibraryMigration(v1).migration, {
     ...summary,
     records: [],
+    snippets: [],
   });
   assert.ok(openDesktopLibraryTemplate(v1, "legacy-packing-slip").content);
   assert.throws(
     () => openDesktopLibraryRecord(v1, north),
     /desktopMigrationRecordMissing/,
+  );
+  const v2 = JSON.stringify({ ...snapshot, version: 2, workspace });
+  assert.deepEqual(browseDesktopLibraryMigration(v2).migration, {
+    ...summary,
+    snippets: [],
+  });
+  assert.ok(openDesktopLibraryRecord(v2, north).content);
+  for (const older of [v1, v2])
+    assert.throws(
+      () => readDesktopLibrarySnippet(older, gate),
+      /desktopMigrationSnippetMissing/,
+    );
+  assert.throws(
+    () =>
+      browseDesktopLibraryMigration(
+        JSON.stringify({
+          ...snapshot,
+          version: 2,
+          workspace: { ...workspace, snippets },
+        }),
+      ),
+    /invalidDesktopMigration/,
   );
 
   const recordOnly = prepareDesktopLibraryMigration(
@@ -136,6 +174,7 @@ test("template-only snapshots stay readable and record-only libraries can migrat
   );
   assert.equal(recordOnly.migration.templates.length, 0);
   assert.deepEqual(recordOnly.migration.records, summary.records);
+  assert.deepEqual(recordOnly.migration.snippets, []);
 
   workspace.tables[0].rows[1].id = north;
   assert.throws(
@@ -155,6 +194,65 @@ test("template-only snapshots stay readable and record-only libraries can migrat
       browseDesktopLibraryMigration(JSON.stringify({ ...snapshot, workspace })),
     /invalidDesktopMigration/,
   );
+});
+
+test("Workspace snippets retain linked and unlinked text and can migrate alone", () => {
+  const { content } = prepareDesktopLibraryMigration(library);
+  const snippets = JSON.parse(library).workspace.snippets;
+  assert.deepEqual(JSON.parse(content).workspace.snippets, snippets);
+  assert.deepEqual(readDesktopLibrarySnippet(content, handoff), {
+    content: handoffText,
+  });
+  assert.deepEqual(readDesktopLibrarySnippet(content, gate), {
+    content: "Use the fictional North Depot gate.",
+  });
+  assert.throws(
+    () => readDesktopLibrarySnippet(content, north),
+    /desktopMigrationSnippetMissing/,
+  );
+
+  const only = prepareDesktopLibraryMigration(
+    JSON.stringify({
+      version: 1,
+      preferences: {},
+      templates: [],
+      workspace: { folders: [], tables: [], snippets: snippets.slice(0, 1) },
+    }),
+  );
+  const expected = {
+    templates: [],
+    records: [],
+    snippets: summary.snippets.slice(0, 1),
+    skipped: 0,
+  };
+  assert.deepEqual(only.migration, expected);
+  assert.deepEqual(
+    browseDesktopLibraryMigration(only.content).migration,
+    expected,
+  );
+});
+
+test("Workspace snippet validation rejects duplicate IDs, dangling links, and invalid text", () => {
+  for (const change of [
+    { id: north },
+    { tableId: north },
+    { content: "invalid\0text" },
+  ]) {
+    const original = JSON.parse(library);
+    Object.assign(original.workspace.snippets[1], change);
+    assert.throws(
+      () => prepareDesktopLibraryMigration(JSON.stringify(original)),
+      /invalidDesktopWorkspace/,
+    );
+    const snapshot = JSON.parse(
+      prepareDesktopLibraryMigration(library).content,
+    );
+    Object.assign(snapshot.workspace.snippets[1], change);
+    assert.throws(
+      () => readDesktopLibrarySnippet(JSON.stringify(snapshot), gate),
+      /invalidDesktopMigration/,
+    );
+  }
 });
 
 test("converting legacy placeholders preserves literal syntax and authored field order", () => {
@@ -219,7 +317,7 @@ test("Desktop migration rejects unknown versions, duplicate IDs, empty plans, an
   delete desktop.workspace;
   assert.throws(
     () => prepareDesktopLibraryMigration(JSON.stringify(desktop)),
-    /desktopLibraryNoTemplates/,
+    /desktopLibraryNoCompatibleEntries/,
   );
   const prepared = JSON.parse(prepareDesktopLibraryMigration(library).content);
   prepared.templates[0].content =
@@ -230,7 +328,7 @@ test("Desktop migration rejects unknown versions, duplicate IDs, empty plans, an
   );
 });
 
-test("both native bridges open migrated templates and prefilled Workspace records", async () => {
+test("both native bridges open migrated forms and read snippets beside an active Workspace record", async () => {
   for (const [createBridge, mac] of [
     [createWindowsBridge, false],
     [createMacBridge, true],
@@ -294,7 +392,16 @@ test("both native bridges open migrated templates and prefilled Workspace record
       (await send("prepare-output")).output.clipboardText,
       "Dispatch 000042 to North Depot.",
     );
-    const saved = parseSource((await send("save")).content);
+    const beforeSnippet = (await send("save")).content;
+    const snippet = await send("desktop-library-snippet", {
+      content: copied.content,
+      id: handoff,
+    });
+    assert.equal(snippet.error, undefined);
+    assert.equal(snippet.content, handoffText);
+    const { content: afterSnippet } = await send("save");
+    assert.equal(afterSnippet, beforeSnippet);
+    const saved = parseSource(afterSnippet);
     assert.equal(saved.responses.get("reference"), "000042");
     assert.match(saved.instructions ?? "", /Dispatch manifest: MN-0042/);
   }

@@ -1,11 +1,13 @@
 import type { en } from "./en";
 export const zh: Record<keyof typeof en, string> = {
   invalidDesktopLibrary: "请选择有效的核流桌面版版本 1 library.json 文件。",
-  desktopLibraryNoTemplates: "此资料库中没有兼容的模板或工作区记录。",
+  desktopLibraryNoCompatibleEntries:
+    "此资料库中没有兼容的模板、工作区记录或片段。",
   invalidDesktopWorkspace: "桌面版资料库含有无效的工作区数据。",
   invalidDesktopMigration: "已导入的核流桌面版资料库无效。",
   desktopMigrationTemplateMissing: "请从已导入的桌面版模板库中选择模板。",
   desktopMigrationRecordMissing: "请从已导入的桌面版资料库中选择工作区记录。",
+  desktopMigrationSnippetMissing: "请从已导入的桌面版资料库中选择工作区片段。",
   invalidAppPackage: "VeraFlow App 软件包无效。请检查版本、标识符和引用。",
   appNeedsBlankForm:
     "App 模板必须是可复用的 .vf 表单，且不含已保存的答案、核验或记录状态。",

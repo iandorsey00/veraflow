@@ -13,6 +13,7 @@ import {
   openDesktopLibraryRecord,
   openDesktopLibraryTemplate,
   prepareDesktopLibraryMigration,
+  readDesktopLibrarySnippet,
 } from "../../src/core/desktop-library-migration";
 import { defaultPreferences, type Session } from "../../src/core/model";
 import {
@@ -90,7 +91,10 @@ type Request =
       content: string;
     }
   | {
-      action: "desktop-library-template" | "desktop-library-record";
+      action:
+        | "desktop-library-template"
+        | "desktop-library-record"
+        | "desktop-library-snippet";
       content: string;
       id: string;
     }
@@ -399,6 +403,8 @@ export function createBridge(chinese = false) {
         return openDesktopLibraryTemplate(request.content, request.id);
       case "desktop-library-record":
         return openDesktopLibraryRecord(request.content, request.id);
+      case "desktop-library-snippet":
+        return readDesktopLibrarySnippet(request.content, request.id);
       case "inspect": {
         const source = parseSource(request.content);
         return {
