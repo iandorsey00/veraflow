@@ -1,0 +1,17 @@
+{
+  "format": "veraflow-source-profile",
+  "version": 1,
+  "id": "example.service-cases.device-model",
+  "name": "Service cases (device model)",
+  "source": {
+    "kind": "html-table",
+    "sectionHeading": "Service Cases",
+    "requiredHeaders": ["Device Serial", "Hardware Model", "Reported Fault"],
+    "recordKeyColumn": "Case Ref"
+  },
+  "fields": {
+    "issue": { "column": "Reported Fault", "emptyValues": ["—"] },
+    "serial_number": { "column": "Device Serial" },
+    "device_model": { "column": "Hardware Model" }
+  }
+}
