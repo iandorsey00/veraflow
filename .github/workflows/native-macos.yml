@@ -18,10 +18,19 @@ permissions:
 
 jobs:
   preview:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      VERAFLOW_MACOS_EXPECTED_SDK: "27.2"
     steps:
       - uses: actions/checkout@v4
+      - name: Verify the macOS development SDK
+        run: |
+          xcrun xcodebuild -version
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          printf 'macOS SDK %s\n' "$sdk"
+          test "$sdk" = "$VERAFLOW_MACOS_EXPECTED_SDK"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -35,6 +44,7 @@ jobs:
         run: |
           ./apps/macos/build.sh
           app="apps/macos/.build/VeraFlow Swift.app"
+          xcrun vtool -show-build "$app/Contents/MacOS/VeraFlowMac"
           codesign --verify --strict "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-Native-macOS.zip"
       - uses: actions/upload-artifact@v4

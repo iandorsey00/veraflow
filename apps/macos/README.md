@@ -6,7 +6,7 @@ SwiftUI draws the app. A bundled JavaScriptCore engine uses VeraFlow's shared Ty
 
 ## Build and run
 
-Use macOS 13 or later, Node.js 24, and a current Swift 6 macOS toolchain. The build links against the macOS SDK selected by `xcrun` so the app picks up that SDK’s native control appearance. The native tests use Swift Testing to exercise the bundled engine in JavaScriptCore. From the repository root:
+The app targets macOS 13 or later. Preview CI builds and tests with Xcode 27.2 and the macOS 27.2 SDK. To match CI locally, use a Mac that can run Xcode 27.2, select that toolchain, and install Node.js 24. The build checks the SDK and deployment target recorded in the executable. The native tests use Swift Testing to exercise the bundled engine in JavaScriptCore. From the repository root:
 
 ```sh
 npm ci
