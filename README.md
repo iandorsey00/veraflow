@@ -6,6 +6,8 @@ English · [简体中文](README.zh-CN.md)
 
 [Workflow Studio](docs/workflow-studio.md) covers authoring a regular form and adding optional collection and automation.
 
+[App developer guide](docs/veraflow-app-development.md) explains how to build, test, and distribute managed VeraFlow Apps.
+
 [Visual PDF destinations](docs/visual-pdf-destinations.md) covers placing fields on non-fillable PDFs and scans.
 
 [Fillable PDF destinations](docs/pdf-destinations.md) explains how to fill a local PDF from a verified record and review it in a PDF reader.
