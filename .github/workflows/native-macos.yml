@@ -5,6 +5,7 @@ on:
     tags: ["**"]
     paths:
       - "apps/macos/**"
+      - "integrations/browser-ticket/**"
       - "scripts/build-macos-engine.mjs"
       - "scripts/native-dispatch-acceptance.mjs"
       - "scripts/veraflow"
@@ -80,7 +81,6 @@ jobs:
           retention-days: 14
       - name: Rehearse Chrome Native Messaging in the fictional fixture
         if: github.ref_name == 'codex/managed-native-chrome'
-        continue-on-error: true
         timeout-minutes: 6
         run: |
           npx playwright install chromium
