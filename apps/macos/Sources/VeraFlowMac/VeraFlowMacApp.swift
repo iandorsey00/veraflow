@@ -50,10 +50,10 @@ struct VeraFlowMacApp: App {
             .onAppear {
                 delegate.model = model
                 delegate.managed = managed
-                updateDockIcon(dockArtwork)
+                delegate.updateDockIcon(dockArtwork)
             }
-            .onChange(of: dockArtwork) { updateDockIcon($0) }
-            .onDisappear { updateDockIcon(nil) }
+            .onChange(of: dockArtwork) { delegate.updateDockIcon($0) }
+            .onDisappear { delegate.updateDockIcon(nil) }
             .onOpenURL { url in
                 if ["vfa", "veraflowapp"].contains(url.pathExtension.lowercased()) {
                     showingFiles = false
@@ -143,14 +143,16 @@ struct VeraFlowMacApp: App {
 }
 
 @MainActor
-func updateDockIcon(_ artwork: String?) {
-    NSApplication.shared.applicationIconImage = managedAppArtwork(artwork, maxPixelSize: 512)
-}
-
-@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: FormModel?
     weak var managed: ManagedAppsModel?
+    private lazy var veraFlowDockIcon: NSImage? = NSApplication.shared.applicationIconImage
+        ?? Bundle.main.url(forResource: "VeraFlow", withExtension: "icns").flatMap { NSImage(contentsOf: $0) }
+
+    func updateDockIcon(_ artwork: String?) {
+        let defaultIcon = veraFlowDockIcon
+        NSApplication.shared.applicationIconImage = managedAppArtwork(artwork, maxPixelSize: 512) ?? defaultIcon
+    }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model?.refreshAppearanceSettings()

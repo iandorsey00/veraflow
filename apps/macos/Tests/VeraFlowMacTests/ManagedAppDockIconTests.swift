@@ -16,11 +16,15 @@ struct ManagedAppDockIconTests {
         ))
         bitmap.setColor(.red, atX: 0, y: 0)
         let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        let defaultIcon = NSImage(size: NSSize(width: 40, height: 40))
+        defaultIcon.addRepresentation(bitmap)
+        application.applicationIconImage = defaultIcon
+        let delegate = AppDelegate()
 
-        updateDockIcon(png.base64EncodedString())
+        delegate.updateDockIcon(png.base64EncodedString())
         #expect(application.applicationIconImage?.size == NSSize(width: 12, height: 12))
 
-        updateDockIcon(nil)
-        #expect(application.applicationIconImage?.size == original?.size)
+        delegate.updateDockIcon(nil)
+        #expect(application.applicationIconImage?.size == defaultIcon.size)
     }
 }
