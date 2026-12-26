@@ -605,7 +605,7 @@ async fn export_templates(
             ]
             .contains(&name.as_str())
                 || name.rsplit_once('.').is_some_and(|(stem, extension)| {
-                    matches!(extension, "veraflow" | "json" | "txt" | "md")
+                    matches!(extension, "vft" | "veraflow" | "json" | "txt" | "md")
                         && !stem.is_empty()
                         && stem.len() <= 280
                         && stem
@@ -615,6 +615,7 @@ async fn export_templates(
         })
         .unwrap_or_else(|| "veraflow-templates.json".into());
     let (label, ext) = match filename.rsplit('.').next() {
+        Some("vft") => ("VeraFlow template", "vft"),
         Some("veraflow") => ("VeraFlow template", "veraflow"),
         Some("txt") => ("Text", "txt"),
         Some("md") => ("Markdown", "md"),

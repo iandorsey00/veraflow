@@ -190,7 +190,7 @@ export const zh: Record<keyof typeof en, string> = {
   chooseWorkflowRequired: "请选择填写表单或扫描器。",
   csvUseTemplate: "打开表单文件…",
   csvFreeScanner: "自定义表单 · CSV 列",
-  exportSource: "导出 .veraflow",
+  exportSource: "导出 .vft",
   sourceTemplate: "导入的模板",
   sourceText: "模板源码",
   invalidSource: "请检查 VeraFlow 文件头、字段定义以及区段和条件标签是否匹配。",

@@ -1492,7 +1492,7 @@ function bindLibrary() {
   click("export-source", async () => {
     await platform.exportTemplates(
       sourceDefinitionText(draft!.content, draft!.name.trim()),
-      "template.veraflow",
+      "template.vft",
     );
   });
   click("source-csv", async () => {

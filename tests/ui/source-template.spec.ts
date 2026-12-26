@@ -57,7 +57,9 @@ test("source file fills from CSV and retains paste output for retry, grouping an
   await openSource(page);
   const sourceDownload = page.waitForEvent("download");
   await page.locator("#export-source").click();
-  expect(await readFile((await (await sourceDownload).path())!)).toEqual(
+  const downloadedTemplate = await sourceDownload;
+  expect(downloadedTemplate.suggestedFilename()).toBe("template.vft");
+  expect(await readFile((await downloadedTemplate.path())!)).toEqual(
     await fixture("rma.veraflow"),
   );
   const picker = page.waitForEvent("filechooser");

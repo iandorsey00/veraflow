@@ -8,7 +8,7 @@ Double-click a UTF-8 `.veraflow` or `.vf` file to launch VeraFlow and start a se
 
 When closing a filled form, choose **Save to recent forms** to reopen its editable responses later from the launcher, tray, or menu bar. VeraFlow keeps up to 12 saved sessions locally, including separate records from the same template. Resaving a resumed session updates its entry. **Close without saving** discards the current changes. **Clear recent forms** removes these local copies. Responses are stored in plain text in `recent-sessions.json` in the app data directory.
 
-**Settings → Legacy template library → Templates → Import template file** creates a library copy for editing. This picker also accepts `.txt`. **Export .veraflow** saves the definition. Responses stay separate.
+**Settings → Legacy template library → Templates → Import template file** creates a library copy for editing. This picker also accepts `.txt`. **Export .vft** saves the definition. Responses stay separate.
 
 Open a CSV from Finder or File Explorer with **Open With → VeraFlow**, or use **Open file…** on the launcher. Use the first row for column names. Search all columns or enter a data row number. Use Previous and Next to browse groups of rows. The preview shows the selected row’s columns before you open it in a custom form or use it to fill another form. Use **Verify field** for any imported value that needs checking. CSV columns match template fields by exact name. Values stay in the session unless you explicitly save them.
 

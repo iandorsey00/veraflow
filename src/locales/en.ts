@@ -253,7 +253,7 @@ export const en = {
   chooseWorkflowRequired: "Choose Fill form or Scanner.",
   csvUseTemplate: "Open a form file…",
   csvFreeScanner: "Custom form · CSV columns",
-  exportSource: "Export .veraflow",
+  exportSource: "Export .vft",
   sourceTemplate: "Imported template",
   sourceText: "Template source",
   invalidSource:
