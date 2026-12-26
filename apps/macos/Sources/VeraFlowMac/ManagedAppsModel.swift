@@ -285,9 +285,11 @@ final class ManagedAppsModel: ObservableObject {
 
     func retrySave() { persistDraft() }
 
-    func chooseRecordToImport(in workspaceID: String) {
+    func chooseRecordToImport(in workspaceID: String? = nil) {
+        guard app != nil, canLeave() else { return }
         let panel = NSOpenPanel()
         panel.title = String(localized: "Import Portable Record")
+        panel.message = String(localized: "Choose a Record JSON file exported from this App.")
         panel.allowedContentTypes = [.json]
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -295,15 +297,28 @@ final class ManagedAppsModel: ObservableObject {
         catch { problem = error.localizedDescription }
     }
 
-    func importRecord(_ portable: String, in workspaceID: String) throws {
+    func importRecord(_ portable: String, in workspaceID: String? = nil) throws {
         guard let app, canLeave() else { return }
         let engine = try makeEngine()
-        let snapshot = try Self.open(app.source, portable, workspaceID, using: engine)
+        let destination: String
+        if let workspaceID {
+            destination = workspaceID
+        } else {
+            let inspection = try engine.request("inspect-app-record", ["app": app.source, "record": portable])
+            let compatible = inspection.appWorkspaces?.filter { layout($0.id) != nil } ?? []
+            guard let first = compatible.first else {
+                throw FormError.message(String(localized: "This App has no configured Workspace for that Record."))
+            }
+            let ids = Set(compatible.map(\.id))
+            let preferred = app.manifest.experience.home.cards.first { $0.kind == .create && ids.contains($0.workspace) }
+            destination = route.workspaceID.flatMap { ids.contains($0) ? $0 : nil } ?? preferred?.workspace ?? first.id
+        }
+        let snapshot = try Self.open(app.source, portable, destination, using: engine)
         let entry = try store.addRecord(
-            appID: app.id, workspaceID: workspaceID, portable: portable, title: snapshot.title
+            appID: app.id, workspaceID: destination, portable: portable, title: snapshot.title
         )
-        let saved = try Self.open(app.source, entry.portable, workspaceID, using: engine)
-        activate(saved, engine: engine, entry: entry, workspaceID: workspaceID)
+        let saved = try Self.open(app.source, entry.portable, destination, using: engine)
+        activate(saved, engine: engine, entry: entry, workspaceID: destination)
         persistDraft()
     }
 

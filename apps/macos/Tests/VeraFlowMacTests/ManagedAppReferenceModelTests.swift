@@ -33,15 +33,29 @@ struct ManagedAppReferenceModelTests {
             .replacingOccurrences(of: "{{/output}}", with: "{{#when ticket is not blank}}\nTicket: {{ticket}}\n{{/when}}\n{{/output}}")
         package["templates"] = templates
         package["recordReference"] = ["prefix": "SHIP", "minimumWidth": 6]
+        let workspaces = try #require(package["workspaces"] as? [[String: Any]])
+        package["workspaces"] = Array(workspaces.reversed())
         package["experience"] = [
             "name": "Fictional dispatch desk", "summary": "Prepare local dispatch notes.", "icon": "shippingbox",
-            "home": ["id": "home", "title": "Dispatch desk", "summary": "Open a Shipment.", "cards": []],
-            "workspaces": [[
-                "id": "outbound", "icon": "shippingbox", "summary": "Prepare a dispatch note.",
-                "titleField": "ticket", "subtitleField": "destination",
-                "sections": [["id": "details", "title": "Shipment", "fields": ["ticket", "reference", "destination"]]],
-                "links": [],
-            ]],
+            "home": [
+                "id": "home", "title": "Dispatch desk", "summary": "Open a Shipment.",
+                "cards": [[
+                    "id": "new", "title": "New dispatch", "summary": "Start a dispatch Record.",
+                    "icon": "plus.circle", "kind": "create", "workspace": "outbound",
+                ]],
+            ],
+            "workspaces": [
+                [
+                    "id": "front-desk", "icon": "tray", "summary": "Open front desk copies.",
+                    "sections": [["id": "contact", "title": "Contact", "fields": ["contact"]]], "links": [],
+                ],
+                [
+                    "id": "outbound", "icon": "shippingbox", "summary": "Prepare a dispatch note.",
+                    "titleField": "ticket", "subtitleField": "destination",
+                    "sections": [["id": "details", "title": "Shipment", "fields": ["ticket", "reference", "destination"]]],
+                    "links": [],
+                ],
+            ],
         ] as [String: Any]
         let source = String(decoding: try JSONSerialization.data(withJSONObject: package), as: UTF8.self)
         let first = try model(in: directory)
@@ -79,10 +93,16 @@ struct ManagedAppReferenceModelTests {
 
         let independent = try model(in: importedDirectory)
         try independent.install(source)
-        try independent.importRecord(restored.portable, in: "outbound")
+        #expect(independent.route == .home)
+        try independent.importRecord(restored.portable)
+        #expect(independent.route == .record(workspace: "outbound", id: record.id))
         #expect(independent.record?.id == record.id)
         #expect(independent.record?.reference == record.reference)
         #expect(independent.record?.title == "OFFICIAL-0142")
+        #expect(throws: ManagedAppStoreError.duplicateRecord) {
+            try independent.importRecord(restored.portable)
+        }
+        #expect(independent.records(in: "outbound").map(\.id) == [record.id])
         independent.createRecord(in: "outbound")
         let second = try #require(independent.record)
         let secondReference = try #require(second.reference)

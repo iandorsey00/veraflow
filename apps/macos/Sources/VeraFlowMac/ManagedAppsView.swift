@@ -160,6 +160,11 @@ struct ManagedAppsView: View {
             if model.form != nil {
                 Menu {
                     Button {
+                        model.chooseRecordToImport()
+                    } label: {
+                        Label("Import Record…", systemImage: "square.and.arrow.down")
+                    }
+                    Button {
                         model.exportRecord()
                     } label: {
                         Label("Export Record…", systemImage: "square.and.arrow.up")
@@ -221,6 +226,11 @@ struct ManagedAppsView: View {
             WorkbenchHeading(title: experience.home.title, summary: experience.home.summary, icon: experience.icon)
             if let primary {
                 card(primary, prominent: primary.kind == .create)
+            }
+            Button {
+                model.chooseRecordToImport()
+            } label: {
+                Label("Import Record…", systemImage: "square.and.arrow.down")
             }
             WorkbenchTwoColumnCards {
                 ForEach(Array(experience.home.cards.dropFirst()), id: \.id) { action in card(action) }

@@ -144,7 +144,7 @@ enum ManagedAppStoreError: LocalizedError, Equatable {
         case .missingApp: return String(localized: "This App is no longer installed.")
         case .incompatibleUpdate: return String(localized: "This App update cannot retain all existing App Records and Workspaces.")
         case .invalidRecord: return String(localized: "The App Record does not match the installed App and Workspace.")
-        case .duplicateRecord: return String(localized: "An App Record with this identifier already exists.")
+        case .duplicateRecord: return String(localized: "This Record is already in the App. Open it from a Workspace list.")
         case .missingRecord: return String(localized: "The App Record could not be found.")
         case .duplicateReference: return String(localized: "This managed App already assigned that reference to a different Record.")
         case .referenceLimit: return String(localized: "This managed App has reached its reference number limit.")

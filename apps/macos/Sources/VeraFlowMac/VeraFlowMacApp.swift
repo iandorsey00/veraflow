@@ -102,6 +102,8 @@ struct VeraFlowMacApp: App {
                         .keyboardShortcut("s")
                         .disabled(model.form == nil)
                 } else {
+                    Button("Import Record…") { managed.chooseRecordToImport() }
+                        .disabled(managed.app == nil)
                     Button("Export Record…", action: managed.exportRecord)
                         .disabled(managed.form == nil)
                 }
