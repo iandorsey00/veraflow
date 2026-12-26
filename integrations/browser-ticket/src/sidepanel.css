@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light dark;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 40rem;
+  margin: auto;
+  padding: 1rem;
+}
+h1 {
+  font-size: 1.35rem;
+  margin: 0 0 0.5rem;
+}
+h2 {
+  font-size: 1.1rem;
+}
+section,
+details {
+  margin-top: 1rem;
+  border-top: 1px solid GrayText;
+  padding-top: 0.5rem;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 0.65rem 0 0.25rem;
+}
+label.check {
+  font-weight: 400;
+}
+input[type="text"],
+textarea,
+select {
+  box-sizing: border-box;
+  font: inherit;
+  width: 100%;
+}
+button {
+  font: inherit;
+  padding: 0.25rem 0.5rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#status,
+#model {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+pre {
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[hidden] {
+  display: none !important;
+}

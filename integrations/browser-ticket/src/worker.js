@@ -1,0 +1,576 @@
+import {
+  closeNative,
+  initializeNative,
+  nativeCall,
+  nativeEnabled,
+  pairNative,
+} from "./native-link.js";
+import profile, { choiceKeys, fitsProfile, textKeys } from "./profile.js";
+import { withRoutingDefaults } from "./routing.js";
+import {
+  multilineTicketKeys,
+  validateTicketObservation,
+  sameTicketBinding,
+  ticketBindingCurrent,
+  validateTicketDraft,
+} from "ticket-contract";
+
+const storage = chrome.storage.session;
+const markerKey = (windowId) => `ticket-window-${windowId}`;
+const draftKey = (tabId) => `ticket-draft-${tabId}`;
+const panels = new Set();
+const running = new Map();
+
+let pollingNative = false;
+
+function nativeContext(armed, draft, operationId) {
+  return {
+    requestId: draft.binding.requestId,
+    document: armed.binding.documentId,
+    operationId,
+  };
+}
+
+async function pollNative() {
+  if (!nativeEnabled || !panels.size || pollingNative) return;
+  pollingNative = true;
+  try {
+    const eligible = (
+      await Promise.all(
+        [...panels].map(async (panel) => ({
+          panel,
+          binding: panel.fileMode ? null : await active(panel),
+        })),
+      )
+    ).filter(({ binding }) => binding);
+    const selected = eligible.length === 1 ? eligible[0] : undefined;
+    if (!(await initializeNative())) {
+      for (const panel of panels)
+        send(panel, { type: "native-state", status: "pairing_required" });
+      return;
+    }
+    const response = await nativeCall({
+      type: "poll",
+      targetId: profile.id,
+      document: selected?.binding.documentId ?? null,
+    });
+    for (const panel of panels)
+      send(panel, { type: "native-state", status: response.status });
+    if (
+      ["desktop_unavailable", "pairing_required", "wrong_target"].includes(
+        response.status,
+      )
+    ) {
+      for (const panel of panels) if (panel.armed?.native) disarm(panel);
+      return;
+    }
+    if (!selected || selected.panel.closed || selected.panel.fileMode) return;
+    const { panel, binding } = selected;
+    if (running.has(binding.tabId)) return;
+    if (response.status !== "draft_available") {
+      if (panel.armed?.native) disarm(panel);
+      return;
+    }
+    const draft = checkedDraft(response.draft);
+    const canApply = response.canApply === true;
+    if (
+      panel.armed?.native &&
+      panel.armed.binding.documentId === binding.documentId &&
+      sameTicketBinding(panel.armed.draftBinding, draft.binding) &&
+      panel.armed.native.canApply === canApply
+    )
+      return;
+    disarm(panel);
+    send(panel, { type: "native-draft", draft, canApply });
+    await arm(panel, binding, draft.binding, panel.generation, {
+      draft,
+      canApply,
+    });
+  } finally {
+    pollingNative = false;
+  }
+}
+function wakeNative() {
+  void pollNative().catch(() => {});
+}
+if (nativeEnabled) setInterval(wakeNative, 500);
+
+async function stored(key) {
+  return (await storage.get(key))[key];
+}
+function send(panel, message) {
+  try {
+    if (!panel.closed) panel.port.postMessage(message);
+  } catch {
+    // The port can close between the state check and delivery.
+  }
+}
+function targeted(binding, func, args = []) {
+  return chrome.scripting
+    .executeScript({
+      target: { tabId: binding.tabId, documentIds: [binding.documentId] },
+      func,
+      args,
+    })
+    .then(([entry]) => entry?.result);
+}
+function setup(binding, action, token) {
+  return targeted(
+    binding,
+    (request) => globalThis.veraflowTicketSetup?.(request),
+    [{ action, token, expectedUrl: profile.url, profile }],
+  );
+}
+
+export async function capture(tab) {
+  if (!Number.isInteger(tab.windowId) || !Number.isInteger(tab.id)) return;
+  const key = markerKey(tab.windowId);
+  if (tab.url !== profile.url || !tab.active) {
+    await storage.remove(key);
+  } else {
+    try {
+      const [entry] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, frameIds: [0] },
+        files: ["page.js"],
+      });
+      const binding = {
+        tabId: tab.id,
+        documentId: entry.documentId,
+        windowId: tab.windowId,
+      };
+      if (
+        !binding.documentId ||
+        (await setup(binding, "probe"))?.status !== "available"
+      )
+        throw Error("unavailable");
+      await storage.set({ [key]: binding });
+    } catch {
+      await storage.remove(key);
+    }
+  }
+  for (const panel of panels) {
+    if (panel.windowId !== tab.windowId) continue;
+    disarm(panel);
+    void refresh(panel).catch(() =>
+      send(panel, { type: "state", connected: false }),
+    );
+  }
+  wakeNative();
+}
+
+chrome.action.onClicked.addListener((tab) => {
+  // Open during the toolbar gesture. The asynchronous probe only binds the exact profile document.
+  if (Number.isInteger(tab.windowId))
+    void chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  void capture(tab).catch(() => {});
+});
+
+async function active(panel) {
+  if (panel.closed || !Number.isInteger(panel.windowId)) return;
+  const binding = await stored(markerKey(panel.windowId));
+  if (!binding) return;
+  const tab = await chrome.tabs.get(binding.tabId).catch(() => null);
+  if (
+    tab?.active &&
+    tab.url === profile.url &&
+    tab.windowId === binding.windowId
+  )
+    return binding;
+}
+
+async function refresh(panel) {
+  const binding = await active(panel);
+  const state = binding ? await stored(draftKey(binding.tabId)) : undefined;
+  send(panel, {
+    type: "state",
+    connected: !!binding,
+    data: state && state.documentId === binding?.documentId ? state : null,
+  });
+}
+
+function disarm(panel) {
+  panel.generation++;
+  panel.waiting?.finish(null);
+  const armed = panel.armed;
+  panel.armed = undefined;
+  panel.cancelOperation?.();
+  if (armed) void setup(armed.binding, "remove", armed.token).catch(() => {});
+}
+
+function checkedDraft(value) {
+  const draft = validateTicketDraft(value);
+  if (!ticketBindingCurrent(draft.binding) || !fitsProfile(draft))
+    throw Error("draft_profile_mismatch");
+  return { ...draft, fields: withRoutingDefaults(profile, draft.fields) };
+}
+
+async function saveDraft(panel, message, binding) {
+  const draft = checkedDraft(message.draft);
+  const key = draftKey(binding.tabId);
+  const previous = await stored(key);
+  if (
+    panel.closed ||
+    running.has(binding.tabId) ||
+    (await active(panel))?.documentId !== binding.documentId ||
+    panel.latestDraft !== message
+  )
+    return;
+  const same =
+    previous?.documentId === binding.documentId &&
+    sameTicketBinding(previous.draft.binding, draft.binding) &&
+    JSON.stringify(previous.draft.fields) === JSON.stringify(draft.fields);
+  if (!same) {
+    await storage.set({ [key]: { documentId: binding.documentId, draft } });
+  }
+}
+
+async function arm(panel, binding, draftBinding, generation, native) {
+  if (
+    panel.armed ||
+    panel.arming === generation ||
+    generation !== panel.generation
+  )
+    return;
+  panel.arming = generation;
+  const token = crypto.randomUUID();
+  let result;
+  try {
+    result = await setup(
+      binding,
+      native?.canApply === false ? "bind-readback" : "install",
+      token,
+    );
+  } finally {
+    if (panel.arming === generation) panel.arming = undefined;
+  }
+  if (result?.status !== "control_ready") {
+    send(panel, {
+      type: "status",
+      status: result?.status ?? "ticket_dialog_not_identified",
+    });
+    return;
+  }
+  if (generation !== panel.generation || panel.closed) {
+    await setup(binding, "remove", token);
+    return;
+  }
+  panel.armed = { binding, token, draftBinding, native };
+  send(panel, {
+    type: "status",
+    status: native?.canApply === false ? "readback_only" : "ready_to_apply",
+    armed: true,
+  });
+}
+
+function snapshot(panel, operationId) {
+  return new Promise((resolve) => {
+    const finish = (value) => {
+      if (panel.waiting?.id !== operationId) return;
+      clearTimeout(timer);
+      panel.waiting = undefined;
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), 2500);
+    panel.waiting = { id: operationId, finish };
+    send(panel, { type: "snapshot-request", operationId });
+  });
+}
+
+function executePage(panel, armed, draft, action) {
+  return new Promise((resolve) => {
+    const port = chrome.tabs.connect(armed.binding.tabId, {
+      name: "veraflow-ticket-operation",
+      documentId: armed.binding.documentId,
+    });
+    const finish = (value) => {
+      clearTimeout(timer);
+      panel.cancelOperation = undefined;
+      port.disconnect();
+      resolve(value);
+    };
+    const stopped = () =>
+      finish({ report: { status: "interrupted_inspect_ticket" } });
+    const timer = setTimeout(stopped, 45_000);
+    panel.cancelOperation = stopped;
+    port.onDisconnect.addListener(stopped);
+    port.onMessage.addListener(finish);
+    port.postMessage({
+      token: armed.token,
+      draft,
+      action,
+      textKeys,
+      choiceKeys,
+      multilineKeys: [...multilineTicketKeys],
+    });
+  });
+}
+
+async function operate(panel, armed, action) {
+  const { binding } = armed;
+  if (running.has(binding.tabId)) return { status: "operation_in_progress" };
+  const operationId = crypto.randomUUID();
+  running.set(binding.tabId, operationId);
+  let status = "interrupted_inspect_ticket";
+  let nativeClaim;
+  let nativeCompleted = false;
+  let keepClaim;
+  try {
+    const data = await snapshot(panel, operationId);
+    if (data?.authorized !== true || panel.armed !== armed) {
+      status = "live_panel_required";
+      return { status };
+    }
+    const draft = checkedDraft(armed.native?.draft ?? data.draft);
+    if (!sameTicketBinding(draft.binding, armed.draftBinding))
+      return { status };
+    const current = await active(panel);
+    if (current?.documentId !== binding.documentId || panel.armed !== armed) {
+      status = "control_not_authorized";
+      return { status };
+    }
+    if (armed.native) {
+      if (!armed.native.canApply && action === "apply")
+        return { status: "readback_only" };
+      const claim = nativeContext(armed, draft, operationId);
+      const answer = await nativeCall({
+        type: "claim",
+        ...claim,
+        readOnly: action === "readback",
+      });
+      if (answer.status !== "claimed") {
+        status = "native_claim_rejected";
+        disarm(panel);
+        return { status };
+      }
+      nativeClaim = claim;
+      if (
+        panel.armed !== armed ||
+        (await active(panel))?.documentId !== binding.documentId
+      )
+        return { status };
+      let checking = false;
+      keepClaim = setInterval(async () => {
+        if (checking || panel.armed !== armed) return;
+        checking = true;
+        try {
+          const answer = await nativeCall({ type: "check", ...claim });
+          if (answer.status !== "claimed" && panel.armed === armed)
+            disarm(panel);
+        } finally {
+          checking = false;
+        }
+      }, 175);
+    }
+    const key = draftKey(binding.tabId);
+    await storage.set({ [key]: { documentId: binding.documentId, draft } });
+    if (panel.armed !== armed) return { status };
+    const { report, localSalesModel } = await executePage(
+      panel,
+      armed,
+      draft,
+      action,
+    );
+    clearInterval(keepClaim);
+    status = report.status;
+    let observation;
+    if (status === "sales_model_observed" && panel.armed === armed) {
+      observation = validateTicketObservation({
+        format: "veraflow-ticket-observation",
+        version: 1,
+        binding: draft.binding,
+        operationId,
+        source: "visible-ticket-field",
+        observedAt: Date.now(),
+        salesModel: localSalesModel,
+      });
+    }
+    if (
+      (await active(panel))?.documentId === binding.documentId &&
+      panel.armed === armed
+    ) {
+      const result = {
+        documentId: binding.documentId,
+        draft,
+        report,
+        observation,
+      };
+      await storage.set({ [key]: result });
+      let returned = false;
+      if (observation && nativeClaim) {
+        const message = {
+          type: "return",
+          document: nativeClaim.document,
+          observation,
+        };
+        let answer = await nativeCall(message);
+        if (answer.status === "desktop_unavailable" && panel.armed === armed)
+          answer = await nativeCall(message);
+        returned = answer.status === "received";
+        nativeCompleted = returned;
+        if (!returned) status = "native_readback_fallback";
+      }
+      send(panel, { type: "result", report, observation, returned });
+    }
+  } catch {
+    status = "interrupted_inspect_ticket";
+  } finally {
+    clearInterval(keepClaim);
+    if (nativeClaim && !nativeCompleted)
+      void nativeCall({ type: "stop", ...nativeClaim });
+    if (armed.native && panel.armed === armed) disarm(panel);
+    running.delete(binding.tabId);
+    send(panel, { type: "finished", operationId, status });
+  }
+  return { status };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (
+    message?.type !== "trusted_ticket_apply_click" ||
+    sender.id !== chrome.runtime.id ||
+    sender.frameId !== 0 ||
+    sender.url !== profile.url ||
+    !sender.documentId
+  )
+    return false;
+  const panel = [...panels].find(
+    ({ armed }) =>
+      armed?.token === message.token &&
+      armed.binding.tabId === sender.tab?.id &&
+      armed.binding.documentId === sender.documentId,
+  );
+  if (!panel) {
+    respond({ status: "control_not_authorized" });
+    return false;
+  }
+  operate(panel, panel.armed, "apply").then(respond, () =>
+    respond({ status: "interrupted_inspect_ticket" }),
+  );
+  return true;
+});
+
+async function onPanelMessage(panel, message) {
+  if (message.type === "connect" && Number.isInteger(message.windowId)) {
+    panel.windowId = message.windowId;
+    for (const other of panels) {
+      if (other !== panel && other.windowId === panel.windowId) {
+        disarm(other);
+        other.port.disconnect();
+      }
+    }
+    await refresh(panel);
+    return wakeNative();
+  }
+  if (message.type === "native-pair" && nativeEnabled) {
+    const status = await pairNative(message.code);
+    send(panel, { type: "native-state", status });
+    return wakeNative();
+  }
+  if (message.type === "native-use" && nativeEnabled) {
+    panel.fileMode = false;
+    disarm(panel);
+    return wakeNative();
+  }
+  if (message.type === "snapshot") {
+    if (panel.waiting?.id === message.operationId)
+      panel.waiting.finish(message);
+    return;
+  }
+  if (message.type === "disarm") return disarm(panel);
+  const generation = panel.generation;
+  if (message.type === "draft") {
+    panel.fileMode = true;
+    panel.latestDraft = message;
+  }
+  const binding = await active(panel);
+  if (!binding) return send(panel, { type: "state", connected: false });
+  switch (message.type) {
+    case "draft":
+      return saveDraft(panel, message, binding);
+    case "arm":
+      return arm(
+        panel,
+        binding,
+        checkedDraft(message.draft).binding,
+        generation,
+      );
+    case "readback":
+      if (panel.armed?.binding.documentId === binding.documentId)
+        return operate(panel, panel.armed, "readback");
+      return;
+    case "scan":
+      return send(panel, {
+        type: "scan",
+        report: await setup(binding, "scan"),
+      });
+    case "clear":
+      panel.fileMode = true;
+      panel.latestDraft = undefined;
+      disarm(panel);
+      await storage.remove(draftKey(binding.tabId));
+      return refresh(panel);
+  }
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (
+    port.name !== "veraflow-ticket-panel" ||
+    port.sender?.id !== chrome.runtime.id ||
+    port.sender.url !== chrome.runtime.getURL("sidepanel.html")
+  )
+    return;
+  const panel = { port, generation: 0, closed: false };
+  panels.add(panel);
+  port.onMessage.addListener((message) => {
+    void onPanelMessage(panel, message).catch(() =>
+      send(panel, {
+        type: "status",
+        status:
+          message.type === "draft" || message.type === "arm"
+            ? "draft_profile_mismatch"
+            : "interrupted_inspect_ticket",
+      }),
+    );
+  });
+  port.onDisconnect.addListener(() => {
+    panel.closed = true;
+    panels.delete(panel);
+    disarm(panel);
+    if (!panels.size && nativeEnabled) closeNative();
+  });
+});
+
+async function forgetTab(tabId, windowId) {
+  for (const panel of panels) {
+    if (panel.armed?.binding.tabId === tabId) disarm(panel);
+  }
+  const key = markerKey(windowId);
+  if ((await stored(key))?.tabId === tabId) {
+    await storage.remove([key, draftKey(tabId)]);
+    for (const panel of panels) {
+      if (panel.windowId === windowId) await refresh(panel);
+    }
+  } else {
+    await storage.remove(draftKey(tabId));
+  }
+}
+
+chrome.tabs.onRemoved.addListener((tabId, info) => {
+  void forgetTab(tabId, info.windowId).catch(() => {});
+});
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status === "loading" || change.url)
+    void forgetTab(tabId, tab.windowId).catch(() => {});
+});
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  for (const panel of panels) {
+    if (
+      panel.windowId === windowId &&
+      panel.armed &&
+      panel.armed.binding.tabId !== tabId
+    ) {
+      disarm(panel);
+      send(panel, { type: "status", status: "tab_changed", armed: false });
+    }
+  }
+});

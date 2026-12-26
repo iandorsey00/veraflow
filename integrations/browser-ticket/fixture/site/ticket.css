@@ -1,0 +1,55 @@
+:root {
+  font:
+    16px system-ui,
+    sans-serif;
+}
+body {
+  margin: 1.5rem;
+}
+main {
+  max-width: 42rem;
+  margin: auto;
+}
+#controls {
+  display: grid;
+  grid-template-columns: 10rem minmax(14rem, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+input,
+textarea,
+select {
+  box-sizing: border-box;
+  min-height: 1.75rem;
+  font: inherit;
+  width: 100%;
+}
+.ant-select {
+  position: relative;
+}
+.ant-select-content {
+  min-height: 1.25rem;
+  pointer-events: none;
+}
+.ant-select-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+.ant-select-selector {
+  border: 1px solid gray;
+  min-height: 1.5rem;
+  padding: 0.25rem;
+}
+.ant-select-dropdown {
+  position: absolute;
+  z-index: 1;
+  background: white;
+  border: 1px solid gray;
+  width: 100%;
+}
+[role="option"] {
+  padding: 0.3rem;
+  cursor: pointer;
+}

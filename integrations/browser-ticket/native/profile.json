@@ -1,0 +1,92 @@
+{
+  "id": "fixture-native-ticket-v1",
+  "kind": "fixture",
+  "url": "http://127.0.0.1:4176/ticket.html",
+  "dialogTitle": "New support request",
+  "identity": ["customerName", "ticketSource", "serviceType"],
+  "labels": {
+    "customerName": "Contact name",
+    "customerPhone": "Contact phone",
+    "customerEmail": "Contact email",
+    "companyName": "Organization",
+    "customerAddress": "Contact address",
+    "remark": "Internal note",
+    "shippingName": "Ship to",
+    "shippingCompany": "Shipping organization",
+    "shippingPhone": "Shipping phone",
+    "shippingEmail": "Shipping email",
+    "zipCode": "Postal code",
+    "shippingAddress": "Shipping address",
+    "problemDescription": "Reported issue",
+    "ticketSource": "Channel",
+    "brand": "Manufacturer",
+    "serviceType": "Request category",
+    "serviceMode": "Support option",
+    "serialNumber": "Unit serial",
+    "salesModel": "Sales Model",
+    "productModel": "Product Model",
+    "region": "Customer region",
+    "country": "Customer country",
+    "customerState": "Customer subdivision",
+    "assignee": "Assigned specialist",
+    "shippingState": "Shipping subdivision"
+  },
+  "options": {
+    "ticketSource": ["Voice", "Message"],
+    "brand": ["Juniper Labs"],
+    "serviceType": ["Assistance", "Enquiry"],
+    "serviceMode": ["General support", "Product information"],
+    "region": ["Northern zone"],
+    "country": ["Fictional United States", "Fictional Canada"],
+    "customerState": [
+      "Alabama (AL)",
+      "Alaska (AK)",
+      "Arizona (AZ)",
+      "California (CA)"
+    ],
+    "assignee": [
+      "Ada.Example",
+      "Bea.Example",
+      "Lee.Example",
+      "Robin.Example",
+      "Taylor.Example"
+    ]
+  },
+  "modes": {
+    "Assistance": ["General support"],
+    "Enquiry": ["Product information"]
+  },
+  "inventory": {
+    "serialNumber": {
+      "section": "detail",
+      "required": true
+    },
+    "salesModel": {
+      "section": "detail"
+    },
+    "productModel": {
+      "section": "detail"
+    },
+    "shippingState": {
+      "section": "shipping"
+    }
+  },
+  "routing": {
+    "defaultRegion": "Northern zone",
+    "defaultCountry": "Fictional United States",
+    "searchable": ["country", "customerState", "assignee"],
+    "countries": {
+      "Fictional United States": {
+        "state": "select",
+        "assignment": "select",
+        "assignee": "Robin.Example",
+        "assignees": ["Robin.Example", "Lee.Example"]
+      },
+      "Fictional Canada": {
+        "state": "disabled",
+        "assignment": "automatic",
+        "assignee": "Taylor.Example"
+      }
+    }
+  }
+}

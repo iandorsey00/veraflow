@@ -1,0 +1,339 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect } from "@playwright/test";
+import { build } from "esbuild";
+import { chromium } from "playwright";
+import { registerDevelopmentHost } from "../native/register-macos.mjs";
+import { serveFixture } from "../serve.mjs";
+
+const here = fileURLToPath(new URL("../", import.meta.url));
+const root = resolve(here, "../..");
+const fixtureProfile = resolve(here, "native/profile.json");
+const fixtureURL = "http://127.0.0.1:4176/ticket.html";
+const maxFrame = 192 * 1024;
+
+function brokerClient(executable, credentials, env) {
+  const child = spawn(executable, [credentials], {
+    env,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const output = child.stdout[Symbol.asyncIterator]();
+  let failure;
+  let buffer = Buffer.alloc(0);
+  let seq = 0;
+  child.on("error", (error) => {
+    failure = error;
+  });
+  child.stdin.on("error", (error) => {
+    failure = error;
+  });
+
+  async function readBytes(size) {
+    while (buffer.length < size) {
+      const { done, value } = await output.next();
+      if (done)
+        throw failure ?? Error("Fixture broker closed its control pipe.");
+      buffer = Buffer.concat([buffer, value]);
+    }
+    const frame = buffer.subarray(0, size);
+    buffer = buffer.subarray(size);
+    return frame;
+  }
+  async function send(command) {
+    const request = ++seq;
+    const body = Buffer.from(
+      JSON.stringify({ version: 1, seq: request, command }),
+    );
+    const header = Buffer.alloc(4);
+    header.writeUInt32LE(body.length);
+    child.stdin.write(Buffer.concat([header, body]));
+    const size = (await readBytes(4)).readUInt32LE();
+    assert.ok(size > 0 && size <= maxFrame, "valid control frame size");
+    const reply = JSON.parse(await readBytes(size));
+    assert.equal(reply.version, 1);
+    assert.equal(reply.seq, request);
+    assert.equal(reply.status, "ok", "fixture broker command succeeded");
+    return reply;
+  }
+  return {
+    async call(type, fields = {}) {
+      let timer;
+      try {
+        return await Promise.race([
+          send({ type, ...fields }),
+          new Promise((_, reject) => {
+            timer = setTimeout(
+              () => reject(Error("Fixture broker did not respond.")),
+              4_000,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async close() {
+      if (child.exitCode !== null || child.signalCode !== null || !child.pid)
+        return;
+      const completion = once(child, "exit");
+      child.stdin.end();
+      const timer = setTimeout(() => child.kill("SIGKILL"), 2_000);
+      try {
+        await completion;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+
+async function buildTestExtension(extension) {
+  execFileSync(
+    process.execPath,
+    [resolve(here, "build.mjs"), root, extension, fixtureProfile],
+    {
+      cwd: root,
+      stdio: "inherit",
+    },
+  );
+  await build({
+    entryPoints: [resolve(here, "tests/worker-entry.js")],
+    alias: {
+      "ticket-contract": resolve(root, "src/core/ticket-contract.ts"),
+      "ticket-profile": fixtureProfile,
+    },
+    bundle: true,
+    outfile: resolve(extension, "worker.js"),
+    format: "iife",
+    target: "chrome116",
+  });
+  const manifestPath = resolve(extension, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  assert.deepEqual(manifest.permissions, [
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel",
+  ]);
+  assert.deepEqual(manifest.optional_permissions, ["nativeMessaging"]);
+  assert.equal(manifest.host_permissions, undefined);
+  // Only the temporary CI extension supplies permissions and toolbar capture.
+  // The packaged extension still asks for its normal permission in the panel.
+  delete manifest.optional_permissions;
+  await writeFile(
+    manifestPath,
+    JSON.stringify({
+      ...manifest,
+      permissions: [...manifest.permissions, "nativeMessaging"],
+      host_permissions: ["http://127.0.0.1/*"],
+    }),
+  );
+}
+
+function fixtureDraft(route) {
+  const usa = route === "usa";
+  return {
+    format: "veraflow-ticket-draft",
+    version: 1,
+    binding: {
+      caseId: randomUUID(),
+      detailId: randomUUID(),
+      requestId: randomUUID(),
+      targetId: "fixture-native-ticket-v1",
+      serial: usa ? "DEMO-0147" : "DEMO-CA-0228",
+      issuedAt: Date.now(),
+    },
+    fields: {
+      customerName: usa ? "Ari US Fixture" : "Sam Canada Fixture",
+      problemDescription: "Fictional readback rehearsal",
+      ticketSource: "Voice",
+      brand: "Juniper Labs",
+      serviceType: "Assistance",
+      serviceMode: "General support",
+      region: "Northern zone",
+      country: usa ? "Fictional United States" : "Fictional Canada",
+      ...(usa
+        ? { customerState: "California (CA)", assignee: "Robin.Example" }
+        : {}),
+    },
+  };
+}
+
+async function main(app) {
+  const resources = resolve(await realpath(app), "Contents/MacOS");
+  const scratch = await mkdtemp(join(await realpath(tmpdir()), "vf-swift-"));
+  const browserProfile = resolve(scratch, "chrome-native-swift-acceptance");
+  const extension = resolve(scratch, "extension");
+  const env = {
+    ...process.env,
+    VERAFLOW_TICKET_DEV_RUNTIME: resolve(scratch, "runtime"),
+  };
+  let server, registration, broker, context;
+  try {
+    await buildTestExtension(extension);
+    registration = await registerDevelopmentHost(
+      browserProfile,
+      resolve(resources, "veraflow-ticket-host"),
+    );
+    server = serveFixture(resolve(extension, "fixture"));
+    server.listen(4176, "127.0.0.1");
+    await once(server, "listening");
+    broker = brokerClient(
+      resolve(resources, "veraflow-ticket-broker"),
+      resolve(scratch, "credentials"),
+      env,
+    );
+
+    context = await chromium.launchPersistentContext(browserProfile, {
+      channel: "chromium",
+      headless: true,
+      env,
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        "--disable-background-networking",
+        "--disable-sync",
+      ],
+    });
+    const unexpected = [];
+    await context.route(/^https?:\/\//u, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === new URL(fixtureURL).origin) return route.continue();
+      unexpected.push(url.origin);
+      await route.abort();
+    });
+    const worker =
+      context.serviceWorkers()[0] ??
+      (await context.waitForEvent("serviceworker", { timeout: 20_000 }));
+    const panel = await context.newPage();
+    let downloads = 0;
+    panel.on("download", () => downloads++);
+    await panel.goto(new URL("/sidepanel.html", worker.url()).href);
+    const ticket = await context.newPage();
+
+    async function bindTicket() {
+      await ticket.goto(fixtureURL);
+      await ticket.bringToFront();
+      await worker.evaluate(() => globalThis.captureFixtureTab());
+      await expect(panel.locator("#connection")).toHaveText(
+        "Connected to the fictional ticket fixture.",
+      );
+    }
+
+    await bindTicket();
+    await expect(panel.locator("#native-code")).toBeVisible();
+    const { code } = await broker.call("pair");
+    assert.match(code, /^[a-f0-9]{12}$/u);
+    await panel.locator("#native-code").fill(code);
+    await panel.locator("#native-pair").click();
+    await ticket.bringToFront();
+    await worker.evaluate(() => globalThis.captureFixtureTab());
+    await expect
+      .poll(async () => (await broker.call("status")).view.connected)
+      .toBe(true);
+
+    const apply = ticket.locator("[data-veraflow-ticket-apply]");
+    const withdrawn = fixtureDraft("usa");
+    await broker.call("publish", { draft: withdrawn });
+    await expect(apply).toBeVisible({ timeout: 12_000 });
+    await broker.call("revoke", { requestId: withdrawn.binding.requestId });
+    await expect(apply).toHaveCount(0);
+    await expect(ticket.locator("#serial")).toHaveValue("");
+
+    for (const route of ["usa", "canada"]) {
+      if (route === "canada") await bindTicket();
+      const draft = fixtureDraft(route);
+      const usa = route === "usa";
+      const expectedModel = usa ? "Juniper J-42" : "Juniper C-28";
+      await expect
+        .poll(async () => (await broker.call("status")).view.connected)
+        .toBe(true);
+      await broker.call("publish", { draft });
+      await expect(apply).toBeVisible({ timeout: 12_000 });
+      await expect(panel.locator("#serial")).toHaveText(draft.binding.serial);
+      await expect(panel.locator("#file-authorization")).toBeHidden();
+      await ticket.bringToFront();
+      const box = await apply.boundingBox();
+      assert.ok(box);
+      // A trusted pointer gesture enters the existing Apply control’s closed shadow root.
+      await ticket.mouse.click(box.x + box.width / 2, box.y + 53);
+      await expect(panel.locator("#model")).toHaveText(expectedModel, {
+        timeout: 22_000,
+      });
+      await expect
+        .poll(async () => (await broker.call("status")).view.requestId)
+        .toBe(draft.binding.requestId);
+      const { observation } = (await broker.call("status")).view;
+      assert.equal(observation.format, "veraflow-ticket-observation");
+      assert.deepEqual(observation.binding, draft.binding);
+      assert.equal(observation.salesModel, expectedModel);
+      assert.equal(observation.source, "visible-ticket-field");
+      const report = JSON.parse(await panel.locator("#report").textContent());
+      assert.equal(report.status, "sales_model_observed");
+      assert.equal(report.serial.trustedApplyClick, true);
+      assert.equal(report.serial.focusDepartures, 1);
+      assert.equal(report.submitted, false);
+      assert.equal(report.networkRequestsByExtension, false);
+      await expect(
+        ticket.locator("#country .ant-select-content-value"),
+      ).toHaveText(draft.fields.country);
+      await expect(
+        ticket.locator("#assignee .ant-select-content-value"),
+      ).toHaveText(usa ? "Robin.Example" : "Taylor.Example");
+      if (usa) {
+        await expect(
+          ticket.locator("#state .ant-select-content-value"),
+        ).toHaveText("California (CA)");
+      } else {
+        await expect(ticket.locator("#state-input")).toBeDisabled();
+      }
+      await expect(ticket.locator("#ship-state-input")).toBeDisabled();
+      assert.deepEqual(await ticket.evaluate(() => window.fixtureMetrics), {
+        serialFocus: 1,
+        serialInput: 1,
+        serialChange: 1,
+        serialBlur: 1,
+        trustedBlur: 1,
+        lookups: 1,
+        submissions: 0,
+        selections: [
+          "channel",
+          "brand",
+          "type",
+          "mode",
+          "region",
+          "country",
+          ...(usa ? ["state", "assignee"] : []),
+        ],
+      });
+      await broker.call("revoke", { requestId: draft.binding.requestId });
+      console.log(
+        `${usa ? "U.S." : "Canadian"} fixture passed with one trusted serial blur and zero submissions.`,
+      );
+    }
+    assert.equal(downloads, 0);
+    assert.deepEqual(unexpected, []);
+  } finally {
+    try {
+      await Promise.allSettled([
+        context?.close(),
+        broker?.close(),
+        registration?.remove(),
+        server && new Promise((done) => server.close(done)),
+      ]);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+}
+
+const [, , app] = process.argv;
+if (!app || process.platform !== "darwin")
+  throw Error("Supply the built macOS App with its fixture broker and host.");
+await main(app);

@@ -1,0 +1,378 @@
+import { nativeEnabled } from "./native-link.js";
+import profile, { choiceKeys, fitsProfile, textKeys } from "./profile.js";
+import { routeRule, withRoutingDefaults } from "./routing.js";
+import {
+  multilineTicketKeys,
+  ticketBindingCurrent,
+  validateTicketDraft,
+} from "ticket-contract";
+import { loadDraft, saveObservation } from "./file-transfer.js";
+
+const byId = (id) => document.getElementById(id);
+const auth = byId("auth");
+const fields = byId("fields");
+const draftFile = byId("draft");
+let connected = false;
+let armed = false;
+let draft;
+let observation;
+let busy;
+let port;
+let connectedDraft = false;
+let fileMode = false;
+let nativeState = "";
+if (nativeEnabled) {
+  byId("native-connection").hidden = false;
+  byId("file-fallback").append(byId("file-draft-controls"), byId("save"));
+  byId("file-fallback").hidden = false;
+}
+
+const statusMessages = {
+  ready_to_apply: "Apply to Ticket is ready inside the test ticket.",
+  ticket_dialog_not_identified:
+    "A single matching ticket detail could not be identified. Reopen the test ticket or check Diagnostics.",
+  draft_profile_mismatch:
+    "The draft is expired or contains a field or option outside this test profile.",
+  preview_blocked:
+    "The form check blocked Apply. Open Diagnostics for field statuses.",
+  partial_stop_inspect_ticket:
+    "Apply stopped. Review the ticket and the field results in Diagnostics.",
+  sales_model_observed: "Sales Model observed.",
+  sales_model_not_observed_before_timeout:
+    "The model did not appear before timeout. Inspect the ticket. Read existing model checks again without changing fields.",
+  readback_blocked:
+    "Readback requires the exact serial already present in the ticket.",
+  serial_readback_mismatch:
+    "The ticket serial changed during readback. Inspect the ticket.",
+  interrupted_inspect_ticket:
+    "The operation was interrupted. Inspect the ticket before continuing.",
+  live_panel_required: "Authorize the current draft in the open side panel.",
+  control_not_authorized: "Reconnect the active ticket using the toolbar icon.",
+  native_readback_fallback:
+    "Sales Model observed. Reconnect VeraFlow or save a readback file.",
+  native_claim_rejected:
+    "This Chrome draft was withdrawn or is no longer available.",
+  readback_only:
+    "Inspect the ticket, then use Read existing model to check it.",
+  tab_changed:
+    "The active tab changed. Return to the test ticket and reconnect using the toolbar icon.",
+};
+const showStatus = (code) => {
+  byId("status").textContent =
+    statusMessages[code] ?? "Inspect the ticket and check Diagnostics.";
+};
+function send(message) {
+  try {
+    port?.postMessage(message);
+  } catch {
+    showStatus("control_not_authorized");
+  }
+}
+function showResult(report, value, returned = false) {
+  observation = value;
+  byId("observed").hidden = !observation;
+  byId("model").textContent = observation?.salesModel ?? "";
+  byId("report").textContent = report ? JSON.stringify(report, null, 2) : "";
+  byId("observed-help").textContent = returned
+    ? "Sent to VeraFlow for Mac. Confirm it in the original case."
+    : "Compare the model with the ticket, then import the readback into the original VeraFlow case to confirm it.";
+}
+function updateControls() {
+  draftFile.disabled = !connected || !!busy;
+  byId("case").hidden = !draft;
+  byId("scan").disabled = !connected || !!busy;
+  byId("clear").disabled = !!busy;
+  auth.disabled = !connected || !draft || connectedDraft;
+  byId("file-authorization").hidden = connectedDraft;
+  byId("native-use").hidden = !nativeEnabled || !fileMode;
+  byId("read").disabled = !armed || !!busy || !(connectedDraft || auth.checked);
+  byId("save").hidden = !observation;
+  for (const input of fields.querySelectorAll("input,textarea,select"))
+    input.disabled = !!busy || connectedDraft;
+}
+function chooseDraft(value) {
+  draft = value && {
+    ...value,
+    fields: withRoutingDefaults(profile, value.fields),
+  };
+  fields.replaceChildren();
+  byId("serial").textContent = draft?.binding.serial ?? "";
+  if (!draft) return;
+  const rule = routeRule(profile, draft.fields.country);
+  for (const key of [...textKeys, ...choiceKeys]) {
+    if (
+      !Object.hasOwn(draft.fields, key) &&
+      !(rule?.state === "select" && key === "customerState")
+    )
+      continue;
+    const choices =
+      key === "assignee" && rule?.assignment === "select"
+        ? (rule.assignees ?? [rule.assignee])
+        : profile.options[key];
+    const input = document.createElement(
+      choices ? "select" : multilineTicketKeys.has(key) ? "textarea" : "input",
+    );
+    input.id = `draft-${key}`;
+    if (choices) {
+      if (key === "customerState") input.add(new Option("Choose a state", ""));
+      for (const value of choices) input.add(new Option(value, value));
+    } else if (input.tagName === "INPUT") {
+      input.type = "text";
+      input.maxLength = 500;
+    } else {
+      input.rows = 3;
+      input.maxLength = 8000;
+    }
+    input.value = draft.fields[key] ?? "";
+    const label = document.createElement("label");
+    label.htmlFor = input.id;
+    label.textContent = profile.labels[key];
+    fields.append(label, input);
+  }
+}
+function currentFields() {
+  const values = {};
+  for (const key of [...textKeys, ...choiceKeys]) {
+    const input = byId(`draft-${key}`);
+    if (input?.value.trim()) values[key] = input.value;
+  }
+  return values;
+}
+function currentDraft() {
+  if (!draft) throw Error("invalidTicketExchange");
+  const fields = withRoutingDefaults(profile, currentFields());
+  const candidate = validateTicketDraft({ ...draft, fields });
+  if (!fitsProfile(candidate) || !ticketBindingCurrent(candidate.binding))
+    throw Error("invalidTicketExchange");
+  return candidate;
+}
+
+draftFile.addEventListener("change", async () => {
+  const file = draftFile.files[0];
+  draftFile.value = "";
+  if (!file) return;
+  try {
+    const loaded = await loadDraft(file);
+    if (!fitsProfile(loaded) || !ticketBindingCurrent(loaded.binding))
+      throw Error("invalidTicketExchange");
+    auth.checked = false;
+    armed = false;
+    connectedDraft = false;
+    fileMode = true;
+    send({ type: "disarm" });
+    chooseDraft(loaded);
+    showResult();
+    send({ type: "draft", draft: loaded });
+    byId("status").textContent = "Draft imported. Review and authorize it.";
+    updateControls();
+  } catch {
+    showStatus("draft_profile_mismatch");
+  }
+});
+
+fields.addEventListener("input", (event) => {
+  showResult();
+  try {
+    if (event.target.id === "draft-country" && profile.routing) {
+      const values = currentFields();
+      const rule = routeRule(profile, values.country);
+      if (rule?.state === "disabled") delete values.customerState;
+      if (
+        rule?.assignment === "automatic" ||
+        !(rule?.assignees ?? [rule?.assignee]).includes(values.assignee)
+      )
+        delete values.assignee;
+      chooseDraft({ ...draft, fields: values });
+      byId("draft-country")?.focus();
+    }
+    send({ type: "draft", draft: currentDraft() });
+  } catch {
+    showStatus("draft_profile_mismatch");
+  }
+});
+auth.addEventListener("change", () => {
+  if (!auth.checked) {
+    armed = false;
+    send({ type: "disarm" });
+    byId("status").textContent = "Authorization cleared.";
+  } else {
+    try {
+      send({ type: "arm", draft: currentDraft() });
+    } catch {
+      auth.checked = false;
+      showStatus("draft_profile_mismatch");
+    }
+  }
+  updateControls();
+});
+byId("read").onclick = () => send({ type: "readback" });
+byId("scan").onclick = () => send({ type: "scan" });
+byId("clear").onclick = () => {
+  auth.checked = false;
+  armed = false;
+  chooseDraft();
+  showResult();
+  send({ type: "clear" });
+  updateControls();
+};
+byId("save").onclick = async () => {
+  if (!observation) return;
+  try {
+    if (await saveObservation(observation))
+      byId("status").textContent = "Readback export requested.";
+  } catch {
+    byId("status").textContent = "The readback file could not be saved.";
+  }
+};
+
+byId("native-pair").onclick = async () => {
+  const input = byId("native-code");
+  const code = input.value.trim().toLowerCase();
+  if (!/^[a-f0-9]{12}$/u.test(code)) {
+    byId("native-status").textContent =
+      "Enter the 12-character code shown in VeraFlow.";
+    return;
+  }
+  try {
+    const granted = await chrome.permissions.request({
+      permissions: ["nativeMessaging"],
+    });
+    if (granted) {
+      input.value = "";
+      send({ type: "native-pair", code });
+    }
+  } catch {
+    byId("native-status").textContent =
+      "Chrome could not enable the desktop connection.";
+  }
+};
+byId("native-use").onclick = () => {
+  fileMode = false;
+  connectedDraft = false;
+  auth.checked = false;
+  armed = false;
+  chooseDraft();
+  showResult();
+  send({ type: "native-use" });
+  updateControls();
+};
+
+function nativeStatus(status) {
+  if (nativeState === status) return;
+  nativeState = status;
+  byId("native-pairing").hidden = ![
+    "pairing_required",
+    "invalid_pairing_code",
+  ].includes(status);
+  const labels = {
+    pairing_required: "Pair with VeraFlow for Mac using its pairing code.",
+    paired: "Paired with VeraFlow for Mac.",
+    bind_ticket_tab:
+      "Use the extension toolbar icon in the fictional ticket tab.",
+    connected: "Connected to VeraFlow for Mac.",
+    draft_available: "Reviewed draft received from VeraFlow for Mac.",
+    desktop_unavailable:
+      "Open the VeraFlow for Mac preview to resume the connection.",
+    pairing_unavailable: "VeraFlow could not save this pairing.",
+  };
+  byId("native-status").textContent =
+    labels[status] ?? "Check the VeraFlow for Mac connection.";
+  if (
+    ["desktop_unavailable", "pairing_required", "wrong_target"].includes(
+      status,
+    ) &&
+    connectedDraft
+  ) {
+    armed = false;
+  }
+}
+
+function onMessage(message) {
+  switch (message.type) {
+    case "state":
+      connected = message.connected;
+      connectedDraft = false;
+      auth.checked = false;
+      armed = false;
+      chooseDraft(message.data?.draft);
+      showResult(message.data?.report, message.data?.observation);
+      if (message.data?.report) showStatus(message.data.report.status);
+      byId("connection").textContent = connected
+        ? profile.kind === "fixture"
+          ? "Connected to the fictional ticket fixture."
+          : "Connected to the approved test ticket."
+        : "Open the configured test ticket and click the extension toolbar icon in that tab.";
+      break;
+    case "status":
+      armed = message.armed === true;
+      if (!armed) auth.checked = false;
+      showStatus(message.status);
+      break;
+    case "snapshot-request": {
+      let current;
+      try {
+        current = currentDraft();
+      } catch {
+        showStatus("draft_profile_mismatch");
+      }
+      const authorized =
+        connected &&
+        armed &&
+        !busy &&
+        (connectedDraft || (auth.checked && !!current));
+      if (authorized) {
+        busy = message.operationId;
+        showResult();
+        byId("status").textContent = "Checking the current ticket and draft…";
+      }
+      send({
+        type: "snapshot",
+        operationId: message.operationId,
+        authorized,
+        draft: current,
+      });
+      break;
+    }
+    case "result":
+      showResult(message.report, message.observation, message.returned);
+      break;
+    case "finished":
+      if (busy === message.operationId) busy = undefined;
+      if (connectedDraft) armed = false;
+      showStatus(message.status);
+      break;
+    case "native-state":
+      nativeStatus(message.status);
+      break;
+    case "native-draft":
+      connected = true;
+      connectedDraft = true;
+      auth.checked = false;
+      chooseDraft(message.draft);
+      byId("connection").textContent =
+        "Connected to the fictional ticket fixture.";
+      break;
+    case "scan":
+      byId("report").textContent = JSON.stringify(message.report, null, 2);
+      break;
+  }
+  updateControls();
+}
+
+async function connect() {
+  const window = await chrome.windows.getCurrent();
+  port = chrome.runtime.connect({ name: "veraflow-ticket-panel" });
+  port.onMessage.addListener(onMessage);
+  port.onDisconnect.addListener(() => {
+    port = undefined;
+    busy = undefined;
+    connected = false;
+    armed = false;
+    auth.checked = false;
+    updateControls();
+    showStatus("control_not_authorized");
+    setTimeout(() => void connect().catch(() => {}), 500);
+  });
+  send({ type: "connect", windowId: window.id });
+}
+void connect().catch(() => showStatus("control_not_authorized"));

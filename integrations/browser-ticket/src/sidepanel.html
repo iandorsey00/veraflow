@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VeraFlow Ticket Exchange</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <main>
+      <h1>VeraFlow Ticket Exchange</h1>
+      <p id="connection">
+        Open the ticket fixture, then click the extension toolbar icon in that
+        tab.
+      </p>
+      <section
+        id="native-connection"
+        hidden
+        aria-label="VeraFlow for Mac connection"
+      >
+        <p id="native-status" role="status"></p>
+        <div id="native-pairing" hidden>
+          <label for="native-code">Pairing code from VeraFlow</label>
+          <input
+            id="native-code"
+            type="text"
+            inputmode="text"
+            maxlength="12"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="native-pair" type="button">Pair VeraFlow for Mac</button>
+        </div>
+        <button id="native-use" type="button" hidden>
+          Use connected drafts
+        </button>
+      </section>
+      <div id="file-draft-controls">
+        <label for="draft">Import VeraFlow ticket draft</label>
+        <input
+          type="file"
+          id="draft"
+          accept=".json,application/json"
+          disabled
+        />
+      </div>
+      <section id="case" hidden aria-label="Current draft">
+        <p><strong>Serial number</strong> <span id="serial"></span></p>
+        <div id="fields"></div>
+        <label class="check" id="file-authorization"
+          ><input type="checkbox" id="auth" /> I authorize this draft for the
+          current test ticket.</label
+        >
+        <p>
+          Use <strong>Apply to Ticket</strong> inside the ticket. VeraFlow
+          checks the form and current draft automatically.
+        </p>
+        <div class="actions">
+          <button id="read" type="button" disabled>Read existing model</button>
+          <button id="clear" type="button">Clear draft</button>
+        </div>
+      </section>
+      <p id="status" role="status" aria-live="polite"></p>
+      <section id="observed" hidden>
+        <h2>Observed Sales Model</h2>
+        <p id="model"></p>
+        <p id="observed-help">
+          Compare the model with the ticket, then import the readback into the
+          original VeraFlow case to confirm it.
+        </p>
+        <button id="save" type="button">Save readback file</button>
+      </section>
+      <details id="file-fallback" hidden>
+        <summary>File exchange</summary>
+      </details>
+      <details>
+        <summary>Diagnostics</summary>
+        <button id="scan" type="button" disabled>Scan form structure</button>
+        <pre id="report" tabindex="0"></pre>
+      </details>
+    </main>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

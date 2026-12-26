@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "VeraFlow Ticket Exchange (Development)",
+  "version": "0.1.0",
+  "description": "Apply a reviewed draft and observe its Sales Model in an approved ticket tab.",
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Connect VeraFlow to this ticket tab" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "minimum_chrome_version": "116"
+}
