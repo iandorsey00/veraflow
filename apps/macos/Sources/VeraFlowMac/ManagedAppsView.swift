@@ -743,6 +743,10 @@ private struct WorkbenchIcon: View {
 }
 
 func managedAppArtwork(_ base64: String?, maxPixelSize: Int = 128) -> NSImage? {
+    managedAppArtworkImage(base64, maxPixelSize: maxPixelSize).map { NSImage(cgImage: $0, size: .zero) }
+}
+
+func managedAppArtworkImage(_ base64: String?, maxPixelSize: Int) -> CGImage? {
     guard let base64, base64.utf8.count <= 128 * 1024, let data = Data(base64Encoded: base64),
           let source = CGImageSourceCreateWithData(data as CFData, nil),
           CGImageSourceGetType(source) as String? == UTType.png.identifier,
@@ -753,7 +757,7 @@ func managedAppArtwork(_ base64: String?, maxPixelSize: Int = 128) -> NSImage? {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
           ] as CFDictionary) else { return nil }
-    return NSImage(cgImage: image, size: .zero)
+    return image
 }
 
 private struct WorkbenchPress: ButtonStyle {
