@@ -217,9 +217,16 @@ async function main(app) {
     await panel.goto(new URL("/sidepanel.html", worker.url()).href);
     const ticket = await context.newPage();
 
-    async function bindTicket() {
+    async function bindTicket({ replacingDocument = false } = {}) {
       await ticket.goto(fixtureURL);
       await ticket.bringToFront();
+      if (replacingDocument) {
+        // The broker can still report the previous document until its next poll.
+        // Wait for the old binding to clear before capturing the new document.
+        await expect
+          .poll(async () => (await broker.call("status")).view.connected)
+          .toBe(false);
+      }
       await worker.evaluate(() => globalThis.captureFixtureTab());
       await expect(panel.locator("#connection")).toHaveText(
         "Connected to the fictional ticket fixture.",
@@ -247,7 +254,7 @@ async function main(app) {
     await expect(ticket.locator("#serial")).toHaveValue("");
 
     for (const route of ["usa", "canada"]) {
-      if (route === "canada") await bindTicket();
+      if (route === "canada") await bindTicket({ replacingDocument: true });
       const draft = fixtureDraft(route);
       const usa = route === "usa";
       const expectedModel = usa ? "Juniper J-42" : "Juniper C-28";
