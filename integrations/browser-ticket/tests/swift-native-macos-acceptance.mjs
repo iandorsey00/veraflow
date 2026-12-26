@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { probeBridge } from "../native/check-swift-bridge.mjs";
 import { registerDevelopmentHost } from "../native/register-macos.mjs";
 import { serveFixture } from "../serve.mjs";
 
@@ -167,6 +168,7 @@ function fixtureDraft(route) {
 
 async function main(app) {
   const resources = resolve(await realpath(app), "Contents/MacOS");
+  const host = resolve(resources, "veraflow-ticket-host");
   const scratch = await mkdtemp(join(await realpath(tmpdir()), "vf-swift-"));
   const browserProfile = resolve(scratch, "chrome-native-swift-acceptance");
   const extension = resolve(scratch, "extension");
@@ -235,12 +237,10 @@ async function main(app) {
     await expect(pairFeedback).toContainText("couldn’t find the VeraFlow host");
     await expect(codeInput).toHaveValue(testCode);
 
-    registration = await registerDevelopmentHost(
-      browserProfile,
-      resolve(resources, "veraflow-ticket-host"),
-    );
+    registration = await registerDevelopmentHost(browserProfile, host);
+    assert.equal(probeBridge(host, env), "broker unreachable");
     await pairButton.click();
-    await expect(pairFeedback).toContainText("couldn’t reach VeraFlow for Mac");
+    await expect(pairFeedback).toContainText("can’t reach the local broker");
     await expect(codeInput).toHaveValue(testCode);
 
     broker = brokerClient(
@@ -249,6 +249,7 @@ async function main(app) {
       env,
     );
     const { code } = await broker.call("pair");
+    assert.equal(probeBridge(host, env), "broker reachable");
     assert.match(code, /^[a-f0-9]{12}$/u);
     const wrongCode = `${code[0] === "0" ? "1" : "0"}${code.slice(1)}`;
     await codeInput.fill(wrongCode);

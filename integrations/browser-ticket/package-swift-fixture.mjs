@@ -22,6 +22,7 @@ execFileSync(
 await mkdir(resolve(output, "native"));
 for (const file of [
   "serve.mjs",
+  "native/check-swift-bridge.mjs",
   "native/development.json",
   "native/register-macos.mjs",
   "native/start-swift-review.mjs",

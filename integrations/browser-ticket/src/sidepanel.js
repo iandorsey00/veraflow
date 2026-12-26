@@ -1,4 +1,4 @@
-import { nativeEnabled } from "./native-link.js";
+import { isNativeTransportFailure, nativeEnabled } from "./native-link.js";
 import profile, { choiceKeys, fitsProfile, textKeys } from "./profile.js";
 import { routeRule, withRoutingDefaults } from "./routing.js";
 import {
@@ -242,8 +242,16 @@ const pairingMessages = {
     "Chrome couldn’t find the VeraFlow host. Start the acceptance launcher and use the Chrome window it opens.",
   native_host_forbidden:
     "Chrome blocked the VeraFlow host. Use the Chrome window and unpacked extension from the same acceptance bundle.",
+  native_host_launch_failed:
+    "Chrome found the VeraFlow helper but couldn’t start it. Run the bridge check from the acceptance folder.",
+  native_host_exited:
+    "The VeraFlow helper exited before replying. Run the bridge check from the acceptance folder.",
+  native_host_timeout:
+    "The VeraFlow helper didn’t reply in time. Run the bridge check from the acceptance folder.",
+  native_broker_unreachable:
+    "The VeraFlow helper is running but can’t reach the local broker. Open the fixture case and run the bridge check.",
   desktop_unavailable:
-    "Chrome couldn’t reach VeraFlow for Mac. Keep the launcher running and the VeraFlow fixture case open, then try again.",
+    "Chrome couldn’t complete the connection to VeraFlow. Run the bridge check from the acceptance folder.",
   panel_disconnected:
     "The extension disconnected. Reopen it from the fictional ticket tab, then try again.",
   pairing_unavailable:
@@ -338,10 +346,9 @@ function nativeStatus(status) {
     pairingFeedback = "";
   updatePairing();
   if (
-    ["desktop_unavailable", "pairing_required", "wrong_target"].includes(
-      status,
-    ) &&
-    connectedDraft
+    connectedDraft &&
+    (isNativeTransportFailure(status) ||
+      ["pairing_required", "wrong_target"].includes(status))
   ) {
     armed = false;
   }

@@ -12,6 +12,18 @@ let sequence = 0;
 let initialized = false;
 const pending = new Map();
 
+export function isNativeTransportFailure(status) {
+  return [
+    "desktop_unavailable",
+    "native_broker_unreachable",
+    "native_host_missing",
+    "native_host_forbidden",
+    "native_host_launch_failed",
+    "native_host_exited",
+    "native_host_timeout",
+  ].includes(status);
+}
+
 export async function initializeNative() {
   if (!nativeEnabled) return false;
   if (!initialized) {
@@ -40,14 +52,16 @@ function connect() {
   const opened = chrome.runtime.connectNative(development.host);
   port = opened;
   opened.onDisconnect.addListener(() => {
-    const message = chrome.runtime.lastError?.message ?? "";
+    const message = chrome.runtime.lastError?.message?.toLowerCase() ?? "";
     if (port !== opened) return;
-    const status = message.includes("host not found")
-      ? "native_host_missing"
-      : message.includes("forbidden")
-        ? "native_host_forbidden"
-        : "desktop_unavailable";
-    closeNative(status);
+    if (message.includes("host not found")) closeNative("native_host_missing");
+    else if (message.includes("forbidden"))
+      closeNative("native_host_forbidden");
+    else if (message.includes("failed to start"))
+      closeNative("native_host_launch_failed");
+    else if (message.includes("host has exited"))
+      closeNative("native_host_exited");
+    else closeNative();
   });
   opened.onMessage.addListener((response) => {
     if (
@@ -57,7 +71,11 @@ function connect() {
       typeof response.status !== "string"
     )
       return;
-    pending.get(response.seq)?.(response);
+    const status =
+      response.status === "desktop_unavailable"
+        ? "native_broker_unreachable"
+        : response.status;
+    pending.get(response.seq)?.({ ...response, status });
   });
   return opened;
 }
@@ -86,10 +104,13 @@ export async function nativeCall(command) {
         pending.delete(seq);
         resolve(value);
       };
-      const timer = setTimeout(() => {
-        finish({ status: "desktop_unavailable" });
-        if (port === pipe) closeNative();
-      }, 2000);
+      const timer = setTimeout(
+        () => {
+          finish({ status: "native_host_timeout" });
+          if (port === pipe) closeNative("native_host_timeout");
+        },
+        command.type === "pair" ? 8000 : 2000,
+      );
       pending.set(seq, finish);
       try {
         pipe.postMessage({

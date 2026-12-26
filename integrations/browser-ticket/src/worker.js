@@ -1,6 +1,7 @@
 import {
   closeNative,
   initializeNative,
+  isNativeTransportFailure,
   nativeCall,
   nativeEnabled,
   pairNative,
@@ -57,13 +58,8 @@ async function pollNative() {
     for (const panel of panels)
       send(panel, { type: "native-state", status: response.status });
     if (
-      [
-        "desktop_unavailable",
-        "native_host_missing",
-        "native_host_forbidden",
-        "pairing_required",
-        "wrong_target",
-      ].includes(response.status)
+      isNativeTransportFailure(response.status) ||
+      ["pairing_required", "wrong_target"].includes(response.status)
     ) {
       for (const panel of panels) if (panel.armed?.native) disarm(panel);
       return;
@@ -407,7 +403,7 @@ async function operate(panel, armed, action) {
           observation,
         };
         let answer = await nativeCall(message);
-        if (answer.status === "desktop_unavailable" && panel.armed === armed)
+        if (isNativeTransportFailure(answer.status) && panel.armed === armed)
           answer = await nativeCall(message);
         returned = answer.status === "received";
         nativeCompleted = returned;

@@ -151,7 +151,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func dockIcon(for artwork: String?) -> NSImage? {
         let defaultIcon = veraFlowDockIcon
-        return managedAppArtwork(artwork, maxPixelSize: 512) ?? defaultIcon
+        guard let image = managedAppArtwork(artwork, maxPixelSize: 512),
+              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let canvas = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8,
+                                     bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return defaultIcon
+        }
+        canvas.clear(CGRect(x: 0, y: 0, width: 1024, height: 1024))
+        let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
+        canvas.addPath(CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil))
+        canvas.clip()
+        canvas.interpolationQuality = .high
+        let scale = min(tile.width / CGFloat(source.width), tile.height / CGFloat(source.height))
+        let width = CGFloat(source.width) * scale
+        let height = CGFloat(source.height) * scale
+        canvas.draw(source, in: CGRect(x: tile.midX - width / 2, y: tile.midY - height / 2,
+                                       width: width, height: height))
+        guard let rendered = canvas.makeImage() else { return defaultIcon }
+        return NSImage(cgImage: rendered, size: NSSize(width: 512, height: 512))
     }
 
     func updateDockIcon(_ artwork: String?) {

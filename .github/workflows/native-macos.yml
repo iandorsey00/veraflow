@@ -36,8 +36,8 @@ permissions:
 jobs:
   managed-preview:
     name: Managed App acceptance (Apple Silicon)
-    if: startsWith(github.ref_name, 'codex/managed-') && github.event_name == 'push' && inputs.lane == ''
-    runs-on: ${{ github.ref_name == 'codex/managed-native-chrome' && 'xcode-27' || 'macos-15' }}
+    if: startsWith(github.ref_name, 'codex/managed-') && github.ref_name != 'codex/managed-native-chrome' && github.event_name == 'push' && inputs.lane == ''
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -46,21 +46,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Select Xcode 27.2 for the Native Messaging fixture
-        if: github.ref_name == 'codex/managed-native-chrome'
-        run: |
-          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
-          test "$(xcrun --sdk macosx --show-sdk-version)" = 27.2
-          printf 'DEVELOPER_DIR=%s\nVERAFLOW_MACOS_EXPECTED_SDK=27.2\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
-        if: github.ref_name == 'codex/managed-native-chrome'
       - name: Rehearse managed App and existing native workflows
         run: |
           xcodebuild -version
           ./apps/macos/test.sh
       - name: Build and verify the managed App preview
-        env:
-          VERAFLOW_BUILD_TICKET_BRIDGE: ${{ github.ref_name == 'codex/managed-native-chrome' && '1' || '0' }}
         run: |
           ./apps/macos/build.sh
           app="apps/macos/.build/VeraFlow Swift.app"
@@ -73,33 +63,6 @@ jobs:
           path: ${{ runner.temp }}/VeraFlow-Managed-Mac-arm64.zip
           if-no-files-found: error
           retention-days: 14
-      - name: Package the fictional Native Messaging fixture
-        if: github.ref_name == 'codex/managed-native-chrome'
-        run: |
-          node integrations/browser-ticket/package-swift-fixture.mjs "$RUNNER_TEMP/Chrome"
-          ditto -c -k --keepParent "$RUNNER_TEMP/Chrome" "$RUNNER_TEMP/VeraFlow-Chrome-Native-Fixture.zip"
-      - uses: actions/upload-artifact@v4
-        if: github.ref_name == 'codex/managed-native-chrome'
-        with:
-          name: VeraFlow-Chrome-Native-Fixture
-          path: ${{ runner.temp }}/VeraFlow-Chrome-Native-Fixture.zip
-          if-no-files-found: error
-          retention-days: 14
-      - name: Rehearse Chrome Native Messaging in the fictional fixture
-        if: github.ref_name == 'codex/managed-native-chrome'
-        timeout-minutes: 6
-        run: |
-          npx playwright install chromium
-          node integrations/browser-ticket/tests/swift-native-macos-acceptance.mjs 'apps/macos/.build/VeraFlow Swift.app'
-      - name: Rehearse the Swift App through the bundled host
-        if: github.ref_name == 'codex/managed-native-chrome'
-        timeout-minutes: 4
-        run: |
-          runtime=$(mktemp -d /tmp/vf-ticket-test.XXXXXXXX)
-          trap 'rm -rf "$runtime"' EXIT
-          export VERAFLOW_TICKET_DEV_RUNTIME="$runtime/bridge"
-          export VERAFLOW_TICKET_TEST_BIN_DIR="$PWD/apps/macos/.build/VeraFlow Swift.app/Contents/MacOS"
-          ./apps/macos/test.sh --filter sendsBothCasesThroughTheBundledNativeMessagingRelay
 
   dispatch-acceptance:
     name: Native acceptance (Intel macOS)
@@ -142,6 +105,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       VERAFLOW_MACOS_EXPECTED_SDK: "27.2"
+      VERAFLOW_BUILD_TICKET_BRIDGE: ${{ github.ref_name == 'codex/managed-native-chrome' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify the macOS development SDK
@@ -163,6 +127,8 @@ jobs:
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
           ./apps/macos/test.sh
           node scripts/native-dispatch-acceptance.mjs check "$VERAFLOW_DISPATCH_INPUT" "$VERAFLOW_DISPATCH_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        if: github.ref_name == 'codex/managed-native-chrome'
       - name: Build and verify the macOS preview bundle
         run: |
           ./apps/macos/build.sh
@@ -171,7 +137,7 @@ jobs:
           codesign --verify --strict "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/VeraFlow-Native-macOS.zip"
       - name: Check the Apple Silicon candidate executable
-        if: inputs.lane == 'preview'
+        if: inputs.lane == 'preview' || github.ref_name == 'codex/managed-native-chrome'
         run: |
           test "$(xcrun lipo -archs 'apps/macos/.build/VeraFlow Swift.app/Contents/MacOS/VeraFlowMac')" = arm64
       - uses: actions/upload-artifact@v4
@@ -180,3 +146,30 @@ jobs:
           path: ${{ runner.temp }}/VeraFlow-Native-macOS.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Package the fictional Native Messaging fixture
+        if: github.ref_name == 'codex/managed-native-chrome'
+        run: |
+          node integrations/browser-ticket/package-swift-fixture.mjs "$RUNNER_TEMP/Chrome"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Chrome" "$RUNNER_TEMP/VeraFlow-Chrome-Native-Fixture.zip"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'codex/managed-native-chrome'
+        with:
+          name: VeraFlow-Chrome-Native-Fixture
+          path: ${{ runner.temp }}/VeraFlow-Chrome-Native-Fixture.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Rehearse Chrome Native Messaging in the fictional fixture
+        if: github.ref_name == 'codex/managed-native-chrome'
+        timeout-minutes: 6
+        run: |
+          npx playwright install chromium
+          node integrations/browser-ticket/tests/swift-native-macos-acceptance.mjs 'apps/macos/.build/VeraFlow Swift.app'
+      - name: Rehearse the Swift App through the bundled host
+        if: github.ref_name == 'codex/managed-native-chrome'
+        timeout-minutes: 4
+        run: |
+          runtime=$(mktemp -d /tmp/vf-ticket-test.XXXXXXXX)
+          trap 'rm -rf "$runtime"' EXIT
+          export VERAFLOW_TICKET_DEV_RUNTIME="$runtime/bridge"
+          export VERAFLOW_TICKET_TEST_BIN_DIR="$PWD/apps/macos/.build/VeraFlow Swift.app/Contents/MacOS"
+          ./apps/macos/test.sh --filter sendsBothCasesThroughTheBundledNativeMessagingRelay

@@ -11,6 +11,8 @@ This fixture uses the included development extension and two fictional tickets o
 
 If pairing fails, the side panel keeps the code and shows the error. If Chrome can’t find the host, use the Chrome window opened by this bundle’s launcher and keep the terminal running. If VeraFlow rejects the code, choose **Get Pairing Code** or **Refresh Pairing Code** in the open fixture case and try again.
 
+For helper or broker errors, keep both apps running and run `node Chrome/native/check-swift-bridge.mjs` from the acceptance folder. The check reports registration, the helper signature, the broker socket, and a read-only relay probe. It never reads the pairing code or Chrome credentials.
+
 ## Rehearse both routes
 
 - **U.S. case.** Use the U.S. fixture Record, serial `DEMO-0147`, and California. Choose **Offer Case to Chrome**. With the fictional ticket focused, click **Apply to Ticket** once. Check the fictional U.S. region, country, California, and **Robin.Example** assignment. Check that VeraFlow displays **Juniper J-42** as a readback candidate, then confirm it in the original Record.
