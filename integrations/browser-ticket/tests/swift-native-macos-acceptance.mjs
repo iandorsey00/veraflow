@@ -122,17 +122,16 @@ async function buildTestExtension(extension) {
     "scripting",
     "storage",
     "sidePanel",
+    "nativeMessaging",
   ]);
-  assert.deepEqual(manifest.optional_permissions, ["nativeMessaging"]);
+  assert.equal(manifest.optional_permissions, undefined);
   assert.equal(manifest.host_permissions, undefined);
-  // Only the temporary CI extension supplies permissions and toolbar capture.
-  // The packaged extension still asks for its normal permission in the panel.
-  delete manifest.optional_permissions;
+  // CI supplies the loopback grant to simulate the toolbar capture. Native
+  // Messaging must already be declared by the actual packaged extension.
   await writeFile(
     manifestPath,
     JSON.stringify({
       ...manifest,
-      permissions: [...manifest.permissions, "nativeMessaging"],
       host_permissions: ["http://127.0.0.1/*"],
     }),
   );
@@ -205,6 +204,10 @@ async function main(app) {
     const worker =
       context.serviceWorkers()[0] ??
       (await context.waitForEvent("serviceworker", { timeout: 20_000 }));
+    assert.equal(
+      await worker.evaluate(() => typeof chrome.runtime.sendNativeMessage),
+      "function",
+    );
     const panel = await context.newPage();
     let downloads = 0;
     panel.on("download", () => downloads++);

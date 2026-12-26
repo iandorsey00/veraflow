@@ -1,10 +1,9 @@
 import development from "../native/development.json";
 
 const manifest = chrome.runtime.getManifest();
-export const nativeEnabled = [
-  manifest.optional_permissions,
-  manifest.permissions,
-].some((permissions) => permissions?.includes("nativeMessaging"));
+export const nativeRequired = manifest.permissions?.includes("nativeMessaging");
+export const nativeEnabled =
+  nativeRequired || manifest.optional_permissions?.includes("nativeMessaging");
 const storageKey = "ticket-native-credential-v1";
 let port;
 let credential;
@@ -163,8 +162,9 @@ async function nativeOnce(command) {
     if (typeof chrome.runtime.sendNativeMessage !== "function") {
       return {
         status: "native_api_unavailable",
-        diagnostic:
-          "Chrome granted permission, but Native Messaging is unavailable in the extension worker.",
+        diagnostic: nativeRequired
+          ? "The extension declares Native Messaging, but Chrome does not expose the API in its worker."
+          : "Chrome granted permission, but Native Messaging is unavailable in the extension worker.",
       };
     }
     const seq = ++sequence;

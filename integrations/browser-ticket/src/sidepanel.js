@@ -1,4 +1,8 @@
-import { isNativeTransportFailure, nativeEnabled } from "./native-link.js";
+import {
+  isNativeTransportFailure,
+  nativeEnabled,
+  nativeRequired,
+} from "./native-link.js";
 import profile, { choiceKeys, fitsProfile, textKeys } from "./profile.js";
 import { routeRule, withRoutingDefaults } from "./routing.js";
 import {
@@ -320,9 +324,11 @@ byId("native-pair").onclick = async () => {
   pairingFeedback = "pending";
   updatePairing();
   try {
-    const granted = await chrome.permissions.request({
-      permissions: ["nativeMessaging"],
-    });
+    const granted =
+      nativeRequired ||
+      (await chrome.permissions.request({
+        permissions: ["nativeMessaging"],
+      }));
     if (port !== pairingPort) return;
     if (!granted) finishPairing("native_permission_required");
     else if (!send({ type: "native-pair", code }))
