@@ -290,7 +290,7 @@ test("an App can add a draft output while preserving numbered Records and existi
   candidate.templates[0].source = candidate.templates[0].source
     .replace(
       "fields: {reviewed:",
-      "fields: {handler: {type: 'text', optional: true}, reviewed:",
+      "fields: {handler: {type: 'text', optional: true, default: 'Desk default'}, reviewed:",
     )
     .replace(
       "{{#output desk",
@@ -346,6 +346,12 @@ test("an App can add a draft output while preserving numbered Records and existi
   assert.equal(
     (await send("prepare-output")).output.clipboardText.trim(),
     "Prepare a copy for Sample desk.",
+  );
+  const fresh = await send("create-app-record", { app, workspace });
+  assert.ok(
+    fresh.form.fields.some(({ id, value }: { id: string; value: string | null }) =>
+      id === "handler" && value === "Desk default",
+    ),
   );
 
   for (const [from, to] of [

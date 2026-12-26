@@ -143,10 +143,7 @@ function addsOptionalFieldsOrOutputs(previous: string, candidate: string) {
           ))
       );
     }) &&
-    addedFields.every((field) => {
-      const control = next.controls.get(field);
-      return control?.optional && !control.defaultValue;
-    })
+    addedFields.every((field) => next.controls.get(field)?.optional)
   );
 }
 
@@ -203,9 +200,15 @@ export function updateManagedApp(
       return saveAppRecord(app, definition, form, id, reference).text;
     const state = parseSource(form);
     const next = appRecordSession(app, definition, clone);
+    const responses = new Map(state.responses);
+    const previousFields = new Set(state.fields);
+    // New template defaults belong to new Records. Keep those fields blank during migration.
+    for (const [field, control] of parseSource(newSource).controls) {
+      if (!previousFields.has(field) && control.defaultValue) responses.set(field, null);
+    }
     const migrated = prefillSource(
       newSource,
-      state.responses,
+      responses,
       "form",
       next.template.name,
       state.verification,
