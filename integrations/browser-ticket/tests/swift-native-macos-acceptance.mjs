@@ -231,11 +231,16 @@ async function main(app) {
     const codeInput = panel.locator("#native-code");
     const pairButton = panel.locator("#native-pair");
     const pairFeedback = panel.locator("#native-pair-feedback");
+    const probeButton = panel.getByRole("button", {
+      name: "Check Chrome connection",
+    });
+    const diagnostic = panel.locator("#native-diagnostic");
     await expect(codeInput).toBeVisible();
     const testCode = "000000000000";
     await codeInput.fill(testCode);
     await pairButton.click();
     await expect(pairFeedback).toContainText("couldn’t find the VeraFlow host");
+    await expect(diagnostic).toContainText("Chrome Native Messaging");
     await expect(codeInput).toHaveValue(testCode);
 
     stagedHost = await prepareDevelopmentHelper(appPath);
@@ -254,6 +259,10 @@ async function main(app) {
     );
     const { code } = await broker.call("pair");
     assert.equal(probeBridge(host, env), "broker reachable");
+    await probeButton.click();
+    await expect(diagnostic).toContainText(
+      "Chrome reached VeraFlow through the signed helper",
+    );
     assert.match(code, /^[a-f0-9]{12}$/u);
     const wrongCode = `${code[0] === "0" ? "1" : "0"}${code.slice(1)}`;
     await codeInput.fill(wrongCode);

@@ -23,6 +23,7 @@ let fileMode = false;
 let nativeState = "";
 let pairing = false;
 let pairingFeedback = "";
+let checkingNative = false;
 if (nativeEnabled) {
   byId("native-connection").hidden = false;
   byId("file-fallback").append(byId("file-draft-controls"), byId("save"));
@@ -246,12 +247,20 @@ const pairingMessages = {
     "Chrome found the VeraFlow helper but couldn’t start it. Run the bridge check from the acceptance folder.",
   native_host_exited:
     "The VeraFlow helper exited before replying. Run the bridge check from the acceptance folder.",
+  native_host_io:
+    "Chrome started the helper, but communication failed. See the Chrome error below.",
   native_host_timeout:
     "The VeraFlow helper didn’t reply in time. Run the bridge check from the acceptance folder.",
   native_broker_unreachable:
     "The VeraFlow helper is running but can’t reach the local broker. Open the fixture case and run the bridge check.",
   desktop_unavailable:
-    "Chrome couldn’t complete the connection to VeraFlow. Run the bridge check from the acceptance folder.",
+    "Chrome couldn’t complete the connection to VeraFlow. See the Chrome error below.",
+  native_api_unavailable:
+    "Chrome hasn’t made Native Messaging available to the extension. Reload the extension in chrome://extensions and try again.",
+  native_pair_in_progress:
+    "A pairing attempt is already running in another VeraFlow panel.",
+  native_probe_reachable:
+    "Chrome reached VeraFlow through the signed helper. You can now pair with a fresh code.",
   panel_disconnected:
     "The extension disconnected. Reopen it from the fictional ticket tab, then try again.",
   pairing_unavailable:
@@ -262,13 +271,21 @@ function updatePairing() {
   const feedback = byId("native-pair-feedback");
   feedback.textContent = pairingMessages[pairingFeedback] ?? "";
   feedback.hidden = !feedback.textContent;
-  byId("native-pair").disabled = pairing;
+  byId("native-pair").disabled = pairing || checkingNative;
+  byId("native-probe").hidden = !nativeEnabled;
+  byId("native-probe").disabled = pairing || checkingNative || !port;
   byId("native-code").readOnly = pairing;
   byId("native-pairing").hidden = !(
     pairing ||
     (pairingFeedback && pairingFeedback !== "paired") ||
     (nativeState === "pairing_required" && pairingFeedback !== "paired")
   );
+}
+
+function showNativeDiagnostic(text = "") {
+  const detail = byId("native-diagnostic");
+  detail.textContent = text;
+  detail.hidden = !text;
 }
 
 byId("native-code").addEventListener("input", () => {
@@ -286,7 +303,8 @@ function finishPairing(status) {
 }
 
 byId("native-pair").onclick = async () => {
-  if (pairing) return;
+  if (pairing || checkingNative) return;
+  showNativeDiagnostic();
   const input = byId("native-code");
   const code = input.value.trim().toLowerCase();
   if (!/^[a-f0-9]{12}$/u.test(code)) {
@@ -312,6 +330,16 @@ byId("native-pair").onclick = async () => {
   } catch {
     if (port === pairingPort) finishPairing("native_permission_required");
   }
+};
+byId("native-probe").onclick = () => {
+  if (pairing || checkingNative) return;
+  checkingNative = send({ type: "native-probe" });
+  showNativeDiagnostic(
+    checkingNative
+      ? "Checking the connection from Chrome…"
+      : pairingMessages.panel_disconnected,
+  );
+  updatePairing();
 };
 byId("native-use").onclick = () => {
   fileMode = false;
@@ -412,7 +440,19 @@ function onMessage(message) {
       nativeStatus(message.status);
       break;
     case "native-pair-result":
-      if (pairing) finishPairing(message.status);
+      if (pairing) {
+        finishPairing(message.status);
+        showNativeDiagnostic(message.diagnostic);
+      }
+      break;
+    case "native-probe-result":
+      checkingNative = false;
+      showNativeDiagnostic(
+        [pairingMessages[message.status], message.diagnostic]
+          .filter(Boolean)
+          .join(" ") || pairingMessages.desktop_unavailable,
+      );
+      updatePairing();
       break;
     case "native-draft":
       connected = true;
@@ -436,7 +476,12 @@ async function connect() {
   port.onDisconnect.addListener(() => {
     port = undefined;
     if (pairing) finishPairing("panel_disconnected");
+    if (checkingNative) {
+      checkingNative = false;
+      showNativeDiagnostic(pairingMessages.panel_disconnected);
+    }
     nativeStatus("");
+    updatePairing();
     busy = undefined;
     connected = false;
     armed = false;

@@ -20,8 +20,36 @@ export function isNativeTransportFailure(status) {
     "native_host_forbidden",
     "native_host_launch_failed",
     "native_host_exited",
+    "native_host_io",
     "native_host_timeout",
   ].includes(status);
+}
+
+function chromeFailure(error) {
+  const message =
+    typeof error === "string" ? error : String(error?.message ?? "");
+  const normalized = message.toLowerCase();
+  let status = "desktop_unavailable";
+  if (normalized.includes("host not found")) status = "native_host_missing";
+  else if (normalized.includes("forbidden")) status = "native_host_forbidden";
+  else if (normalized.includes("failed to start"))
+    status = "native_host_launch_failed";
+  else if (normalized.includes("host has exited"))
+    status = "native_host_exited";
+  else if (normalized.includes("communicating with the native messaging host"))
+    status = "native_host_io";
+  const detail = message
+    .replace(/\b[a-f0-9]{12,}\b/giu, "[redacted]")
+    .replace(/(?:[a-z]:[\\/]|\/)[^\r\n"'<>]*/giu, "[path]")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 240);
+  return {
+    status,
+    diagnostic: detail
+      ? `Chrome Native Messaging — ${detail}`
+      : "Chrome closed the Native Messaging connection without an error message.",
+  };
 }
 
 export async function initializeNative() {
@@ -52,16 +80,9 @@ function connect() {
   const opened = chrome.runtime.connectNative(development.host);
   port = opened;
   opened.onDisconnect.addListener(() => {
-    const message = chrome.runtime.lastError?.message?.toLowerCase() ?? "";
+    const { status } = chromeFailure(chrome.runtime.lastError?.message);
     if (port !== opened) return;
-    if (message.includes("host not found")) closeNative("native_host_missing");
-    else if (message.includes("forbidden"))
-      closeNative("native_host_forbidden");
-    else if (message.includes("failed to start"))
-      closeNative("native_host_launch_failed");
-    else if (message.includes("host has exited"))
-      closeNative("native_host_exited");
-    else closeNative();
+    closeNative(status);
   });
   opened.onMessage.addListener((response) => {
     if (
@@ -130,19 +151,87 @@ export async function nativeCall(command) {
   }
 }
 
+async function nativeOnce(command) {
+  let timer;
+  try {
+    if (
+      !nativeEnabled ||
+      !(await chrome.permissions.contains({ permissions: ["nativeMessaging"] }))
+    ) {
+      return { status: "native_permission_required" };
+    }
+    if (typeof chrome.runtime.sendNativeMessage !== "function") {
+      return {
+        status: "native_api_unavailable",
+        diagnostic:
+          "Chrome granted permission, but Native Messaging is unavailable in the extension worker.",
+      };
+    }
+    const seq = ++sequence;
+    const request = chrome.runtime.sendNativeMessage(development.host, {
+      version: 1,
+      seq,
+      command,
+    });
+    const reply = await Promise.race([
+      request,
+      new Promise((resolve) => {
+        timer = setTimeout(
+          () => resolve({ version: 1, seq, status: "native_host_timeout" }),
+          8000,
+        );
+      }),
+    ]);
+    if (
+      reply?.version !== 1 ||
+      reply.seq !== seq ||
+      typeof reply.status !== "string"
+    ) {
+      return {
+        status: "native_host_io",
+        diagnostic:
+          "Chrome started the helper, but its reply did not match the request.",
+      };
+    }
+    if (reply.status === "desktop_unavailable")
+      return { status: "native_broker_unreachable" };
+    return reply;
+  } catch (error) {
+    return chromeFailure(error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function checkNativeConnection() {
+  // An empty credential cannot change the active ticket or the saved pairing.
+  const result = await nativeOnce({
+    type: "poll",
+    credential: "",
+    targetId: "fixture-native-ticket-v1",
+    document: null,
+  });
+  return result.status === "pairing_required"
+    ? { status: "native_probe_reachable" }
+    : { status: result.status, diagnostic: result.diagnostic };
+}
+
 export async function pairNative(code) {
   if (typeof code !== "string" || !/^[a-f0-9]{12}$/u.test(code))
-    return "invalid_pairing_code";
+    return { status: "invalid_pairing_code" };
   await initializeNative();
-  const { status, credential: value } = await nativeCall({
-    type: "pair",
-    code,
-  });
-  if (status === "pairing_required") return "invalid_pairing_code";
-  if (status !== "paired") return status;
+  // Pairing uses its own host process so a stale polling port cannot interrupt it.
+  const {
+    status,
+    diagnostic,
+    credential: value,
+  } = await nativeOnce({ type: "pair", code });
+  if (status === "pairing_required") return { status: "invalid_pairing_code" };
+  if (status !== "paired") return { status, diagnostic };
   if (typeof value !== "string" || !/^[a-f0-9]{64}$/u.test(value))
-    return "pairing_unavailable";
+    return { status: "pairing_unavailable" };
   await chrome.storage.local.set({ [storageKey]: value });
   credential = value;
-  return "paired";
+  closeNative();
+  return { status: "paired" };
 }

@@ -11,7 +11,7 @@ This fixture uses the included development extension and two fictional tickets o
 
 If pairing fails, the side panel keeps the code and shows the error. If Chrome can’t find the host, use the Chrome window opened by this bundle’s launcher and keep the terminal running. If VeraFlow rejects the code, choose **Get Pairing Code** or **Refresh Pairing Code** in the open fixture case and try again.
 
-For helper or broker errors, keep both apps running and run `node Chrome/native/check-swift-bridge.mjs` from the acceptance folder. The check reports registration, the helper signature, the broker socket, and a read-only relay probe. It never reads the pairing code or Chrome credentials.
+For helper or broker errors, choose **Check Chrome connection** in the Chrome side panel. This tests the connection from Chrome without using a pairing code. The panel shows Chrome’s error if the check fails. To compare with a direct relay check, keep both apps running and run `node Chrome/native/check-swift-bridge.mjs` from the acceptance folder. Neither check reads the pairing code or Chrome credentials.
 
 ## Rehearse both routes
 

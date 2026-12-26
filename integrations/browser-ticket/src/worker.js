@@ -1,4 +1,5 @@
 import {
+  checkNativeConnection,
   closeNative,
   initializeNative,
   isNativeTransportFailure,
@@ -23,6 +24,8 @@ const panels = new Set();
 const running = new Map();
 
 let pollingNative = false;
+let pairingNative = false;
+let pairingGeneration = 0;
 
 function nativeContext(armed, draft, operationId) {
   return {
@@ -33,8 +36,9 @@ function nativeContext(armed, draft, operationId) {
 }
 
 async function pollNative() {
-  if (!nativeEnabled || !panels.size || pollingNative) return;
+  if (!nativeEnabled || !panels.size || pollingNative || pairingNative) return;
   pollingNative = true;
+  const generation = pairingGeneration;
   try {
     const eligible = (
       await Promise.all(
@@ -45,7 +49,9 @@ async function pollNative() {
       )
     ).filter(({ binding }) => binding);
     const selected = eligible.length === 1 ? eligible[0] : undefined;
-    if (!(await initializeNative())) {
+    const initialized = await initializeNative();
+    if (pairingNative || generation !== pairingGeneration) return;
+    if (!initialized) {
       for (const panel of panels)
         send(panel, { type: "native-state", status: "pairing_required" });
       return;
@@ -55,6 +61,7 @@ async function pollNative() {
       targetId: profile.id,
       document: selected?.binding.documentId ?? null,
     });
+    if (pairingNative || generation !== pairingGeneration) return;
     for (const panel of panels)
       send(panel, { type: "native-state", status: response.status });
     if (
@@ -462,11 +469,29 @@ async function onPanelMessage(panel, message) {
     return wakeNative();
   }
   if (message.type === "native-pair" && nativeEnabled) {
-    const status = await pairNative(message.code).catch(
-      () => "pairing_unavailable",
-    );
-    send(panel, { type: "native-pair-result", status });
+    if (pairingNative) {
+      return send(panel, {
+        type: "native-pair-result",
+        status: "native_pair_in_progress",
+      });
+    }
+    pairingNative = true;
+    pairingGeneration++;
+    try {
+      const result = await pairNative(message.code).catch(() => ({
+        status: "pairing_unavailable",
+        diagnostic:
+          "The extension could not read or save the pairing in Chrome storage.",
+      }));
+      send(panel, { type: "native-pair-result", ...result });
+    } finally {
+      pairingNative = false;
+    }
     return wakeNative();
+  }
+  if (message.type === "native-probe" && nativeEnabled) {
+    const result = await checkNativeConnection();
+    return send(panel, { type: "native-probe-result", ...result });
   }
   if (message.type === "native-use" && nativeEnabled) {
     panel.fileMode = false;
