@@ -151,6 +151,7 @@ export async function installReviewBundle(
     verify = verifyApp,
   } = {},
 ) {
+  workspace = await realpath(workspace);
   const stage = await mkdtemp(join(workspace, ".review-stage-"));
   const backup = join(stage, "backup");
   const changed = [];

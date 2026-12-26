@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -91,9 +91,11 @@ test("updates the extension in place and preserves the profile and unchanged Mac
   );
   const appMarker = join(workspace, app, "keep");
   await writeFile(appMarker, "same app");
+  const alias = join(root, "Workspace alias");
+  await symlink(workspace, alias);
 
   await installReviewBundle(
-    workspace,
+    alias,
     await bundle(root, "0.1.6", "same signed archive"),
     system,
   );
