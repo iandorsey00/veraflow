@@ -129,7 +129,7 @@ struct ManagedAppsView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                if let image = workbenchArtwork(artwork) {
+                if let image = managedAppArtwork(artwork) {
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFit()
