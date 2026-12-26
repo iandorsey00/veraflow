@@ -20,8 +20,11 @@ import {
 const storage = chrome.storage.session;
 const markerKey = (windowId) => `ticket-window-${windowId}`;
 const draftKey = (tabId) => `ticket-draft-${tabId}`;
+const nativeWindowKey = "ticket-native-window";
 const panels = new Set();
 const running = new Map();
+const bindingChanges = new Map();
+const fixtureReconnect = nativeEnabled && profile.kind === "fixture";
 
 let pollingNative = false;
 let pairingNative = false;
@@ -48,7 +51,15 @@ async function pollNative() {
         })),
       )
     ).filter(({ binding }) => binding);
-    const selected = eligible.length === 1 ? eligible[0] : undefined;
+    const preferred = fixtureReconnect
+      ? await stored(nativeWindowKey)
+      : undefined;
+    const selected =
+      preferred === undefined
+        ? eligible.length === 1
+          ? eligible[0]
+          : undefined
+        : eligible.find(({ panel }) => panel.windowId === preferred);
     const initialized = await initializeNative();
     if (pairingNative || generation !== pairingGeneration) return;
     if (!initialized) {
@@ -62,8 +73,21 @@ async function pollNative() {
       document: selected?.binding.documentId ?? null,
     });
     if (pairingNative || generation !== pairingGeneration) return;
-    for (const panel of panels)
-      send(panel, { type: "native-state", status: response.status });
+    for (const panel of panels) {
+      let status = response.status;
+      if (
+        ["connected", "draft_available", "bind_ticket_tab"].includes(status) &&
+        panel !== selected?.panel
+      ) {
+        status = panel.fileMode
+          ? "native_file_mode"
+          : preferred !== undefined && panel.windowId !== preferred
+            ? "native_other_ticket"
+            : "bind_ticket_tab";
+        if (panel.armed?.native) disarm(panel);
+      }
+      send(panel, { type: "native-state", status });
+    }
     if (
       isNativeTransportFailure(response.status) ||
       ["pairing_required", "wrong_target"].includes(response.status)
@@ -129,40 +153,57 @@ function setup(binding, action, token) {
   );
 }
 
-export async function capture(tab) {
-  if (!Number.isInteger(tab.windowId) || !Number.isInteger(tab.id)) return;
-  const key = markerKey(tab.windowId);
-  if (tab.url !== profile.url || !tab.active) {
-    await storage.remove(key);
+function changeBinding(windowId, action) {
+  const previous = bindingChanges.get(windowId) ?? Promise.resolve();
+  const next = previous.then(action, action);
+  bindingChanges.set(windowId, next);
+  return next.finally(() => {
+    if (bindingChanges.get(windowId) === next) bindingChanges.delete(windowId);
+  });
+}
+
+async function captureTab(tabId, windowId, resume = false) {
+  const key = markerKey(windowId);
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab?.url !== profile.url || !tab.active || tab.windowId !== windowId) {
+    if (!resume) await storage.remove(key);
   } else {
     try {
       const [entry] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id, frameIds: [0] },
+        target: { tabId, frameIds: [0] },
         files: ["page.js"],
       });
       const binding = {
-        tabId: tab.id,
+        tabId,
         documentId: entry.documentId,
-        windowId: tab.windowId,
+        windowId,
       };
       if (
         !binding.documentId ||
         (await setup(binding, "probe"))?.status !== "available"
       )
         throw Error("unavailable");
-      await storage.set({ [key]: binding });
+      const updates = { [key]: binding };
+      if (fixtureReconnect && !resume) updates[nativeWindowKey] = windowId;
+      await storage.set(updates);
     } catch {
-      await storage.remove(key);
+      if (!resume) await storage.remove(key);
     }
   }
   for (const panel of panels) {
-    if (panel.windowId !== tab.windowId) continue;
+    if (panel.windowId !== windowId) continue;
     disarm(panel);
-    void refresh(panel).catch(() =>
+    await refresh(panel).catch(() =>
       send(panel, { type: "state", connected: false }),
     );
   }
   wakeNative();
+}
+
+export function capture(tab) {
+  if (!Number.isInteger(tab.windowId) || !Number.isInteger(tab.id))
+    return Promise.resolve();
+  return changeBinding(tab.windowId, () => captureTab(tab.id, tab.windowId));
 }
 
 chrome.action.onClicked.addListener((tab) => {
@@ -175,7 +216,7 @@ chrome.action.onClicked.addListener((tab) => {
 async function active(panel) {
   if (panel.closed || !Number.isInteger(panel.windowId)) return;
   const binding = await stored(markerKey(panel.windowId));
-  if (!binding) return;
+  if (!binding?.documentId) return;
   const tab = await chrome.tabs.get(binding.tabId).catch(() => null);
   if (
     tab?.active &&
@@ -483,6 +524,10 @@ async function onPanelMessage(panel, message) {
         diagnostic:
           "The extension could not read or save the pairing in Chrome storage.",
       }));
+      if (result.status === "paired" && panel.fileMode) {
+        panel.fileMode = false;
+        disarm(panel);
+      }
       send(panel, { type: "native-pair-result", ...result });
     } finally {
       pairingNative = false;
@@ -491,6 +536,21 @@ async function onPanelMessage(panel, message) {
   }
   if (message.type === "native-probe" && nativeEnabled) {
     const result = await checkNativeConnection();
+    if (result.status === "native_probe_reachable") {
+      if (panel.fileMode) {
+        result.diagnostic =
+          "Choose Use connected drafts to leave file exchange.";
+      } else if (!(await active(panel))) {
+        result.diagnostic =
+          "Select the fictional ticket tab and click its VeraFlow toolbar icon to connect it.";
+      } else {
+        const preferred = await stored(nativeWindowKey);
+        result.diagnostic =
+          preferred === panel.windowId
+            ? "This fictional ticket tab is selected for VeraFlow."
+            : "Click the VeraFlow toolbar icon in this ticket tab to select it for VeraFlow.";
+      }
+    }
     return send(panel, { type: "native-probe-result", ...result });
   }
   if (message.type === "native-use" && nativeEnabled) {
@@ -531,7 +591,7 @@ async function onPanelMessage(panel, message) {
         report: await setup(binding, "scan"),
       });
     case "clear":
-      panel.fileMode = true;
+      if (nativeEnabled && !panel.fileMode) return;
       panel.latestDraft = undefined;
       disarm(panel);
       await storage.remove(draftKey(binding.tabId));
@@ -567,27 +627,55 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-async function forgetTab(tabId, windowId) {
+async function forgetTab(tabId, windowId, retainFixture = false) {
   for (const panel of panels) {
     if (panel.armed?.binding.tabId === tabId) disarm(panel);
   }
   const key = markerKey(windowId);
   if ((await stored(key))?.tabId === tabId) {
-    await storage.remove([key, draftKey(tabId)]);
+    if (retainFixture) {
+      // Preserve the explicitly selected fixture tab, but invalidate the
+      // document until the new page has been checked.
+      await storage.set({ [key]: { tabId, windowId, documentId: null } });
+      await storage.remove(draftKey(tabId));
+    } else {
+      await storage.remove([key, draftKey(tabId)]);
+    }
     for (const panel of panels) {
       if (panel.windowId === windowId) await refresh(panel);
     }
+    wakeNative();
   } else {
     await storage.remove(draftKey(tabId));
   }
 }
 
+function resumeFixture(tabId, windowId) {
+  return changeBinding(windowId, async () => {
+    const binding = await stored(markerKey(windowId));
+    if (binding?.tabId !== tabId || binding.documentId) return;
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab?.status === "complete" && tab.active)
+      await captureTab(tabId, windowId, true);
+  });
+}
+
 chrome.tabs.onRemoved.addListener((tabId, info) => {
-  void forgetTab(tabId, info.windowId).catch(() => {});
+  void changeBinding(info.windowId, () =>
+    forgetTab(tabId, info.windowId),
+  ).catch(() => {});
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (change.status === "loading" || change.url)
-    void forgetTab(tabId, tab.windowId).catch(() => {});
+  const fixture =
+    fixtureReconnect &&
+    (change.url ?? tab.pendingUrl ?? tab.url) === profile.url;
+  if (change.status === "loading" || (change.url && !fixture)) {
+    void changeBinding(tab.windowId, () =>
+      forgetTab(tabId, tab.windowId, fixture),
+    ).catch(() => {});
+  } else if (fixture && change.status === "complete") {
+    void resumeFixture(tabId, tab.windowId).catch(() => {});
+  }
 });
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   for (const panel of panels) {
@@ -600,4 +688,5 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
       send(panel, { type: "status", status: "tab_changed", armed: false });
     }
   }
+  if (fixtureReconnect) void resumeFixture(tabId, windowId).catch(() => {});
 });

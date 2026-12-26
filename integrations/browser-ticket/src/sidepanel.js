@@ -92,6 +92,7 @@ function updateControls() {
   byId("case").hidden = !draft;
   byId("scan").disabled = !connected || !!busy;
   byId("clear").disabled = !!busy;
+  byId("clear").hidden = nativeEnabled && !fileMode;
   auth.disabled = !connected || !draft || connectedDraft;
   byId("file-authorization").hidden = connectedDraft;
   byId("native-use").hidden = !nativeEnabled || !fileMode;
@@ -263,8 +264,7 @@ const pairingMessages = {
     "Chrome hasn’t made Native Messaging available to the extension. Reload the extension in chrome://extensions and try again.",
   native_pair_in_progress:
     "A pairing attempt is already running in another VeraFlow panel.",
-  native_probe_reachable:
-    "Chrome reached VeraFlow through the signed helper. You can now pair with a fresh code.",
+  native_probe_reachable: "Chrome reached VeraFlow through the signed helper.",
   panel_disconnected:
     "The extension disconnected. Reopen it from the fictional ticket tab, then try again.",
   pairing_unavailable:
@@ -302,7 +302,16 @@ function finishPairing(status) {
   pairingFeedback = Object.hasOwn(pairingMessages, status)
     ? status
     : "pairing_unavailable";
-  if (status === "paired") byId("native-code").value = "";
+  if (status === "paired") {
+    byId("native-code").value = "";
+    if (fileMode) {
+      fileMode = false;
+      auth.checked = false;
+      armed = false;
+      chooseDraft();
+      showResult();
+    }
+  }
   updatePairing();
 }
 
@@ -365,7 +374,11 @@ function nativeStatus(status) {
     pairing_required: "Pair with VeraFlow for Mac using its pairing code.",
     paired: "Paired with VeraFlow for Mac.",
     bind_ticket_tab:
-      "Use the extension toolbar icon in the fictional ticket tab.",
+      "VeraFlow is paired. Select the fictional ticket tab and click its VeraFlow toolbar icon to connect it.",
+    native_file_mode:
+      "Choose Use connected drafts to receive the case from VeraFlow.",
+    native_other_ticket:
+      "Another ticket window was selected. Click the VeraFlow toolbar icon in this ticket to select it.",
     connected: "Connected to VeraFlow for Mac.",
     draft_available: "Reviewed draft received from VeraFlow for Mac.",
     desktop_unavailable:
@@ -382,9 +395,16 @@ function nativeStatus(status) {
   if (
     connectedDraft &&
     (isNativeTransportFailure(status) ||
-      ["pairing_required", "wrong_target"].includes(status))
+      [
+        "pairing_required",
+        "wrong_target",
+        "bind_ticket_tab",
+        "native_file_mode",
+        "native_other_ticket",
+      ].includes(status))
   ) {
     armed = false;
+    byId("status").textContent = "";
   }
 }
 
@@ -398,6 +418,7 @@ function onMessage(message) {
       chooseDraft(message.data?.draft);
       showResult(message.data?.report, message.data?.observation);
       if (message.data?.report) showStatus(message.data.report.status);
+      else byId("status").textContent = "";
       byId("connection").textContent = connected
         ? profile.kind === "fixture"
           ? "Connected to the fictional ticket fixture."

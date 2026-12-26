@@ -214,16 +214,20 @@ async function main(app) {
     await panel.goto(new URL("/sidepanel.html", worker.url()).href);
     const ticket = await context.newPage();
 
-    async function bindTicket({ replacingDocument = false } = {}) {
+    async function boundDocument() {
+      return worker.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        const key = `ticket-window-${tab.windowId}`;
+        return (await chrome.storage.session.get(key))[key]?.documentId ?? null;
+      });
+    }
+
+    async function bindTicket() {
       await ticket.goto(fixtureURL);
       await ticket.bringToFront();
-      if (replacingDocument) {
-        // The broker can still report the previous document until its next poll.
-        // Wait for the old binding to clear before capturing the new document.
-        await expect
-          .poll(async () => (await broker.call("status")).view.connected)
-          .toBe(false);
-      }
       await worker.evaluate(() => globalThis.captureFixtureTab());
       await expect(panel.locator("#connection")).toHaveText(
         "Connected to the fictional ticket fixture.",
@@ -295,7 +299,16 @@ async function main(app) {
     await expect(ticket.locator("#serial")).toHaveValue("");
 
     for (const route of ["usa", "canada"]) {
-      if (route === "canada") await bindTicket({ replacingDocument: true });
+      if (route === "canada") {
+        const previousDocument = await boundDocument();
+        assert.ok(previousDocument);
+        await ticket.reload();
+        await expect.poll(boundDocument).toEqual(expect.any(String));
+        await expect.poll(boundDocument).not.toBe(previousDocument);
+        await expect(panel.locator("#connection")).toHaveText(
+          "Connected to the fictional ticket fixture.",
+        );
+      }
       const draft = fixtureDraft(route);
       const usa = route === "usa";
       const expectedModel = usa ? "Juniper J-42" : "Juniper C-28";
@@ -306,6 +319,7 @@ async function main(app) {
       await expect(apply).toBeVisible({ timeout: 12_000 });
       await expect(panel.locator("#serial")).toHaveText(draft.binding.serial);
       await expect(panel.locator("#file-authorization")).toBeHidden();
+      await expect(panel.locator("#clear")).toBeHidden();
       await ticket.bringToFront();
       const box = await apply.boundingBox();
       assert.ok(box);
@@ -365,6 +379,15 @@ async function main(app) {
         `${usa ? "U.S." : "Canadian"} fixture passed with one trusted serial blur and zero submissions.`,
       );
     }
+    // Reloading the captured exact fixture is allowed. Leaving the fixture
+    // invalidates that selection, even if the same tab later returns.
+    await ticket.goto(`${fixtureURL}?different-page=1`);
+    await expect.poll(boundDocument).toBeNull();
+    await ticket.goto(fixtureURL);
+    await expect
+      .poll(async () => (await broker.call("status")).view.connected)
+      .toBe(false);
+    await expect(panel.locator("#connection")).toContainText("toolbar icon");
     assert.equal(downloads, 0);
     assert.deepEqual(unexpected, []);
   } finally {
