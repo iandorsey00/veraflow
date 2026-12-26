@@ -4,7 +4,7 @@
 
 Choose **Open App Package…** once to add a managed App to the launcher. Opening its tile shows the package's Home Workspace. Start or open a Record from the App, and move between its Workspaces with the same Record. Edits and unfinished drafts are saved in VeraFlow's private preview storage. On relaunch, the last App opens at Home and its records are available under Recent records and the configured Workspace lists.
 
-Use **Import Record…** in a Workspace or **Export Record…** on a Record for portability. Use **Forms & files** for the ordinary form editor, legacy App Record files, and fictional Desktop migration. A compatible package update preserves managed Record IDs and drafts. VeraFlow rejects an incompatible update before writing changes.
+Use **Import Record…** in a Workspace or **Export Record…** on a Record for portability. Use **Forms & files** for the ordinary form editor, legacy App Record files, and fictional Desktop migration. App Home shows the installed package version. A compatible package update preserves managed Record IDs and drafts and can add outputs using existing fields. VeraFlow rejects an incompatible update before writing changes.
 
 Apps can opt in to automatic managed Record references with a root `recordReference` package setting such as `{"prefix":"TASK","minimumWidth":6}`. The store places its random eight-character namespace between the App prefix and its atomically allocated sequence. For example, `TASK-7K3X9P2W-000001` can display as `TASK-000001` when that abbreviation is unique. The full reference travels with portable Record copies. The store reserves assigned references after deletion and rejects a copy whose reference belongs to a different Record ID.
 

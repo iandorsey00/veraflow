@@ -10,7 +10,8 @@ import {
 } from "./app-package";
 import type { Control } from "./form";
 import type { Session } from "./model";
-import { parseSource, prefillSource } from "./source";
+import { namedBlocks, parseSource, prefillSource } from "./source";
+import { sourceHeader } from "./source-header";
 import { prefilledContent } from "./source-record";
 
 type Digest = (text: string) => string;
@@ -72,6 +73,29 @@ function validateNumberingUpgrade(previous: string, candidate: string) {
   }
 }
 
+function addsOutputsOnly(previous: string, candidate: string) {
+  const oldHeader = sourceHeader(previous);
+  const newHeader = sourceHeader(candidate);
+  if (!oldHeader || !newHeader || oldHeader.prefix !== newHeader.prefix)
+    return false;
+  const before = namedBlocks(oldHeader.body, "output", 1);
+  const after = namedBlocks(newHeader.body, "output", 1);
+  if (!before?.length || !after || after.length <= before.length) return false;
+  const existingIDs = new Set(before.map(({ id }) => id));
+  const retained = after.filter(({ id }) => existingIDs.has(id));
+  const existingFields = new Set(parseSource(previous).fields);
+  // Keep the default output, the original output definitions, and the field schema.
+  return (
+    after[0].id === before[0].id &&
+    retained.length === before.length &&
+    before.every(({ id, label, text }, index) => {
+      const output = retained[index];
+      return output.id === id && output.label === label && output.text === text;
+    }) &&
+    parseSource(candidate).fields.every((field) => existingFields.has(field))
+  );
+}
+
 export function updateManagedApp(
   previousText: string,
   appText: string,
@@ -102,8 +126,9 @@ export function updateManagedApp(
     if (app.records.get(id)?.template !== template || newSource === undefined)
       throw Error("appRecordBinding");
     if (oldSource !== newSource) {
-      if (!adoptingNumbering) throw Error("appRecordBinding");
-      validateNumberingUpgrade(oldSource, newSource);
+      if (adoptingNumbering) validateNumberingUpgrade(oldSource, newSource);
+      else if (!addsOutputsOnly(oldSource, newSource))
+        throw Error("appRecordBinding");
       rebased.set(id, newSource);
     }
   }

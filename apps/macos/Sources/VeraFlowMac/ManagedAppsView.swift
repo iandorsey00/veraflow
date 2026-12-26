@@ -148,6 +148,10 @@ struct ManagedAppsView: View {
                     Image(systemName: "chevron.forward").font(.caption2).accessibilityHidden(true)
                     Button(workspace.label) { model.showWorkspace(id) }.buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                } else {
+                    Text("App version \(app.manifest.release)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             } else {
                 Text("Apps").fontWeight(.semibold)
@@ -327,11 +331,21 @@ struct ManagedAppsView: View {
         return VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 7) {
                 WorkbenchHeading(title: title, summary: summary, icon: design.icon)
-                if let reference, reference != title {
-                    Label("Record reference \(reference)", systemImage: "number")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                if let reference {
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("VeraFlow reference").font(.caption).foregroundStyle(.secondary)
+                            Text(reference).font(.subheadline.monospaced().weight(.medium))
+                                .textSelection(.enabled)
+                        }
+                    } icon: {
+                        Image(systemName: "number").foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(WorkbenchStyle.card, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(WorkbenchStyle.rule))
                 }
             }
             recordStatus(remaining: remaining)

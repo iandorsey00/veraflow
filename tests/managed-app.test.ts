@@ -263,6 +263,85 @@ test("managed App updates rebind validated private Records in order without chan
   assert.equal(reference.status, "verified");
 });
 
+test("an App can add a draft output while preserving numbered Records and existing outputs", async () => {
+  const send = requestBridge();
+  const previous = {
+    ...fixture(),
+    recordReference: { prefix: "SHIP", minimumWidth: 6 },
+  };
+  const previousApp = JSON.stringify(previous);
+  const workspace = "front-desk";
+  await send("create-app-record", { app: previousApp, workspace });
+  assert.ok(
+    (await send("edit", { field: "contact", value: "Sample desk" })).changed,
+  );
+  const { content: record } = await send("assign-app-record-reference", {
+    app: previousApp,
+    record: (await send("save")).content,
+    namespace: "7K3X9P2W",
+    number: 1,
+  });
+  const candidate = structuredClone(previous);
+  candidate.release = "1.1.0";
+  candidate.templates[0].source = candidate.templates[0].source.replace(
+    "{{#output desk",
+    '{{#output checklist "Checklist"}}\nPrepare a copy for {{contact}}.\n{{/output}}\n\n{{#output desk',
+  );
+  candidate.actions.push({
+    id: "prepare-checklist",
+    record: "shipment",
+    kind: "render",
+    effect: "local",
+    output: "checklist",
+  });
+  candidate.workspaces
+    .find(({ id }: { id: string }) => id === workspace)
+    .actions.unshift("prepare-checklist");
+  const app = JSON.stringify(candidate);
+  const updated = await send("update-managed-app", {
+    previousApp,
+    app,
+    records: [record],
+  });
+  const migrated = updated.migratedRecords[0];
+  assert.equal(JSON.parse(migrated).id, JSON.parse(record).id);
+  assert.equal(JSON.parse(migrated).reference, "SHIP-7K3X9P2W-000001");
+  const opened = await send("open-app-record", {
+    app,
+    record: migrated,
+    workspace,
+  });
+  assert.equal(opened.form.outputId, "checklist");
+  assert.equal(
+    (await send("prepare-output")).output.clipboardText.trim(),
+    "Prepare a copy for Sample desk.",
+  );
+
+  for (const [from, to] of [
+    ["Prepare a copy for {{contact}}", "Prepare a copy for {{new_field}}"],
+    ["Expect {{packages}} packages", "Receive {{packages}} packages"],
+  ]) {
+    const incompatible = structuredClone(candidate);
+    incompatible.templates[0].source = incompatible.templates[0].source.replace(
+      from,
+      to,
+    );
+    assert.notEqual(
+      incompatible.templates[0].source,
+      candidate.templates[0].source,
+    );
+    assert.ok(
+      (
+        await send("update-managed-app", {
+          previousApp,
+          app: JSON.stringify(incompatible),
+          records: [record],
+        })
+      ).error,
+    );
+  }
+});
+
 test("numbering adopts compatible fields, preserves private state and gates the Action in both bridges and the CLI", async (t) => {
   const send = requestBridge();
   const previous = fixture();
