@@ -39,7 +39,7 @@ pub struct Document {
 
 fn format(path: &Path) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "veraflow" | "vf" => Some("source"),
+        "vft" | "veraflow" | "vf" => Some("source"),
         "csv" => Some("csv"),
         _ => None,
     }
@@ -666,9 +666,9 @@ pub async fn pick_document(
 ) -> Result<Option<Document>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let extensions: &[&str] = if template_only {
-            &["veraflow", "vf"]
+            &["vft", "veraflow", "vf"]
         } else {
-            &["veraflow", "vf", "csv"]
+            &["vft", "veraflow", "vf", "csv"]
         };
         let result = app
             .dialog()

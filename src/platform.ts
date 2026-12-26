@@ -264,7 +264,7 @@ export const platform = {
       const input = document.createElement("input");
       input.id = "open-document-file";
       input.type = "file";
-      input.accept = templateOnly ? ".veraflow,.vf" : ".veraflow,.vf,.csv";
+      input.accept = templateOnly ? ".vft,.veraflow,.vf" : ".vft,.veraflow,.vf,.csv";
       input.hidden = true;
       input.oncancel = () => {
         input.remove();
@@ -426,7 +426,7 @@ export const platform = {
         format === "csv"
           ? ".csv,text/csv,text/tab-separated-values"
           : format === "source"
-            ? ".veraflow,.vf,.txt"
+            ? ".vft,.veraflow,.vf,.txt"
             : ".json,application/json";
       input.oncancel = () => resolve(null);
       input.onchange = async () => {

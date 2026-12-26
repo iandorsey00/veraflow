@@ -652,7 +652,7 @@ async fn import_templates(
     use tauri_plugin_dialog::DialogExt;
     let is_csv = csv.unwrap_or(false) && !source.unwrap_or(false);
     let (label, extensions): (&str, &[&str]) = if source.unwrap_or(false) {
-        ("VeraFlow template", &["veraflow", "vf", "txt"])
+        ("VeraFlow template", &["vft", "veraflow", "vf", "txt"])
     } else if is_csv {
         ("CSV", &["csv"])
     } else {

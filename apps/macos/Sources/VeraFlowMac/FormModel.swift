@@ -137,7 +137,7 @@ final class FormModel: ObservableObject {
 
     func open(_ url: URL) {
         do {
-            guard url.isFileURL, ["veraflow", "vf"].contains(url.pathExtension.lowercased()) else {
+            guard url.isFileURL, ["vft", "veraflow", "vf"].contains(url.pathExtension.lowercased()) else {
                 throw FormError.unsupportedFile
             }
             let file = Self.canonicalFile(url)

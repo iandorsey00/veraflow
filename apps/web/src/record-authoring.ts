@@ -53,7 +53,7 @@ export function setupRecordAuthoring() {
   reusableSettings.hidden = true;
   const file = element("input");
   file.type = "file";
-  file.accept = ".veraflow,.vf";
+  file.accept = ".vft,.veraflow,.vf";
   file.id = "record-template";
   const fileLabel = text("label", "recordTemplate");
   fileLabel.htmlFor = file.id;

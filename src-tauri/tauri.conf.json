@@ -44,7 +44,7 @@
     },
     "fileAssociations": [
       {
-        "ext": ["veraflow", "vf"],
+        "ext": ["vft", "veraflow", "vf"],
         "name": "VeraFlow.Template",
         "description": "VeraFlow template",
         "role": "Editor",

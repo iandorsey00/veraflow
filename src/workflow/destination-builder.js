@@ -1141,7 +1141,7 @@ export function destinationBuilder({
     );
     const heading = `<div class="section-heading"><h2 id="builder-heading" tabindex="-1">${t("builder")}</h2><div class="actions">${fromStudio ? btn("studio-return", "studioReturn") : ""}${btn("close", "close")}</div></div>
       <div class="actions" aria-label="${t("destinationType")}">${btn("browser-mode", "browserMode", "", mode === "browser")}${btn("pdf-mode", "pdfMode", "", mode === "pdf")}${btn("visual-mode", "visualPdfMode", "", mode === "visual")}</div>`;
-    const sourceChoice = `<div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vf,.veraflow"></label>
+    const sourceChoice = `<div class="builder-grid"><label>${t(source ? "replaceForm" : "source")}<input id="builder-form" type="file" accept=".vft,.vf,.veraflow"></label>
       ${
         definitions.length
           ? `<label>${t("registeredSource")}<select id="builder-workflow">${option("", t("chooseWorkflow"))}${definitions

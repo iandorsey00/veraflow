@@ -487,8 +487,8 @@ export function workflowStudio(dialog, services) {
       ${
         loadedFilename
           ? `<p class="studio-loaded" role="status">${t("loadedForm")} · ${esc(loadedFilename)}</p>
-           <details><summary>${t("replaceForm")}</summary><label>${t("openForm")}<input data-studio-key="file" type="file" accept=".vf,.veraflow"></label></details>`
-          : `<label>${t("openForm")}<input data-studio-key="file" type="file" accept=".vf,.veraflow"></label>`
+           <details><summary>${t("replaceForm")}</summary><label>${t("openForm")}<input data-studio-key="file" type="file" accept=".vft,.vf,.veraflow"></label></details>`
+          : `<label>${t("openForm")}<input data-studio-key="file" type="file" accept=".vft,.vf,.veraflow"></label>`
       }</div>
       <nav class="studio-actions" aria-label="${t("studio")}">${stages.map((stage) => button("stage", stage, `data-stage="${stage}"${step === stage ? ' aria-current="step"' : ""}`)).join("")}</nav></div>
       <section class="studio-stage" aria-labelledby="studio-stage-title"><h3 id="studio-stage-title" tabindex="-1">${t(step)}</h3>

@@ -18,7 +18,7 @@ internal sealed record RecentForm(string Path, string? Title = null)
     {
         try
         {
-            if (System.IO.Path.GetExtension(Path).ToLowerInvariant() is not (".veraflow" or ".vf") ||
+            if (System.IO.Path.GetExtension(Path).ToLowerInvariant() is not (".vft" or ".veraflow" or ".vf") ||
                 System.IO.Path.GetPathRoot(Path) is not { } root ||
                 new DriveInfo(root).DriveType != DriveType.Fixed)
                 return null;

@@ -5,7 +5,7 @@
     },
     "fileAssociations": [
       {
-        "ext": ["veraflow", "vf"],
+        "ext": ["vft", "veraflow", "vf"],
         "name": "VeraFlow template",
         "description": "VeraFlow template",
         "role": "Editor",

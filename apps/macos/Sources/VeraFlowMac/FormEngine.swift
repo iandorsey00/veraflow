@@ -24,7 +24,7 @@ enum FormError: LocalizedError {
         switch self {
         case .engineUnavailable: return String(localized: "The bundled VeraFlow engine could not be loaded.")
         case .invalidReply: return String(localized: "VeraFlow could not read the engine response.")
-        case .unsupportedFile: return String(localized: "Choose a .vf or .veraflow form.")
+        case .unsupportedFile: return String(localized: "Choose a .vft, .vf, or .veraflow form.")
         case .unreadableFile: return String(localized: "Choose a UTF-8 form under 4 MiB.")
         case .unsupportedAppFile: return String(localized: "Choose a VeraFlow App or App Record JSON file.")
         case .unreadableAppFile: return String(localized: "Choose a UTF-8 JSON file up to 4 MiB.")

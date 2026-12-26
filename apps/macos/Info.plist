@@ -29,6 +29,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>VeraFlow Form</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>VeraFlow.icns</string>
       <key>LSItemContentTypes</key>
       <array>
         <string>com.veraflow.desktop.template</string>
@@ -41,10 +43,22 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>VeraFlow App Package</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>VeraFlow.icns</string>
       <key>LSItemContentTypes</key>
       <array><string>com.veraflow.application-package</string></array>
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>VeraFlow Source Profile</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>VeraFlow.icns</string>
+      <key>LSItemContentTypes</key>
+      <array><string>com.veraflow.source-profile</string></array>
+      <key>CFBundleTypeRole</key>
+      <string>None</string>
     </dict>
   </array>
   <key>UTExportedTypeDeclarations</key>
@@ -54,12 +68,29 @@
       <string>com.veraflow.application-package</string>
       <key>UTTypeDescription</key>
       <string>VeraFlow App Package</string>
+      <key>UTTypeIconFile</key>
+      <string>VeraFlow.icns</string>
       <key>UTTypeConformsTo</key>
       <array><string>public.json</string></array>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
         <array><string>vfa</string><string>veraflowapp</string></array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.veraflow.source-profile</string>
+      <key>UTTypeDescription</key>
+      <string>VeraFlow Source Profile</string>
+      <key>UTTypeIconFile</key>
+      <string>VeraFlow.icns</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.json</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>vfsp</string></array>
       </dict>
     </dict>
   </array>
@@ -70,12 +101,14 @@
       <string>com.veraflow.desktop.template</string>
       <key>UTTypeDescription</key>
       <string>VeraFlow Form</string>
+      <key>UTTypeIconFile</key>
+      <string>VeraFlow.icns</string>
       <key>UTTypeConformsTo</key>
       <array><string>public.plain-text</string></array>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>veraflow</string><string>vf</string></array>
+        <array><string>vft</string><string>veraflow</string><string>vf</string></array>
       </dict>
     </dict>
   </array>

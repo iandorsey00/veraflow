@@ -118,7 +118,7 @@
 "Review this answer" = "请复核此答复";
 "The bundled VeraFlow engine could not be loaded." = "无法加载内置的 VeraFlow 引擎。";
 "VeraFlow could not read the engine response." = "VeraFlow 无法读取引擎的响应。";
-"Choose a .vf or .veraflow form." = "请选择 .vf 或 .veraflow 表单。";
+"Choose a .vft, .vf, or .veraflow form." = "请选择 .vft、.vf 或 .veraflow 表单。";
 "Choose a UTF-8 form under 4 MiB." = "请选择小于 4 MiB 的 UTF-8 表单。";
 "Choose a VeraFlow App or App Record JSON file." = "请选择 VeraFlow App 或 App 记录 JSON 文件。";
 "Choose a UTF-8 JSON file up to 4 MiB." = "请选择不超过 4 MiB 的 UTF-8 JSON 文件。";

@@ -173,9 +173,10 @@ public partial class MainWindow : Window
             reply = engine.Send(new { action = "open-json", name, text = Files.Read(target, 1024 * 1024) });
         else
         {
-            if (!extension.Equals(".vf", StringComparison.OrdinalIgnoreCase) &&
+            if (!extension.Equals(".vft", StringComparison.OrdinalIgnoreCase) &&
+                !extension.Equals(".vf", StringComparison.OrdinalIgnoreCase) &&
                 !extension.Equals(".veraflow", StringComparison.OrdinalIgnoreCase))
-                throw new FormException(T("Choose a .veraflow, .vf, .csv, .json, or .json5 file.", "请选择 .veraflow、.vf、.csv、.json 或 .json5 文件。"));
+                throw new FormException(T("Choose a .vft, .veraflow, .vf, .csv, .json, or .json5 file.", "请选择 .vft、.veraflow、.vf、.csv、.json 或 .json5 文件。"));
             var content = Files.Read(target);
             var info = engine.Send(new { action = "inspect", content }).Source!;
             string? csv = null;
@@ -212,7 +213,7 @@ public partial class MainWindow : Window
     {
         var picker = new OpenFileDialog
         {
-            Filter = T("Supported files", "支持的文件") + "|*.veraflow;*.vf;*.csv;*.json;*.json5|VeraFlow (*.veraflow;*.vf)|*.veraflow;*.vf|CSV (*.csv)|*.csv|JSON (*.json;*.json5)|*.json;*.json5"
+            Filter = T("Supported files", "支持的文件") + "|*.vft;*.veraflow;*.vf;*.csv;*.json;*.json5|VeraFlow (*.vft;*.veraflow;*.vf)|*.vft;*.veraflow;*.vf|CSV (*.csv)|*.csv|JSON (*.json;*.json5)|*.json;*.json5"
         };
         if (picker.ShowDialog(this) == true) LoadPath(picker.FileName);
     }
