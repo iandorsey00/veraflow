@@ -146,12 +146,16 @@ struct VeraFlowMacApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: FormModel?
     weak var managed: ManagedAppsModel?
-    private lazy var veraFlowDockIcon: NSImage? = NSApplication.shared.applicationIconImage
-        ?? Bundle.main.url(forResource: "VeraFlow", withExtension: "icns").flatMap { NSImage(contentsOf: $0) }
+    private lazy var veraFlowDockIcon: NSImage? = Bundle.main.url(forResource: "VeraFlow", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) } ?? NSApplication.shared.applicationIconImage
+
+    func dockIcon(for artwork: String?) -> NSImage? {
+        let defaultIcon = veraFlowDockIcon
+        return managedAppArtwork(artwork, maxPixelSize: 512) ?? defaultIcon
+    }
 
     func updateDockIcon(_ artwork: String?) {
-        let defaultIcon = veraFlowDockIcon
-        NSApplication.shared.applicationIconImage = managedAppArtwork(artwork, maxPixelSize: 512) ?? defaultIcon
+        NSApplication.shared.applicationIconImage = dockIcon(for: artwork)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
