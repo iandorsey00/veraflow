@@ -1,12 +1,17 @@
 # VeraFlow for Mac and Chrome acceptance checklist
 
-Use VeraFlow for Mac **0.2.5 (build 7)**, the **0.1.5** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
+Use VeraFlow for Mac **0.2.5 (build 7)**, the **0.1.6** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
 
 **Keep ticket submission manual.** **Apply to Ticket** fills the fictional ticket and reads the Sales Model back to VeraFlow. Leave **Submit** untouched throughout this checklist.
 
+## Physical Mac acceptance
+
+- [x] **Canada routing passed with extension 0.1.4.** VeraFlow received **Juniper C-28**, the province field stayed disabled, and the fictional ticket assigned **Taylor.Example** automatically.
+- [x] **Reload recovery passed with extension 0.1.5.** Reloading the already selected fictional ticket tab restored the connection and enabled **Offer Case to Chrome** for the Canadian case.
+
 ## Update an existing acceptance setup
 
-Keep the existing Mac app and launcher running. In that launcher’s isolated Chrome profile, open **Manage Extensions**, remove the previous **VeraFlow Ticket Exchange (Native Dev)**, and load `Chrome/Extension` from this bundle. Select the fictional ticket tab and click the toolbar icon to select that tab for VeraFlow. Use an imported fixture case. If VeraFlow still holds the old extension’s pairing, use **Disconnect Chrome** once and get a fresh code for the new copy.
+To try the existing-ticket views, run the launcher from this bundle so Chrome gets the new fixture routes. Quit the previous acceptance Chrome window and stop its launcher with Control-C first. Load `Chrome/Extension` from this bundle in the new launcher’s isolated profile. If VeraFlow still holds the older profile’s pairing, use **Disconnect Chrome** once and get a fresh code for the new profile.
 
 ## Start the fixture
 
@@ -21,7 +26,7 @@ Keep the existing Mac app and launcher running. In that launcher’s isolated Ch
   ```
 
 - [ ] With Node.js 24 and Google Chrome installed, run `node Chrome/native/start-swift-review.mjs`. Leave the terminal running. The launcher opens VeraFlow and a dedicated Chrome profile, and registers a private temporary copy of the signed helper.
-- [ ] In that Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.5**. This fixture declares Native Messaging when Chrome loads it.
+- [ ] In that Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.6**. This fixture declares Native Messaging when Chrome loads it.
 - [ ] In VeraFlow, open **Service Desk Chrome Fixture.vfa**. Use **Import Record…** for the U.S. case, or reopen that case from **Open cases** if it’s already imported. In Chrome, select the fictional ticket tab, click the VeraFlow toolbar icon, and keep its side panel open.
 - [ ] If the connection is already paired, wait for **Connected to VeraFlow for Mac**. To pair a fresh profile, use **Disconnect Chrome** in VeraFlow only if it still holds the previous profile’s pairing. Choose **Get Pairing Code**, enter the code in Chrome, and click **Pair VeraFlow for Mac**. Wait for **Paired with VeraFlow for Mac**, then **Connected to VeraFlow for Mac**.
 
@@ -32,16 +37,20 @@ Keep the existing Mac app and launcher running. In that launcher’s isolated Ch
 | **Fictional U.S. case.record.json**, `DEMO-0147`      | **Fictional United States**, **California (CA)**, **Robin.Example**                      | **Juniper J-42**     |
 | **Fictional Canada case.record.json**, `DEMO-CA-0228` | **Fictional Canada**, province field disabled, **Taylor.Example** assigned automatically | **Juniper C-28**     |
 
-The Canadian case passed on a physical Mac with extension **0.1.4**. VeraFlow received **Juniper C-28**, the province field stayed disabled, and the fixture assigned **Taylor.Example**.
-
 - [ ] With the U.S. case open, select **Offer Case to Chrome**. In Chrome, review the offered draft and click **Apply to Ticket** once. Compare the route and Sales Model with the table. In VeraFlow, select **Save Sales Model** or **Replace Sales Model** if prompted. Reopen the case to check the saved result.
-- [ ] **Before switching cases, reload the connected fictional ticket tab in Chrome.** The extension reconnects to the new page in that same tab. Wait for **Connected to VeraFlow for Mac** before offering the next case. If you open a new tab, click the VeraFlow toolbar icon in that tab to connect it.
-- [ ] In VeraFlow, open or import the Canadian case. Select **Offer Case to Chrome**, review the draft in Chrome, and click **Apply to Ticket** once. Check that the province field remains disabled, Chrome assigns **Taylor.Example**, and VeraFlow receives **Juniper C-28**. Save the Sales Model and reopen the case to verify it.
+- [ ] **Reload the same connected fictional ticket tab in Chrome** to clear the U.S. form. Keep the tab selected and leave the side panel open. Wait for **Connected to VeraFlow for Mac** to return automatically.
+- [ ] In VeraFlow, open or import the Canadian case and confirm **Offer Case to Chrome** is enabled after the reload. Select it, review the draft in Chrome, and click **Apply to Ticket** once. Check that the province field remains disabled, Chrome assigns **Taylor.Example**, and VeraFlow receives **Juniper C-28**. Save the Sales Model and reopen the case to verify it.
 - [ ] Confirm that **Submit** was left untouched. The ticket remains open for manual review.
+
+## Read an existing fictional ticket
+
+- [ ] Open `http://127.0.0.1:4176/service-access/fixture-us-0147` in the isolated Chrome profile. Click the VeraFlow toolbar icon. Confirm the panel shows **DEMO-TK-0147**, URL identifier **fixture-us-0147**, status **Open**, and both **DEMO-0147** and **DEMO-0148**.
+- [ ] In the same tab, open `http://127.0.0.1:4176/service-access/fixture-ca-0228`. The U.S. details should clear. Click the toolbar icon again and confirm **DEMO-TK-0228**, URL identifier **fixture-ca-0228**, status **Closed**, and **DEMO-CA-0228**.
+- [ ] Click **Refresh ticket** to read the current page again. The panel shows the observed information in Chrome. This rehearsal reads details from the two sample tickets.
 
 ## Reconnect or troubleshoot
 
-- If **Offer Case to Chrome** is gray while VeraFlow shows **Disconnect Chrome**, you’re still paired. Select the fictional ticket tab in the isolated Chrome window, click its VeraFlow toolbar icon, and wait for the side panel to show **Connected to VeraFlow for Mac**. If you’re starting another case, reload the ticket first to clear the form.
+- If **Offer Case to Chrome** is gray while VeraFlow shows **Disconnect Chrome**, you’re still paired. Reload the selected fictional ticket tab and wait for **Connected to VeraFlow for Mac**. If the connection still doesn’t return, click the VeraFlow toolbar icon on that tab. Use the toolbar icon to select a newly opened ticket tab.
 - If the panel says another ticket window was selected, click the toolbar icon on the ticket you want. If you imported a draft file, use **Use connected drafts** to switch back to VeraFlow’s live connection.
 - If Chrome shows **Connected to VeraFlow for Mac** and the button remains gray, open the imported fixture case rather than a new blank case. Its form header shows **Saved on this Mac** once VeraFlow has persisted the record.
 - Use **Check Chrome connection** in the side panel for a read-only connection check. If needed, keep the launcher and both apps open and run `node Chrome/native/check-swift-bridge.mjs` from the extracted folder. Share the diagnostic result if you need help. Neither check reads the pairing code.

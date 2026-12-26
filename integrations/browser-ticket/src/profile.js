@@ -26,6 +26,10 @@ if (
   (fixture
     ? url.protocol !== "http:" || url.hostname !== "127.0.0.1"
     : url.protocol !== "https:") ||
+  (profile.existingTicketPath !== undefined &&
+    (!fixture ||
+      typeof profile.existingTicketPath !== "string" ||
+      !/^\/[a-z][a-z0-9-]{0,63}\/$/u.test(profile.existingTicketPath))) ||
   !label(profile.dialogTitle) ||
   !Array.isArray(profile.identity) ||
   !profile.identity.length ||

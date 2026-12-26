@@ -13,6 +13,24 @@
         Open the ticket fixture, then click the extension toolbar icon in that
         tab.
       </p>
+      <section id="existing-ticket" hidden aria-labelledby="existing-title">
+        <h2 id="existing-title">Existing ticket</h2>
+        <p id="existing-message" role="status"></p>
+        <div id="existing-summary" hidden>
+          <dl>
+            <dt>Ticket ID</dt>
+            <dd id="existing-number"></dd>
+            <dt>URL identifier</dt>
+            <dd id="existing-path-id"></dd>
+            <dt>Status</dt>
+            <dd id="existing-status"></dd>
+          </dl>
+          <h3>Serial numbers</h3>
+          <p id="existing-empty" hidden>No serial numbers on this ticket.</p>
+          <ul id="existing-serials"></ul>
+        </div>
+        <button id="existing-refresh" type="button">Refresh ticket</button>
+      </section>
       <section
         id="native-connection"
         hidden

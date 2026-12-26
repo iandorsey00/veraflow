@@ -397,6 +397,50 @@ async function main(app) {
       .poll(async () => (await broker.call("status")).view.connected)
       .toBe(false);
     await expect(panel.locator("#connection")).toContainText("toolbar icon");
+
+    await ticket.goto(
+      new URL("/service-access/fixture-us-0147", fixtureURL).href,
+    );
+    await ticket.bringToFront();
+    await worker.evaluate(() => globalThis.captureFixtureTab());
+    await expect(panel.locator("#existing-number")).toHaveText("DEMO-TK-0147");
+    await expect(panel.locator("#existing-path-id")).toHaveText(
+      "fixture-us-0147",
+    );
+    await expect(panel.locator("#existing-status")).toHaveText("Open");
+    await expect(panel.locator("#existing-serials li")).toHaveText([
+      "DEMO-0147",
+      "DEMO-0148",
+    ]);
+    await expect(apply).toHaveCount(0);
+    await expect(panel.locator("#native-connection")).toBeHidden();
+
+    await ticket.locator("[data-ticket-serials]").evaluate((list) => {
+      list.append(list.firstElementChild.cloneNode(true));
+    });
+    await panel
+      .locator("#existing-refresh")
+      .evaluate((button) => button.click());
+    await expect(panel.locator("#existing-summary")).toBeHidden();
+    await expect(panel.locator("#existing-message")).toContainText("verify");
+
+    await ticket.goto(
+      new URL("/service-access/fixture-ca-0228", fixtureURL).href,
+    );
+    await expect(panel.locator("#existing-ticket")).toBeHidden();
+    await worker.evaluate(() => globalThis.captureFixtureTab());
+    await expect(panel.locator("#existing-number")).toHaveText("DEMO-TK-0228");
+    await expect(panel.locator("#existing-path-id")).toHaveText(
+      "fixture-ca-0228",
+    );
+    await expect(panel.locator("#existing-status")).toHaveText("Closed");
+    await expect(panel.locator("#existing-serials li")).toHaveText([
+      "DEMO-CA-0228",
+    ]);
+    await expect(apply).toHaveCount(0);
+    console.log(
+      "Existing ticket readback verified IDs, status, serials and target changes.",
+    );
     assert.equal(downloads, 0);
     assert.deepEqual(unexpected, []);
   } finally {

@@ -5,18 +5,21 @@ import { fileURLToPath } from "node:url";
 
 export function serveFixture(folder) {
   const paths = new Map([
-    ["/ticket.html", "text/html; charset=utf-8"],
-    ["/ticket.css", "text/css; charset=utf-8"],
-    ["/ticket.js", "text/javascript; charset=utf-8"],
+    ["/ticket.html", ["ticket.html", "text/html"]],
+    ["/ticket.css", ["ticket.css", "text/css"]],
+    ["/ticket.js", ["ticket.js", "text/javascript"]],
+    ["/service-access/fixture-us-0147", ["existing-us.html", "text/html"]],
+    ["/service-access/fixture-ca-0228", ["existing-ca.html", "text/html"]],
   ]);
   return createServer(async (request, response) => {
-    const type = paths.get(request.url);
-    if (request.method !== "GET" || !type) return response.writeHead(404).end();
+    const file = paths.get(request.url);
+    if (request.method !== "GET" || !file) return response.writeHead(404).end();
+    const [name, type] = file;
     try {
-      const contents = await readFile(resolve(folder, request.url.slice(1)));
+      const contents = await readFile(resolve(folder, name));
       response
         .writeHead(200, {
-          "Content-Type": type,
+          "Content-Type": `${type}; charset=utf-8`,
           "Content-Security-Policy":
             "default-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'",
           "Cache-Control": "no-store",

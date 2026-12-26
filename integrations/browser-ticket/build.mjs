@@ -48,7 +48,7 @@ if (fixture.id === "fixture-native-ticket-v1") {
       {
         ...manifest,
         key: key.trim(),
-        version: "0.1.5",
+        version: "0.1.6",
         permissions: [...manifest.permissions, "nativeMessaging"],
         name: "VeraFlow Ticket Exchange (Native Dev)",
       },

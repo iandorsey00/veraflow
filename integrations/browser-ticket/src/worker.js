@@ -8,6 +8,7 @@ import {
   pairNative,
 } from "./native-link.js";
 import profile, { choiceKeys, fitsProfile, textKeys } from "./profile.js";
+import { existingTicketId, readExistingTicket } from "./existing-ticket.js";
 import { withRoutingDefaults } from "./routing.js";
 import {
   multilineTicketKeys,
@@ -165,26 +166,37 @@ function changeBinding(windowId, action) {
 async function captureTab(tabId, windowId, resume = false) {
   const key = markerKey(windowId);
   const tab = await chrome.tabs.get(tabId).catch(() => null);
-  if (tab?.url !== profile.url || !tab.active || tab.windowId !== windowId) {
+  const pathId = existingTicketId(profile, tab?.url);
+  if (
+    !tab?.active ||
+    tab.windowId !== windowId ||
+    (tab.url !== profile.url && (resume || !pathId))
+  ) {
     if (!resume) await storage.remove(key);
   } else {
     try {
-      const [entry] = await chrome.scripting.executeScript({
-        target: { tabId, frameIds: [0] },
-        files: ["page.js"],
-      });
+      const target = { tabId, frameIds: [0] };
+      const [entry] = await chrome.scripting.executeScript(
+        pathId
+          ? { target, func: readExistingTicket, args: [tab.url, pathId] }
+          : { target, files: ["page.js"] },
+      );
       const binding = {
         tabId,
         documentId: entry.documentId,
         windowId,
       };
+      if (pathId) binding.existingTicket = { url: tab.url, pathId };
       if (
         !binding.documentId ||
-        (await setup(binding, "probe"))?.status !== "available"
+        (pathId
+          ? !entry.result
+          : (await setup(binding, "probe"))?.status !== "available")
       )
         throw Error("unavailable");
       const updates = { [key]: binding };
-      if (fixtureReconnect && !resume) updates[nativeWindowKey] = windowId;
+      if (fixtureReconnect && !resume && !pathId)
+        updates[nativeWindowKey] = windowId;
       await storage.set(updates);
     } catch {
       if (!resume) await storage.remove(key);
@@ -213,20 +225,37 @@ chrome.action.onClicked.addListener((tab) => {
   void capture(tab).catch(() => {});
 });
 
-async function active(panel) {
+async function active(panel, existing = false) {
   if (panel.closed || !Number.isInteger(panel.windowId)) return;
   const binding = await stored(markerKey(panel.windowId));
-  if (!binding?.documentId) return;
+  if (!binding?.documentId || Boolean(binding.existingTicket) !== existing)
+    return;
   const tab = await chrome.tabs.get(binding.tabId).catch(() => null);
   if (
     tab?.active &&
-    tab.url === profile.url &&
+    tab.url === (binding.existingTicket?.url ?? profile.url) &&
     tab.windowId === binding.windowId
   )
     return binding;
 }
 
 async function refresh(panel) {
+  const existing = await active(panel, true);
+  if (existing) {
+    const { url, pathId } = existing.existingTicket;
+    const snapshot = await targeted(existing, readExistingTicket, [
+      url,
+      pathId,
+    ]).catch(() => null);
+    if ((await active(panel, true))?.documentId === existing.documentId) {
+      send(panel, {
+        type: "state",
+        connected: false,
+        existingTicket: { snapshot },
+      });
+      return;
+    }
+  }
   const binding = await active(panel);
   const state = binding ? await stored(draftKey(binding.tabId)) : undefined;
   send(panel, {
@@ -564,6 +593,7 @@ async function onPanelMessage(panel, message) {
     return;
   }
   if (message.type === "disarm") return disarm(panel);
+  if (message.type === "refresh-existing-ticket") return refresh(panel);
   const generation = panel.generation;
   if (message.type === "draft") {
     panel.fileMode = true;
@@ -687,6 +717,18 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
       disarm(panel);
       send(panel, { type: "status", status: "tab_changed", armed: false });
     }
+  }
+  if (profile.existingTicketPath) {
+    void stored(markerKey(windowId))
+      .then((binding) => {
+        if (!binding?.existingTicket) return;
+        return Promise.all(
+          [...panels]
+            .filter((panel) => panel.windowId === windowId)
+            .map(refresh),
+        );
+      })
+      .catch(() => {});
   }
   if (fixtureReconnect) void resumeFixture(tabId, windowId).catch(() => {});
 });

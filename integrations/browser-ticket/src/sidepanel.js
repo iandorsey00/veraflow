@@ -28,6 +28,7 @@ let nativeState = "";
 let pairing = false;
 let pairingFeedback = "";
 let checkingNative = false;
+let existingTicket = false;
 if (nativeEnabled) {
   byId("native-connection").hidden = false;
   byId("file-fallback").append(byId("file-draft-controls"), byId("save"));
@@ -87,9 +88,35 @@ function showResult(report, value, returned = false) {
     ? "Sent to VeraFlow for Mac. Confirm it in the original case."
     : "Compare the model with the ticket, then import the readback into the original VeraFlow case to confirm it.";
 }
+function showExistingTicket(result) {
+  existingTicket = Boolean(result);
+  const snapshot = result?.snapshot;
+  byId("existing-ticket").hidden = !existingTicket;
+  byId("existing-summary").hidden = !snapshot;
+  byId("existing-message").textContent = snapshot
+    ? "Read from the selected fictional ticket."
+    : existingTicket
+      ? "Couldn’t verify the ticket details. Check the ticket and refresh."
+      : "";
+  byId("existing-number").textContent = snapshot?.ticketNumber ?? "";
+  byId("existing-path-id").textContent = snapshot?.pathId ?? "";
+  byId("existing-status").textContent = snapshot?.status ?? "";
+  byId("existing-empty").hidden = snapshot?.serials.length !== 0;
+  const serials = (snapshot?.serials ?? []).map((serial) => {
+    const item = document.createElement("li");
+    item.textContent = serial;
+    return item;
+  });
+  byId("existing-serials").replaceChildren(...serials);
+}
 function updateControls() {
   draftFile.disabled = !connected || !!busy;
-  byId("case").hidden = !draft;
+  byId("case").hidden = existingTicket || !draft;
+  byId("native-connection").hidden = existingTicket || !nativeEnabled;
+  byId("file-fallback").hidden = existingTicket || !nativeEnabled;
+  byId("file-draft-controls").hidden = existingTicket;
+  byId("observed").hidden = existingTicket || !observation;
+  byId("status").hidden = existingTicket;
   byId("scan").disabled = !connected || !!busy;
   byId("clear").disabled = !!busy;
   byId("clear").hidden = nativeEnabled && !fileMode;
@@ -217,6 +244,8 @@ auth.addEventListener("change", () => {
   updateControls();
 });
 byId("read").onclick = () => send({ type: "readback" });
+byId("existing-refresh").onclick = () =>
+  send({ type: "refresh-existing-ticket" });
 byId("scan").onclick = () => send({ type: "scan" });
 byId("clear").onclick = () => {
   auth.checked = false;
@@ -411,6 +440,7 @@ function nativeStatus(status) {
 function onMessage(message) {
   switch (message.type) {
     case "state":
+      showExistingTicket(message.existingTicket);
       connected = message.connected;
       connectedDraft = false;
       auth.checked = false;
@@ -419,11 +449,13 @@ function onMessage(message) {
       showResult(message.data?.report, message.data?.observation);
       if (message.data?.report) showStatus(message.data.report.status);
       else byId("status").textContent = "";
-      byId("connection").textContent = connected
-        ? profile.kind === "fixture"
-          ? "Connected to the fictional ticket fixture."
-          : "Connected to the approved test ticket."
-        : "Open the configured test ticket and click the extension toolbar icon in that tab.";
+      byId("connection").textContent = existingTicket
+        ? "Viewing the selected fictional ticket."
+        : connected
+          ? profile.kind === "fixture"
+            ? "Connected to the fictional ticket fixture."
+            : "Connected to the approved test ticket."
+          : "Open the configured test ticket and click the extension toolbar icon in that tab.";
       break;
     case "status":
       armed = message.armed === true;
@@ -482,6 +514,7 @@ function onMessage(message) {
       updatePairing();
       break;
     case "native-draft":
+      if (existingTicket) break;
       connected = true;
       connectedDraft = true;
       auth.checked = false;
@@ -502,6 +535,7 @@ async function connect() {
   port.onMessage.addListener(onMessage);
   port.onDisconnect.addListener(() => {
     port = undefined;
+    showExistingTicket();
     if (pairing) finishPairing("panel_disconnected");
     if (checkingNative) {
       checkingNative = false;
