@@ -5,7 +5,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { installReviewBundle, stageReviewBundle } from "../native/review.mjs";
+import {
+  installReviewBundle,
+  reviewChromePID,
+  stageReviewBundle,
+} from "../native/review.mjs";
 
 const key = await readFile(
   new URL("../native/development-public-key.txt", import.meta.url),
@@ -153,4 +157,25 @@ test("checks the archive root before extracting any payload", async (t) => {
     stageReviewBundle(foreign, join(root, "stage")),
     /acceptance ZIP/u,
   );
+});
+
+test("recognizes only the isolated Chrome browser process for the selected workspace", () => {
+  const root =
+    "/Users/Fictional/Library/Application Support/VeraFlow Review/Workspace";
+  const browser =
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const args = `--user-data-dir=${root}/Work/chrome-native-swift-review`;
+  assert.equal(
+    reviewChromePID(
+      root,
+      [
+        ` 111 ${browser} --flag-switches-begin`,
+        ` 222 ${browser} ${args}-other`,
+        ` 333 /Applications/Other.app/Contents/MacOS/Test ${args}`,
+        ` 444 ${browser} ${args} --disable-sync`,
+      ].join("\n"),
+    ),
+    444,
+  );
+  assert.equal(reviewChromePID(root, ` 555 ${browser}`), undefined);
 });

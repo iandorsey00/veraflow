@@ -38,6 +38,7 @@ const required = [
   "Service Desk Chrome Fixture.vfa",
 ];
 const port = 4176;
+const fixtureURL = `http://127.0.0.1:${port}/ticket.html`;
 const maxArchiveMember = 96 * 1024 * 1024;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const exists = (file) =>
@@ -228,21 +229,47 @@ export async function installReviewBundle(
   await rm(stage, { recursive: true, force: true });
 }
 
-async function confirmIdle(workspace) {
+export function reviewChromePID(workspace, listing) {
   const profileArg = "--user-data-dir=" + join(workspace, browserProfile);
-  const processes = execFileSync("/bin/ps", ["-axo", "command="], {
-    encoding: "utf8",
-  });
+  for (const line of listing.split("\n")) {
+    const match =
+      /^\s*(\d+)\s+(\/.*?\/Google Chrome\.app\/Contents\/MacOS\/Google Chrome)(?:\s+(.*))$/u.exec(
+        line,
+      );
+    if (!match) continue;
+    const args = " " + match[3] + " ";
+    if (args.includes(" " + profileArg + " ")) return Number(match[1]);
+  }
+}
+
+async function returnToReview(pid) {
+  const response = await fetch(fixtureURL, {
+    redirect: "error",
+    signal: AbortSignal.timeout(1500),
+  }).catch(() => null);
   if (
-    processes
-      .split("\n")
-      .some(
-        (line) => line.includes(profileArg + " ") || line.endsWith(profileArg),
-      )
+    !response?.ok ||
+    !(await response.text()).includes('data-veraflow-ticket-fixture="1"')
   )
-    throw Error(
-      "Quit the isolated VeraFlow Review Chrome instance with Command-Q first.",
-    );
+    return false;
+  execFileSync("/usr/bin/osascript", [
+    "-l",
+    "JavaScript",
+    "-e",
+    `
+    ObjC.import('AppKit');
+    function run(args) {
+      const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(args[0]));
+      if (!app.activateWithOptions(2)) throw Error('Could not activate the isolated Chrome window.');
+    }
+  `,
+    String(pid),
+  ]);
+  console.log("Returned to the running VeraFlow Review window.");
+  return true;
+}
+
+async function confirmFixturePortFree() {
   const socket = createServer();
   socket.listen(port, "127.0.0.1");
   try {
@@ -296,7 +323,6 @@ async function startReview(workspace) {
     helper = await prepareDevelopmentHelper(appleApp);
     registration = await registerDevelopmentHost(profile, helper.helper);
     const loaded = await chromeHasExtension(profile);
-    const fixtureURL = `http://127.0.0.1:${port}/ticket.html`;
     execFileSync("/usr/bin/open", ["-a", appleApp]);
     const child = spawn(
       chrome,
@@ -363,7 +389,7 @@ async function saveLauncher(home, stage) {
 async function main(args) {
   if (args.includes("--help")) {
     console.log(
-      "Usage: node VeraFlow-Review.mjs [--reuse EXTRACTED_ACCEPTANCE_FOLDER] [--update ACCEPTANCE.zip]",
+      "Usage: node VeraFlow-Review.mjs [--reuse EXTRACTED_ACCEPTANCE_FOLDER] [--update [ACCEPTANCE.zip]]",
     );
     return;
   }
@@ -371,14 +397,25 @@ async function main(args) {
     throw Error(
       "Run VeraFlow Review with Apple Silicon Node.js on the test Mac.",
     );
-  let reuse, archive;
-  for (let index = 0; index < args.length; index += 2) {
-    const [option, value] = args.slice(index, index + 2);
-    if (!value) throw Error("Run with --help for usage.");
-    if (option === "--reuse" && !reuse) reuse = resolve(value);
-    else if (option === "--update" && !archive) archive = resolve(value);
-    else throw Error("Run with --help for usage.");
+  let reuse,
+    archive,
+    update = false;
+  for (let index = 0; index < args.length; index++) {
+    const option = args[index];
+    const value = args[index + 1];
+    if (option === "--reuse" && !reuse && value && !value.startsWith("--")) {
+      reuse = resolve(value);
+      index++;
+    } else if (option === "--update" && !update) {
+      update = true;
+      if (value && !value.startsWith("--")) {
+        archive = resolve(value);
+        index++;
+      }
+    } else throw Error("Run with --help for usage.");
   }
+  if (update && !archive && !starter)
+    throw Error("Pass a VeraFlow acceptance ZIP after --update.");
 
   const home = join(homedir(), "Library/Application Support/VeraFlow Review");
   await mkdir(home, { recursive: true, mode: 0o700 });
@@ -399,7 +436,19 @@ async function main(args) {
     await mkdir(workspace, { mode: 0o700, recursive: true });
     workspace = await realpath(workspace);
   }
-  await confirmIdle(workspace);
+  const pid = reviewChromePID(
+    workspace,
+    execFileSync("/bin/ps", ["-axo", "pid=,command="], {
+      encoding: "utf8",
+    }),
+  );
+  if (pid) {
+    if (!update && !reuse && (await returnToReview(pid))) return;
+    throw Error(
+      "Quit the isolated VeraFlow Review Chrome instance with Command-Q first.",
+    );
+  }
+  await confirmFixturePortFree();
   const lock = join(home, ".review-running");
   await mkdir(lock, { mode: 0o700 }).catch((error) => {
     if (error.code !== "EEXIST") throw error;
@@ -412,11 +461,12 @@ async function main(args) {
     );
     if (
       !incoming &&
-      !(await exists(config)) &&
       starter &&
-      (!existing?.version ||
-        compareVersions(existing.version, starter.version) < 0 ||
-        !(await exists(join(workspace, appRelativePath))))
+      (update ||
+        (!(await exists(config)) &&
+          (!existing?.version ||
+            compareVersions(existing.version, starter.version) < 0 ||
+            !(await exists(join(workspace, appRelativePath))))))
     ) {
       const bytes = Buffer.from(starter.zip, "base64");
       if (sha256(bytes) !== starter.sha256)
