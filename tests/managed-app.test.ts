@@ -375,8 +375,9 @@ test("an App can add a draft output while preserving numbered Records and existi
   );
   const fresh = await send("create-app-record", { app, workspace });
   assert.ok(
-    fresh.form.fields.some(({ id, value }: { id: string; value: string | null }) =>
-      id === "handler" && value === "Desk default",
+    fresh.form.fields.some(
+      ({ id, value }: { id: string; value: string | null }) =>
+        id === "handler" && value === "Desk default",
     ),
   );
 

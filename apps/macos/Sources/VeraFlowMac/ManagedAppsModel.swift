@@ -257,7 +257,8 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func edit(_ value: String, field: FormField) {
-        guard let activeEngine, value != self.value(for: field) else { return }
+        guard let activeEngine, let current = form?.fields.first(where: { $0.id == field.id }),
+              value != self.value(for: current) else { return }
         let previous = form
         output = nil
         notice = nil

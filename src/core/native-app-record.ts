@@ -204,7 +204,8 @@ export function updateManagedApp(
     const previousFields = new Set(state.fields);
     // New template defaults belong to new Records. Keep those fields blank during migration.
     for (const [field, control] of parseSource(newSource).controls) {
-      if (!previousFields.has(field) && control.defaultValue) responses.set(field, null);
+      if (!previousFields.has(field) && control.defaultValue)
+        responses.set(field, null);
     }
     const migrated = prefillSource(
       newSource,
