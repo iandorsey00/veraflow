@@ -283,9 +283,20 @@ test("an App can add a draft output while preserving numbered Records and existi
   });
   const candidate = structuredClone(previous);
   candidate.release = "1.1.0";
-  candidate.templates[0].source = candidate.templates[0].source.replace(
-    "{{#output desk",
-    '{{#output checklist "Checklist"}}\nPrepare a copy for {{contact}}.\n{{/output}}\n\n{{#output desk',
+  candidate.templates[0].source = candidate.templates[0].source
+    .replace(
+      "fields: {reference:",
+      "fields: {handler: {type: 'text', optional: true}, reference:",
+    )
+    .replace(
+      "{{#output desk",
+      '{{#output checklist "Checklist"}}\nPrepare a copy for {{contact}}.\n{{/output}}\n\n{{#output desk',
+    );
+  candidate.experience.workspaces = candidate.experience.workspaces.map(
+    (layout: { id: string }) =>
+      layout.id === workspace
+        ? { ...layout, libraryDefaults: ["handler"] }
+        : layout,
   );
   candidate.actions.push({
     id: "prepare-checklist",
@@ -312,6 +323,18 @@ test("an App can add a draft output while preserving numbered Records and existi
     workspace,
   });
   assert.equal(opened.form.outputId, "checklist");
+  assert.ok(
+    opened.form.fields.some(
+      ({ id, value }: { id: string; value: string | null }) =>
+        id === "handler" && value === null,
+    ),
+  );
+  assert.deepEqual(
+    updated.managedApp.experience.workspaces.find(
+      ({ id }: { id: string }) => id === workspace,
+    ).libraryDefaults,
+    [{ id: "handler", label: "handler" }],
+  );
   assert.equal(
     (await send("prepare-output")).output.clipboardText.trim(),
     "Prepare a copy for Sample desk.",

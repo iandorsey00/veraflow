@@ -21,6 +21,14 @@ final class ManagedAppsModel: ObservableObject {
         }
     }
 
+    struct DefaultsEditor: Identifiable {
+        let id = UUID()
+        let appID: String
+        let workspaceID: String
+        let fields: [ManagedAppExperience.DefaultField]
+        let values: [String: String]
+    }
+
     @Published private(set) var appID: String?
     @Published private(set) var route: Route = .launcher
     @Published private(set) var form: FormSnapshot?
@@ -31,6 +39,7 @@ final class ManagedAppsModel: ObservableObject {
     @Published private(set) var saveProblem: String?
     @Published var problem: String?
     @Published var notice: String?
+    @Published var defaultsEditor: DefaultsEditor?
 
     private let store: ManagedAppStore
     private let preferences: UserDefaults
@@ -69,6 +78,29 @@ final class ManagedAppsModel: ObservableObject {
     var isPendingDraft: Bool { pendingDraft != nil }
     var canExportRecord: Bool { record != nil && !isPendingDraft }
     var hasNumberedApps: Bool { apps.contains { $0.manifest.recordReference != nil } }
+    var hasLibraryDefaults: Bool { defaultWorkspace != nil }
+
+    private var defaultWorkspace: ManagedAppExperience.Workspace? {
+        let configured = app?.manifest.experience.workspaces.filter { $0.libraryDefaults?.isEmpty == false }
+        return configured?.first(where: { $0.id == route.workspaceID }) ?? configured?.first
+    }
+
+    func editLibraryDefaults() {
+        guard let app, let workspace = defaultWorkspace, let fields = workspace.libraryDefaults else { return }
+        defaultsEditor = DefaultsEditor(appID: app.id, workspaceID: workspace.id, fields: fields,
+                                        values: app.recordDefaults?[workspace.id] ?? [:])
+    }
+
+    func saveLibraryDefaults(_ values: [String: String], editor: DefaultsEditor) {
+        let cleaned = values.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.value.isEmpty }
+        do {
+            try store.saveRecordDefaults(cleaned, appID: editor.appID, workspaceID: editor.workspaceID)
+            defaultsEditor = nil
+        } catch {
+            defaultsEditor = nil
+            problem = error.localizedDescription
+        }
+    }
 
     func workspace(_ id: String) -> ManagedAppWorkspace? {
         app?.manifest.workspaces.first { $0.id == id }
@@ -151,7 +183,7 @@ final class ManagedAppsModel: ObservableObject {
             let namespace = try store.rotateRecordReferenceNamespace()
             let confirmation = NSAlert()
             confirmation.messageText = String(localized: "New namespace \(namespace) is ready")
-            confirmation.informativeText = String(localized: "The next new Record will start at 000001. Existing Records keep their references.")
+            confirmation.informativeText = String(localized: "The next new Record will start at sequence 1. Existing Records keep their references.")
             confirmation.runModal()
         } catch {
             problem = error.localizedDescription
@@ -187,6 +219,12 @@ final class ManagedAppsModel: ObservableObject {
         do {
             let engine = try makeEngine()
             let reply = try engine.request("create-app-record", ["app": app.source, "workspace": workspaceID])
+            let defaults = app.recordDefaults?[workspaceID] ?? [:]
+            for field in layout(workspaceID)?.libraryDefaults ?? [] {
+                if let value = defaults[field.id] {
+                    _ = try engine.request("edit", ["field": field.id, "value": value])
+                }
+            }
             guard let snapshot = reply.form, let content = try engine.request("save").content else {
                 throw FormError.invalidReply
             }

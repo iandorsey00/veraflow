@@ -184,16 +184,40 @@ function readExperience(
         "summary",
         "titleField",
         "subtitleField",
+        "libraryDefaults",
         "sections",
         "links",
       ]);
       const id = workspaceID(workspace.id);
-      const fields = new Set(parseSource(workspaceSources.get(id)!).fields);
+      const source = parseSource(workspaceSources.get(id)!);
+      const fields = new Set(source.fields);
       const fieldID = (value: unknown) => {
         if (typeof value !== "string" || !fields.has(value))
           throw Error(invalid);
         return value;
       };
+      let libraryDefaults: { id: string; label: string }[] | undefined;
+      if (workspace.libraryDefaults !== undefined) {
+        const list = workspace.libraryDefaults;
+        if (
+          !Array.isArray(list) ||
+          list.length > fields.size ||
+          new Set(list).size !== list.length
+        )
+          throw Error(invalid);
+        libraryDefaults = list.map((value) => {
+          const field = fieldID(value);
+          const control = source.controls.get(field);
+          if (
+            control?.kind !== "text" ||
+            !control.optional ||
+            control.multiline ||
+            control.when
+          )
+            throw Error(invalid);
+          return { id: field, label: control.label ?? field };
+        });
+      }
       return {
         id,
         icon: displayIcon(workspace.icon),
@@ -206,6 +230,7 @@ function readExperience(
           workspace.subtitleField === undefined
             ? undefined
             : fieldID(workspace.subtitleField),
+        libraryDefaults,
         sections: presentationEntries(workspace.sections, (raw) => {
           const section = exchangeObject(raw, invalid, [
             "id",

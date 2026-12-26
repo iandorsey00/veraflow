@@ -78,8 +78,14 @@ struct ManagedAppExperience: Codable, Equatable {
         let summary: String
         let titleField: String?
         let subtitleField: String?
+        let libraryDefaults: [DefaultField]?
         let sections: [Section]
         let links: [Link]
+    }
+
+    struct DefaultField: Codable, Equatable, Identifiable {
+        let id: String
+        let label: String
     }
 
     struct Section: Codable, Equatable, Identifiable {
@@ -107,6 +113,7 @@ struct ManagedAppEntry: Codable, Equatable, Identifiable {
     let manifest: ManagedAppManifest
     fileprivate(set) var records: [ManagedAppRecord]
     fileprivate var referenceLedger: ManagedAppReferenceLedger?
+    fileprivate(set) var recordDefaults: [String: [String: String]]? = nil
 
     var id: String { manifest.id }
 }
@@ -258,7 +265,8 @@ final class ManagedAppStore: ObservableObject {
             }
             var entry = ManagedAppEntry(
                 source: source, manifest: manifest, records: [],
-                referenceLedger: previous.referenceLedger ?? (manifest.recordReference == nil ? nil : ManagedAppReferenceLedger())
+                referenceLedger: previous.referenceLedger ?? (manifest.recordReference == nil ? nil : ManagedAppReferenceLedger()),
+                recordDefaults: previous.recordDefaults
             )
             let otherClaims = Self.claims(in: apps, excluding: manifest.id)
             for (saved, portable) in zip(previous.records, migrated) {
@@ -281,6 +289,20 @@ final class ManagedAppStore: ObservableObject {
             }
             apps[index] = entry
             return entry
+        }
+    }
+
+    func saveRecordDefaults(_ values: [String: String], appID: String, workspaceID: String) throws {
+        try transact { apps, _ in
+            guard let index = apps.firstIndex(where: { $0.id == appID }) else { throw ManagedAppStoreError.missingApp }
+            guard let fields = apps[index].manifest.experience.workspaces.first(where: { $0.id == workspaceID })?.libraryDefaults,
+                  Set(values.keys).isSubset(of: Set(fields.map(\.id))) else { throw ManagedAppStoreError.invalidRecord }
+            guard values.values.allSatisfy({ $0.utf8.count <= 1024 && $0.rangeOfCharacter(from: .controlCharacters) == nil }) else {
+                throw FormError.message(String(localized: "Use single-line defaults under 1,024 bytes."))
+            }
+            var stored = apps[index].recordDefaults ?? [:]
+            stored[workspaceID] = values.isEmpty ? nil : values
+            apps[index].recordDefaults = stored.isEmpty ? nil : stored
         }
     }
 

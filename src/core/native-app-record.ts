@@ -11,7 +11,7 @@ import {
 import type { Control } from "./form";
 import type { Session } from "./model";
 import { namedBlocks, parseSource, prefillSource } from "./source";
-import { sourceHeader } from "./source-header";
+import { parseSourceMetadata, sourceHeader } from "./source-header";
 import { prefilledContent } from "./source-record";
 
 type Digest = (text: string) => string;
@@ -73,26 +73,62 @@ function validateNumberingUpgrade(previous: string, candidate: string) {
   }
 }
 
-function addsOutputsOnly(previous: string, candidate: string) {
+function addsOptionalFieldsOrOutputs(previous: string, candidate: string) {
   const oldHeader = sourceHeader(previous);
   const newHeader = sourceHeader(candidate);
-  if (!oldHeader || !newHeader || oldHeader.prefix !== newHeader.prefix)
+  if (!oldHeader || !newHeader) return false;
+  const parseHeader = (metadata: string) =>
+    parseSourceMetadata(metadata, () => {
+      throw Error("appRecordBinding");
+    }) as Record<string, unknown>;
+  const { fields: oldControls, ...oldMetadata } = parseHeader(
+    oldHeader.metadata,
+  );
+  const { fields: newControls, ...newMetadata } = parseHeader(
+    newHeader.metadata,
+  );
+  if (JSON.stringify(oldMetadata) !== JSON.stringify(newMetadata)) return false;
+  const originalControls = (oldControls ?? {}) as Record<string, unknown>;
+  const candidateControls = (newControls ?? {}) as Record<string, unknown>;
+  if (
+    !Object.entries(originalControls).every(
+      ([id, definition]) =>
+        Object.hasOwn(candidateControls, id) &&
+        JSON.stringify(definition) === JSON.stringify(candidateControls[id]),
+    )
+  )
     return false;
+
   const before = namedBlocks(oldHeader.body, "output", 1);
   const after = namedBlocks(newHeader.body, "output", 1);
-  if (!before?.length || !after || after.length <= before.length) return false;
+  if (!before?.length || !after || after.length < before.length) return false;
   const existingIDs = new Set(before.map(({ id }) => id));
   const retained = after.filter(({ id }) => existingIDs.has(id));
   const existingFields = new Set(parseSource(previous).fields);
-  // Keep the default output, the original output definitions, and the field schema.
+  const next = parseSource(candidate);
+  const addedFields = next.fields.filter((field) => !existingFields.has(field));
+  // Keep existing output IDs and allow their text to incorporate newly added fields.
   return (
+    (after.length > before.length || addedFields.length > 0) &&
     after[0].id === before[0].id &&
     retained.length === before.length &&
     before.every(({ id, label, text }, index) => {
       const output = retained[index];
-      return output.id === id && output.label === label && output.text === text;
+      return (
+        output.id === id &&
+        output.label === label &&
+        (output.text === text ||
+          addedFields.some((field) =>
+            next.outputs
+              .find((entry) => entry.id === id)
+              ?.references.has(field),
+          ))
+      );
     }) &&
-    parseSource(candidate).fields.every((field) => existingFields.has(field))
+    addedFields.every((field) => {
+      const control = next.controls.get(field);
+      return control?.optional && !control.defaultValue;
+    })
   );
 }
 
@@ -127,7 +163,7 @@ export function updateManagedApp(
       throw Error("appRecordBinding");
     if (oldSource !== newSource) {
       if (adoptingNumbering) validateNumberingUpgrade(oldSource, newSource);
-      else if (!addsOutputsOnly(oldSource, newSource))
+      else if (!addsOptionalFieldsOrOutputs(oldSource, newSource))
         throw Error("appRecordBinding");
       rebased.set(id, newSource);
     }

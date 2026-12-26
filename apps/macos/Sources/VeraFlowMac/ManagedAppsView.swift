@@ -45,6 +45,11 @@ struct ManagedAppsView: View {
         } message: {
             Text(model.problem ?? "")
         }
+        .sheet(item: $model.defaultsEditor) { editor in
+            LibraryDefaultsSheet(editor: editor) { values in
+                model.saveLibraryDefaults(values, editor: editor)
+            }
+        }
         .sheet(item: $verificationField) { field in
             VStack(alignment: .leading, spacing: 18) {
                 Text("Verify \(field.label)").font(.title2.weight(.semibold))
@@ -228,10 +233,15 @@ struct ManagedAppsView: View {
             if let primary {
                 card(primary, prominent: primary.kind == .create)
             }
-            Button {
-                model.chooseRecordToImport()
-            } label: {
-                Label("Import Record…", systemImage: "square.and.arrow.down")
+            HStack {
+                Button {
+                    model.chooseRecordToImport()
+                } label: {
+                    Label("Import Record…", systemImage: "square.and.arrow.down")
+                }
+                if model.hasLibraryDefaults {
+                    Button("Library Defaults…", action: model.editLibraryDefaults)
+                }
             }
             WorkbenchTwoColumnCards {
                 ForEach(Array(experience.home.cards.dropFirst()), id: \.id) { action in card(action) }
@@ -526,6 +536,40 @@ struct ManagedAppsView: View {
                 .buttonStyle(.borderedProminent)
             if model.output != nil { Button("Copy") { model.copyOutput() } }
         }
+    }
+}
+
+private struct LibraryDefaultsSheet: View {
+    let editor: ManagedAppsModel.DefaultsEditor
+    let save: ([String: String]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [String: String]
+
+    init(editor: ManagedAppsModel.DefaultsEditor, save: @escaping ([String: String]) -> Void) {
+        self.editor = editor
+        self.save = save
+        _values = State(initialValue: editor.values)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Library Defaults").font(.title2.weight(.semibold))
+            Text("Use these values when starting a new Record. You can change them on individual Records.")
+                .foregroundStyle(.secondary)
+            ForEach(editor.fields) { field in
+                TextField(field.label, text: Binding(
+                    get: { values[field.id] ?? "" },
+                    set: { values[field.id] = $0 }
+                ))
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save Defaults") { save(values) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 420)
     }
 }
 

@@ -29,7 +29,7 @@ struct ManagedAppReferenceModelTests {
         var templates = try #require(package["templates"] as? [[String: Any]])
         let template = try #require(templates.first?["source"] as? String)
         templates[0]["source"] = template
-            .replacingOccurrences(of: "fields: {reference:", with: "fields: {ticket: {type: 'text', optional: true}, reference:")
+            .replacingOccurrences(of: "fields: {reference:", with: "fields: {ticket: {type: 'text', optional: true}, assignee: {type: 'text', optional: true}, reference:")
             .replacingOccurrences(of: "{{/output}}", with: "{{#when ticket is not blank}}\nTicket: {{ticket}}\n{{/when}}\n{{/output}}")
         package["templates"] = templates
         package["recordReference"] = ["prefix": "SHIP", "minimumWidth": 6]
@@ -52,7 +52,8 @@ struct ManagedAppReferenceModelTests {
                 [
                     "id": "outbound", "icon": "shippingbox", "summary": "Prepare a dispatch note.",
                     "titleField": "ticket", "subtitleField": "destination",
-                    "sections": [["id": "details", "title": "Shipment", "fields": ["ticket", "reference", "destination"]]],
+                    "libraryDefaults": ["assignee"],
+                    "sections": [["id": "details", "title": "Shipment", "fields": ["ticket", "reference", "destination", "assignee"]]],
                     "links": [],
                 ],
             ],
@@ -60,11 +61,15 @@ struct ManagedAppReferenceModelTests {
         let source = String(decoding: try JSONSerialization.data(withJSONObject: package), as: UTF8.self)
         let first = try model(in: directory)
         try first.install(source)
+        first.editLibraryDefaults()
+        let defaults = try #require(first.defaultsEditor)
+        first.saveLibraryDefaults(["assignee": "Fictional dispatch team"], editor: defaults)
         first.createRecord(in: "outbound")
         let record = try #require(first.record)
         let reference = try #require(record.reference)
         let exportDate = Date(timeIntervalSince1970: 0)
         #expect(first.app?.records.isEmpty == true)
+        #expect(first.form?.fields.first { $0.id == "assignee" }?.value == "Fictional dispatch team")
         #expect(first.exportFilename(at: exportDate) == nil)
         let parts = reference.split(separator: "-")
         #expect(parts.count == 3)
@@ -81,6 +86,8 @@ struct ManagedAppReferenceModelTests {
         #expect(ticket.value == nil)
         let destination = try #require(first.form?.fields.first { $0.id == "destination" })
         first.edit("Sample Depot", field: destination)
+        let assignee = try #require(first.form?.fields.first { $0.id == "assignee" })
+        first.edit("Riley Sample", field: assignee)
         #expect(first.exportFilename(at: exportDate) == "\(reference)-19700101-000000Z.json")
         first.edit("OFFICIAL/0142", field: ticket)
         #expect(first.exportFilename(at: exportDate) == "OFFICIAL-0142-19700101-000000Z.json")
@@ -98,6 +105,8 @@ struct ManagedAppReferenceModelTests {
         relaunched.openRecord(restored, in: "outbound")
         #expect(relaunched.form?.appRecord?.recordId == record.id)
         #expect(relaunched.form?.fields.first { $0.id == "ticket" }?.value == "OFFICIAL-0142")
+        #expect(relaunched.form?.fields.first { $0.id == "assignee" }?.value == "Riley Sample")
+        #expect(relaunched.app?.recordDefaults?["outbound"]?["assignee"] == "Fictional dispatch team")
 
         let independent = try model(in: importedDirectory)
         try independent.install(source)

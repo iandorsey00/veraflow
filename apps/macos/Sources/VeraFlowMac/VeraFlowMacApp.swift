@@ -90,6 +90,9 @@ struct VeraFlowMacApp: App {
                     Button("Show Apps") { showingFiles = false }
                 } else {
                     Button("Forms & Files") { openFiles() }
+                    if managed.hasLibraryDefaults {
+                        Button("Library Defaults…", action: managed.editLibraryDefaults)
+                    }
                 }
                 if managed.hasNumberedApps {
                     Divider()
