@@ -184,6 +184,7 @@ export async function installReviewBundle(
       "Fixtures",
       "Mac",
       "ACCEPTANCE.md",
+      "REVIEW.md",
       "BUILD.txt",
       "LICENSE",
       "SHA256SUMS.txt",
