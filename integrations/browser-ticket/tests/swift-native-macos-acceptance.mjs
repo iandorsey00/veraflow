@@ -381,7 +381,16 @@ async function main(app) {
     }
     // Reloading the captured exact fixture is allowed. Leaving the fixture
     // invalidates that selection, even if the same tab later returns.
-    await ticket.goto(`${fixtureURL}?different-page=1`);
+    const outsideFixture = `${fixtureURL}?different-page=1`;
+    // The fixture server only serves the exact ticket path. Give the browser
+    // a real document at the nonmatching URL so it can commit the navigation.
+    await ticket.route(outsideFixture, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<title>Outside ticket</title>",
+      }),
+    );
+    await ticket.goto(outsideFixture);
     await expect.poll(boundDocument).toBeNull();
     await ticket.goto(fixtureURL);
     await expect
