@@ -291,8 +291,13 @@ final class ManagedAppStore: ObservableObject {
     ) throws -> ManagedAppRecord {
         try writeRecord(
             appID: appID, workspaceID: workspaceID, portable: portable, title: title,
-            subtitle: subtitle, drafts: drafts, updating: false
+            subtitle: subtitle, drafts: drafts, mode: .insert
         )
+    }
+
+    func beginDraft(appID: String, workspaceID: String, portable: String, title: String) throws -> ManagedAppRecord {
+        try writeRecord(appID: appID, workspaceID: workspaceID, portable: portable, title: title,
+                        subtitle: nil, drafts: [:], mode: .reserveDraft)
     }
 
     @discardableResult
@@ -302,7 +307,7 @@ final class ManagedAppStore: ObservableObject {
     ) throws -> ManagedAppRecord {
         try writeRecord(
             appID: appID, workspaceID: workspaceID, portable: portable, title: title,
-            subtitle: subtitle, drafts: drafts, updating: true
+            subtitle: subtitle, drafts: drafts, mode: .update
         )
     }
 
@@ -318,17 +323,19 @@ final class ManagedAppStore: ObservableObject {
         }
     }
 
+    private enum RecordWrite { case reserveDraft, insert, update }
+
     private func writeRecord(
         appID: String, workspaceID: String, portable: String, title: String,
-        subtitle: String?, drafts: [String: String], updating: Bool
+        subtitle: String?, drafts: [String: String], mode: RecordWrite
     ) throws -> ManagedAppRecord {
         let cached = apps.first(where: { $0.id == appID })
-        return try transact(retryLock: !updating) { apps, allocator in
+        return try transact(retryLock: mode != .update) { apps, allocator in
             guard let app = apps.firstIndex(where: { $0.id == appID }) else { throw ManagedAppStoreError.missingApp }
             let envelope = try Self.recordEnvelope(portable, in: apps[app].manifest, workspaceID: workspaceID)
             let index = apps[app].records.firstIndex(where: { $0.id == envelope.id })
             let assignment: (content: String, reference: String?)
-            if updating {
+            if mode == .update {
                 guard let index else { throw ManagedAppStoreError.missingRecord }
                 let previous = apps[app].records[index]
                 guard cached?.records.first(where: { $0.id == envelope.id }) == previous else {
@@ -352,7 +359,7 @@ final class ManagedAppStore: ObservableObject {
                 subtitle: subtitle, drafts: drafts, updatedAt: Date()
             )
             if let index { apps[app].records[index] = record }
-            else { apps[app].records.append(record) }
+            else if mode == .insert { apps[app].records.append(record) }
             return record
         }
     }
@@ -421,8 +428,9 @@ final class ManagedAppStore: ObservableObject {
         return (content, reference)
     }
 
-    func rotateRecordReferenceNamespace() throws {
-        try transact(forceRotation: true) { _, _ in }
+    @discardableResult
+    func rotateRecordReferenceNamespace() throws -> String {
+        try transact(forceRotation: true) { _, allocator in allocator.namespace }
     }
 
     private func bridge() throws -> FormEngine {

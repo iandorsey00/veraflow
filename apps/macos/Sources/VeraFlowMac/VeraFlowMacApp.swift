@@ -90,10 +90,10 @@ struct VeraFlowMacApp: App {
                     Button("Show Apps") { showingFiles = false }
                 } else {
                     Button("Forms & Files") { openFiles() }
-                    Menu("Managed Library Recovery") {
-                        Button("Start New Record Reference Namespace…", action: managed.confirmRecordReferenceRecovery)
-                            .disabled(managed.apps.isEmpty)
-                    }
+                }
+                if managed.hasNumberedApps {
+                    Divider()
+                    Button("Start New Record Reference Namespace…", action: managed.confirmRecordReferenceRecovery)
                 }
             }
             CommandGroup(replacing: .saveItem) {
@@ -105,7 +105,7 @@ struct VeraFlowMacApp: App {
                     Button("Import Record…") { managed.chooseRecordToImport() }
                         .disabled(managed.app == nil)
                     Button("Export Record…", action: managed.exportRecord)
-                        .disabled(managed.form == nil)
+                        .disabled(!managed.canExportRecord)
                 }
             }
             CommandMenu("Appearance") {

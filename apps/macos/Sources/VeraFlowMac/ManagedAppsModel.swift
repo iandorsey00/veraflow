@@ -37,6 +37,7 @@ final class ManagedAppsModel: ObservableObject {
     private let makeEngine: () throws -> FormEngine
     private var activeEngine: FormEngine?
     private var storeChanges: AnyCancellable?
+    private var pendingDraft: (entry: ManagedAppRecord, initialValues: [String: String])?
     private static let lastAppKey = "lastManagedApp"
 
     init(
@@ -61,8 +62,13 @@ final class ManagedAppsModel: ObservableObject {
 
     var record: ManagedAppRecord? {
         guard case .record(_, let id) = route else { return nil }
+        if let pendingDraft, pendingDraft.entry.id == id { return pendingDraft.entry }
         return app?.records.first { $0.id == id }
     }
+
+    var isPendingDraft: Bool { pendingDraft != nil }
+    var canExportRecord: Bool { record != nil && !isPendingDraft }
+    var hasNumberedApps: Bool { apps.contains { $0.manifest.recordReference != nil } }
 
     func workspace(_ id: String) -> ManagedAppWorkspace? {
         app?.manifest.workspaces.first { $0.id == id }
@@ -85,7 +91,8 @@ final class ManagedAppsModel: ObservableObject {
     var ambiguousReferences: Set<String> {
         var seen: Set<String> = []
         var ambiguous: Set<String> = []
-        for reference in apps.flatMap(\.records).compactMap(\.reference) {
+        let records = apps.flatMap(\.records) + [pendingDraft?.entry].compactMap { $0 }
+        for reference in records.compactMap(\.reference) {
             let short = Self.abbreviate(reference)
             if !seen.insert(short).inserted { ambiguous.insert(short) }
         }
@@ -136,12 +143,16 @@ final class ManagedAppsModel: ObservableObject {
         guard canLeave() else { return }
         let dialog = NSAlert()
         dialog.messageText = String(localized: "Start a new Record reference namespace?")
-        dialog.informativeText = String(localized: "Use this after restoring a backup if its counter may be out of date. Existing Records keep their references. Future Records start at one in a new namespace.")
+        dialog.informativeText = String(localized: "This applies to the entire managed App library. Existing Records keep their references. Future Records start at one in a new namespace.")
         dialog.addButton(withTitle: String(localized: "Cancel"))
         dialog.addButton(withTitle: String(localized: "Start New Namespace"))
         guard dialog.runModal() == .alertSecondButtonReturn else { return }
         do {
-            try store.rotateRecordReferenceNamespace()
+            let namespace = try store.rotateRecordReferenceNamespace()
+            let confirmation = NSAlert()
+            confirmation.messageText = String(localized: "New namespace \(namespace) is ready")
+            confirmation.informativeText = String(localized: "The next new Record will start at 000001. Existing Records keep their references.")
+            confirmation.runModal()
         } catch {
             problem = error.localizedDescription
         }
@@ -179,21 +190,22 @@ final class ManagedAppsModel: ObservableObject {
             guard let snapshot = reply.form, let content = try engine.request("save").content else {
                 throw FormError.invalidReply
             }
-            let entry = try store.addRecord(
+            let entry = try store.beginDraft(
                 appID: app.id, workspaceID: workspaceID, portable: content, title: snapshot.title
             )
             let saved = try Self.open(app.source, entry.portable, workspaceID, using: engine)
-            activate(saved, engine: engine, entry: entry, workspaceID: workspaceID)
+            activate(saved, engine: engine, entry: entry, workspaceID: workspaceID, pending: true)
         } catch { problem = error.localizedDescription }
     }
 
     func openRecord(_ entry: ManagedAppRecord, in workspaceID: String) {
-        guard canLeave(), let app,
-              let current = app.records.first(where: { $0.id == entry.id }) else { return }
+        guard canLeave(), let app else { return }
+        let pending = pendingDraft?.entry.id == entry.id
+        guard let current = pending ? pendingDraft?.entry : app.records.first(where: { $0.id == entry.id }) else { return }
         do {
             let engine = try makeEngine()
             let snapshot = try Self.open(app.source, current.portable, workspaceID, using: engine)
-            activate(snapshot, engine: engine, entry: current, workspaceID: workspaceID)
+            activate(snapshot, engine: engine, entry: current, workspaceID: workspaceID, pending: pending)
         } catch { problem = error.localizedDescription }
     }
 
@@ -323,7 +335,7 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func exportRecord() {
-        guard canLeave(), let record else { return }
+        guard canLeave(), let record, let filename = exportFilename(at: Date()) else { return }
         guard drafts.isEmpty else {
             problem = String(localized: "Correct the unfinished fields before exporting this Record. Your draft is saved in VeraFlow.")
             return
@@ -331,12 +343,37 @@ final class ManagedAppsModel: ObservableObject {
         let panel = NSSavePanel()
         panel.title = String(localized: "Export Portable Record")
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "veraflow-record-\(record.id).json"
+        panel.nameFieldStringValue = filename
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Data(record.portable.utf8).write(to: url, options: .withoutOverwriting)
             notice = String(localized: "Record exported.")
         } catch { problem = String(localized: "Choose a new filename for this export.") }
+    }
+
+    func exportFilename(at date: Date) -> String? {
+        guard canExportRecord, let record else { return nil }
+        let titleField = route.workspaceID.flatMap { layout($0)?.titleField } ?? layout(record.workspaceID)?.titleField
+        let preferredTitle = titleField.flatMap { id in
+            if let field = form?.fields.first(where: { $0.id == id }) { return field.value }
+            return record.title == form?.title ? nil : record.title
+        }
+        let stem = [preferredTitle, record.reference].compactMap { $0 }.compactMap(Self.filenameStem).first
+            ?? "veraflow-record-\(record.id)"
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyyMMdd-HHmmss'Z'"
+        return "\(stem)-\(formatter.string(from: date)).json"
+    }
+
+    nonisolated private static func filenameStem(_ value: String) -> String? {
+        let punctuation = CharacterSet(charactersIn: "-_")
+        let allowed = CharacterSet.alphanumerics.union(punctuation)
+        let cleaned = value.components(separatedBy: allowed.inverted).filter { !$0.isEmpty }.joined(separator: "-")
+        let limited = String(cleaned.unicodeScalars.prefix(48)).trimmingCharacters(in: punctuation)
+        return limited.isEmpty ? nil : limited
     }
 
     private var hasVisibleInvalidInputs: Bool {
@@ -349,6 +386,13 @@ final class ManagedAppsModel: ObservableObject {
     private func persistDraft() {
         guard let engine = activeEngine, let appID, let record, let form,
               let workspaceID = route.workspaceID else { return }
+        if let pendingDraft, !form.fields.contains(where: { field in
+            let value = self.value(for: field).trimmingCharacters(in: .whitespacesAndNewlines)
+            return !value.isEmpty && value != (pendingDraft.initialValues[field.id] ?? "")
+        }) {
+            saveProblem = nil
+            return
+        }
         do {
             guard let content = try engine.request("save").content else { throw FormError.invalidReply }
             let design = layout(workspaceID)
@@ -357,19 +401,26 @@ final class ManagedAppsModel: ObservableObject {
                 guard let id, let field = form.fields.first(where: { $0.id == id }) else { return fallback }
                 return field.value.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
             }
-            _ = try store.updateRecord(
-                appID: appID, workspaceID: workspaceID, portable: content,
-                title: textField(design?.titleField, fallback: titleFallback) ?? record.reference ?? form.title,
-                subtitle: textField(design?.subtitleField, fallback: record.subtitle),
-                drafts: drafts
-            )
+            let title = textField(design?.titleField, fallback: titleFallback) ?? record.reference ?? form.title
+            let subtitle = textField(design?.subtitleField, fallback: record.subtitle)
+            if isPendingDraft {
+                try store.addRecord(appID: appID, workspaceID: workspaceID, portable: content,
+                                    title: title, subtitle: subtitle, drafts: drafts)
+                pendingDraft = nil
+            } else {
+                try store.updateRecord(appID: appID, workspaceID: workspaceID, portable: content,
+                                       title: title, subtitle: subtitle, drafts: drafts)
+            }
             saveProblem = nil
         } catch { saveProblem = error.localizedDescription }
     }
 
     private func activate(
-        _ snapshot: FormSnapshot, engine: FormEngine, entry: ManagedAppRecord, workspaceID: String
+        _ snapshot: FormSnapshot, engine: FormEngine, entry: ManagedAppRecord, workspaceID: String, pending: Bool = false
     ) {
+        pendingDraft = pending ? (entry, Dictionary(uniqueKeysWithValues: snapshot.fields.map { field in
+            (field.id, field.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        })) : nil
         activeEngine = engine
         form = snapshot
         drafts = entry.drafts
@@ -384,6 +435,7 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     private func leaveRecord(for route: Route) {
+        pendingDraft = nil
         activeEngine = nil
         form = nil
         drafts = [:]

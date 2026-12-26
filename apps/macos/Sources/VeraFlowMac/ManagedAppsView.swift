@@ -169,6 +169,7 @@ struct ManagedAppsView: View {
                     } label: {
                         Label("Export Record…", systemImage: "square.and.arrow.up")
                     }
+                    .disabled(!model.canExportRecord)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .accessibilityLabel("Record options")
@@ -401,6 +402,9 @@ struct ManagedAppsView: View {
                 Label("Draft could not be saved", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                 Button("Retry") { model.retrySave() }.controlSize(.small)
+            } else if model.isPendingDraft {
+                Label("Add a detail to save this Record", systemImage: "pencil")
+                    .foregroundStyle(.secondary)
             } else {
                 Label("Saved on this Mac", systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
