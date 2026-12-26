@@ -24,6 +24,8 @@ import {
   verify,
 } from "./core/session";
 import { normalizeText } from "./core/form";
+import { opaqueId } from "./core/record-state";
+import { validTicketText } from "./core/ticket-contract";
 import {
   planRecordValues,
   prefilledContent,
@@ -92,6 +94,12 @@ type Request =
   | { action: "preview-output"; drafts: [string, string | null][] }
   | { action: "step"; offset: -1 | 1 }
   | { action: "save" }
+  | {
+      action: "accept-ticket-model";
+      value: string;
+      requestId: string;
+      operationId: string;
+    }
   | { action: "close" };
 
 // Session startup clones only the template definition and validated record
@@ -410,6 +418,26 @@ export function createBridge(
     if (!session) throw Error("invalidSource");
     const s = session;
     switch (request.action) {
+      case "accept-ticket-model": {
+        const profile = appRecord?.ticketProfile;
+        if (
+          !profile ||
+          !validTicketText(request.value, 500) ||
+          !opaqueId(request.requestId) ||
+          !opaqueId(request.operationId)
+        )
+          throw Error("appRecordBinding");
+        const changes = planRecordValues(
+          s,
+          new Map([[profile.salesModelField, request.value]]),
+        );
+        applyRecordChanges(s, changes, {
+          source: "candidate",
+          requestId: request.requestId,
+          responseId: request.operationId,
+        });
+        return { form: snapshot(s, appRecord), changed: changes.length > 0 };
+      }
       case "edit": {
         const changes = planRecordValues(
           s,

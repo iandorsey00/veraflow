@@ -79,6 +79,7 @@ struct ManagedAppExperience: Codable, Equatable {
         let titleField: String?
         let subtitleField: String?
         let libraryDefaults: [DefaultField]?
+        let ticketProfile: ManagedTicketProfile?
         let sections: [Section]
         let links: [Link]
     }

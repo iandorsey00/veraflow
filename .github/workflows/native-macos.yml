@@ -45,11 +45,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        if: github.ref_name == 'codex/managed-native-chrome'
       - name: Rehearse managed App and existing native workflows
         run: |
           xcodebuild -version
           ./apps/macos/test.sh
       - name: Build and verify the managed App preview
+        env:
+          VERAFLOW_BUILD_TICKET_BRIDGE: ${{ github.ref_name == 'codex/managed-native-chrome' && '1' || '0' }}
         run: |
           ./apps/macos/build.sh
           app="apps/macos/.build/VeraFlow Swift.app"
@@ -62,6 +66,25 @@ jobs:
           path: ${{ runner.temp }}/VeraFlow-Managed-Mac-arm64.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Package the fictional Native Messaging fixture
+        if: github.ref_name == 'codex/managed-native-chrome'
+        run: |
+          node integrations/browser-ticket/package-swift-fixture.mjs "$RUNNER_TEMP/Chrome"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Chrome" "$RUNNER_TEMP/VeraFlow-Chrome-Native-Fixture.zip"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'codex/managed-native-chrome'
+        with:
+          name: VeraFlow-Chrome-Native-Fixture
+          path: ${{ runner.temp }}/VeraFlow-Chrome-Native-Fixture.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Rehearse Chrome Native Messaging in the fictional fixture
+        if: github.ref_name == 'codex/managed-native-chrome'
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          npx playwright install chromium
+          node integrations/browser-ticket/tests/swift-native-macos-acceptance.mjs 'apps/macos/.build/VeraFlow Swift.app'
 
   dispatch-acceptance:
     name: Native acceptance (Intel macOS)

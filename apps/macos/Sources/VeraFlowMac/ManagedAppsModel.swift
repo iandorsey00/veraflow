@@ -46,18 +46,23 @@ final class ManagedAppsModel: ObservableObject {
     private let makeEngine: () throws -> FormEngine
     private var activeEngine: FormEngine?
     private var storeChanges: AnyCancellable?
+    private var ticketChanges: AnyCancellable?
     private var pendingDraft: (entry: ManagedAppRecord, initialValues: [String: String])?
+    let ticketExchange: ManagedTicketExchange
     private static let lastAppKey = "lastManagedApp"
 
     init(
         store: ManagedAppStore = ManagedAppStore(),
         preferences: UserDefaults = .standard,
-        makeEngine: @escaping () throws -> FormEngine = { try FormEngine() }
+        makeEngine: @escaping () throws -> FormEngine = { try FormEngine() },
+        ticketTransport: (any TicketBridgeTransport)? = TicketBridgeClient.bundled()
     ) {
         self.store = store
         self.preferences = preferences
         self.makeEngine = makeEngine
+        ticketExchange = ManagedTicketExchange(transport: ticketTransport)
         storeChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        ticketChanges = ticketExchange.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         if let id = preferences.string(forKey: Self.lastAppKey),
            store.apps.contains(where: { $0.id == id }) {
             appID = id
@@ -257,7 +262,7 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func edit(_ value: String, field: FormField) {
-        guard let activeEngine, let current = form?.fields.first(where: { $0.id == field.id }),
+        guard !ticketExchange.locked, let activeEngine, let current = form?.fields.first(where: { $0.id == field.id }),
               value != self.value(for: current) else { return }
         let previous = form
         output = nil
@@ -344,7 +349,7 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func verify(_ value: String, fieldID: String) {
-        guard let activeEngine else { return }
+        guard !ticketExchange.locked, let activeEngine else { return }
         do {
             let reply = try activeEngine.request("verify", ["field": fieldID, "value": value])
             guard let snapshot = reply.form else { throw FormError.invalidReply }
@@ -358,8 +363,51 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func canLeave() -> Bool {
+        guard !ticketExchange.locked else {
+            problem = String(localized: "Withdraw the Chrome offer or review its result before changing cases.")
+            return false
+        }
+        return canQuit()
+    }
+
+    func canQuit() -> Bool {
         if saveProblem != nil { persistDraft() }
         return saveProblem == nil
+    }
+
+    func offerTicketDraft() async {
+        guard !ticketExchange.locked, canQuit(), !isPendingDraft, let record, let form,
+              let workspaceID = route.workspaceID, let profile = layout(workspaceID)?.ticketProfile else { return }
+        do {
+            guard drafts.isEmpty else {
+                throw FormError.message(String(localized: "Resolve the marked fields before offering this case to Chrome."))
+            }
+            try store.reload()
+            guard self.record == record else { throw ManagedAppStoreError.changed }
+            let draft = try profile.draft(for: record.id, fields: form.fields)
+            await ticketExchange.publish(.init(draft: draft, record: record, profile: profile,
+                previousModel: form.fields.first(where: { $0.id == profile.salesModelField })?.value))
+        } catch { ticketExchange.show(error) }
+    }
+
+    func confirmTicketModel() async {
+        await ticketExchange.confirm { publication, observation in
+            try store.reload()
+            guard record == publication.record, let activeEngine,
+                  let workspaceID = route.workspaceID, layout(workspaceID)?.ticketProfile == publication.profile else {
+                throw ManagedAppStoreError.changed
+            }
+            let reply = try activeEngine.request("accept-ticket-model", [
+                "value": observation.salesModel, "requestId": observation.binding.requestID, "operationId": observation.operationID,
+            ])
+            guard let snapshot = reply.form else { throw FormError.invalidReply }
+            form = snapshot
+            output = nil
+            actionProblem = nil
+            persistDraft()
+            if let saveProblem { throw FormError.message(saveProblem) }
+            notice = String(localized: "Sales Model saved from Chrome.")
+        }
     }
 
     func retrySave() { persistDraft() }

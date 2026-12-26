@@ -13,9 +13,9 @@
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.2</string>
+  <string>0.2.3</string>
   <key>CFBundleVersion</key>
-  <string>4</string>
+  <string>5</string>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleIconFile</key>
@@ -59,7 +59,7 @@
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>veraflowapp</string></array>
+        <array><string>vfa</string><string>veraflowapp</string></array>
       </dict>
     </dict>
   </array>

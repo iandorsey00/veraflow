@@ -318,6 +318,9 @@ function linkAppRecord(
   );
   return {
     session,
+    ticketProfile: app.experience?.workspaces.find(
+      ({ id }) => id === workspace.id,
+    )?.ticketProfile,
     binding: {
       appId: app.id,
       recordId: id,

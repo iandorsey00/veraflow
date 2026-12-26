@@ -48,7 +48,7 @@ struct VeraFlowMacApp: App {
                 delegate.managed = managed
             }
             .onOpenURL { url in
-                if url.pathExtension.lowercased() == "veraflowapp" {
+                if ["vfa", "veraflowapp"].contains(url.pathExtension.lowercased()) {
                     showingFiles = false
                     managed.installPackage(at: url)
                 } else if managed.canLeave() {
@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if managed?.canLeave() == false || model?.resolveEdits() == false { return .terminateCancel }
+        if managed?.canQuit() == false || model?.resolveEdits() == false { return .terminateCancel }
         return .terminateNow
     }
 }

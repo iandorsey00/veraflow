@@ -1,5 +1,6 @@
 import { sha256 } from "./collection";
 import { exchangeObject, readExchangeJSON } from "./exchange-json";
+import { readManagedTicketProfile } from "./managed-ticket-profile";
 import { parseSource, sourceDefinitionText } from "./source";
 import { recordInputLimit, workingDefinition } from "./source-record";
 import { startUnifiedForm } from "./session";
@@ -185,6 +186,7 @@ function readExperience(
         "titleField",
         "subtitleField",
         "libraryDefaults",
+        "ticketProfile",
         "sections",
         "links",
       ]);
@@ -246,6 +248,10 @@ function readExperience(
             ? undefined
             : fieldID(workspace.subtitleField),
         libraryDefaults,
+        ticketProfile:
+          workspace.ticketProfile === undefined
+            ? undefined
+            : readManagedTicketProfile(workspace.ticketProfile, fields),
         sections: presentationEntries(workspace.sections, (raw) => {
           const section = exchangeObject(raw, invalid, [
             "id",

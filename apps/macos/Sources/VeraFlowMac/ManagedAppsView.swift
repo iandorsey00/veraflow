@@ -372,6 +372,11 @@ struct ManagedAppsView: View {
                 }
             }
             recordStatus(remaining: remaining)
+            if design.ticketProfile != nil && model.ticketExchange.available {
+                ManagedTicketCard(exchange: model.ticketExchange, saved: model.canExportRecord,
+                                  offer: model.offerTicketDraft, confirm: model.confirmTicketModel)
+                    .workbenchPanel()
+            }
             if !design.links.isEmpty {
                 WorkbenchTwoColumnCards {
                     ForEach(design.links, id: \.id) { link in
@@ -384,10 +389,14 @@ struct ManagedAppsView: View {
             }
             ForEach(design.sections, id: \.id) { section in
                 let visible = section.fields.compactMap { id in fields.first { $0.id == id } }
-                if !visible.isEmpty { fieldSection(section.title, summary: section.summary, fields: visible) }
+                if !visible.isEmpty {
+                    fieldSection(section.title, summary: section.summary, fields: visible)
+                        .disabled(model.ticketExchange.locked)
+                }
             }
             if design.sections.isEmpty && !fields.isEmpty {
                 fieldSection(form.title, summary: form.instructions, fields: fields)
+                    .disabled(model.ticketExchange.locked)
             }
             if !form.outputs.isEmpty { outputSection(form) }
         }
