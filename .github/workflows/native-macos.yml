@@ -149,6 +149,7 @@ jobs:
       - name: Package the fictional Native Messaging fixture
         if: github.ref_name == 'codex/managed-native-chrome'
         run: |
+          node --test integrations/browser-ticket/tests/review.test.mjs
           node integrations/browser-ticket/package-swift-fixture.mjs "$RUNNER_TEMP/Chrome"
           ditto -c -k --keepParent "$RUNNER_TEMP/Chrome" "$RUNNER_TEMP/VeraFlow-Chrome-Native-Fixture.zip"
       - uses: actions/upload-artifact@v4

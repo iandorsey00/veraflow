@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { installReviewBundle, stageReviewBundle } from "../native/review.mjs";
+
+const key = await readFile(
+  new URL("../native/development-public-key.txt", import.meta.url),
+  "utf8",
+);
+const profileDir = "Work/chrome-native-swift-review/Default";
+const app = "Work/Native/VeraFlow Swift.app";
+
+async function scratch(t) {
+  const root = await mkdtemp(join(tmpdir(), "veraflow-review-test-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function bundle(root, version, macContent, badChecksum = false) {
+  const folder = "VeraFlow-Test-" + version;
+  const files = {
+    "ACCEPTANCE.md": "Fictional test instructions",
+    "Chrome/native/start-swift-review.mjs": "// local fixture",
+    "Chrome/native/register-macos.mjs": "// local host registration",
+    "Chrome/native/development.json": "{}",
+    "Chrome/serve.mjs": "// local fixture server",
+    "Chrome/Extension/sidepanel.html": "<title>Fictional fixture</title>",
+    "Chrome/Extension/manifest.json": JSON.stringify({
+      key: key.trim(),
+      version,
+      permissions: ["nativeMessaging"],
+    }),
+    "Chrome/Extension/worker.js": "// version " + version,
+    "Mac/VeraFlow-Mac-arm64.zip": macContent,
+    "Service Desk Chrome Fixture.vfa": "{}",
+  };
+  const sums = Object.entries(files)
+    .map(([file, bytes]) => {
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      return (
+        (badChecksum && file.endsWith("worker.js") ? "0".repeat(64) : digest) +
+        "  ./" +
+        file +
+        "\n"
+      );
+    })
+    .join("");
+  for (const [file, bytes] of Object.entries({
+    ...files,
+    "SHA256SUMS.txt": sums,
+  })) {
+    const path = join(root, folder, file);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, bytes);
+  }
+  const archive = join(root, folder + ".zip");
+  execFileSync("/usr/bin/zip", ["-qr", archive, folder], { cwd: root });
+  return archive;
+}
+
+test("updates the extension in place and preserves the profile and unchanged Mac app", async (t) => {
+  const root = await scratch(t);
+  const workspace = join(root, "Workspace");
+  await mkdir(join(workspace, profileDir), { recursive: true });
+  const profileMarker = join(workspace, profileDir, "fictional-pairing-marker");
+  await writeFile(profileMarker, "same isolated test profile");
+  let unpacks = 0,
+    verifies = 0;
+  const system = {
+    unpackApp: (_, output) => {
+      unpacks++;
+      execFileSync("/bin/mkdir", ["-p", join(output, "VeraFlow Swift.app")]);
+    },
+    verify: (path) => {
+      assert.ok(path.endsWith("/" + app));
+      verifies++;
+    },
+  };
+  await installReviewBundle(
+    workspace,
+    await bundle(root, "0.1.5", "same signed archive"),
+    system,
+  );
+  const appMarker = join(workspace, app, "keep");
+  await writeFile(appMarker, "same app");
+
+  await installReviewBundle(
+    workspace,
+    await bundle(root, "0.1.6", "same signed archive"),
+    system,
+  );
+  assert.equal(
+    await readFile(join(workspace, "Chrome/Extension/worker.js"), "utf8"),
+    "// version 0.1.6",
+  );
+  assert.equal(
+    await readFile(profileMarker, "utf8"),
+    "same isolated test profile",
+  );
+  assert.equal(await readFile(appMarker, "utf8"), "same app");
+  assert.equal(unpacks, 1);
+  assert.equal(verifies, 2);
+
+  await assert.rejects(
+    installReviewBundle(
+      workspace,
+      await bundle(root, "0.1.7", "same signed archive", true),
+      system,
+    ),
+    /Checksum failed for Chrome\/Extension\/worker\.js/u,
+  );
+  assert.equal(
+    await readFile(join(workspace, "Chrome/Extension/worker.js"), "utf8"),
+    "// version 0.1.6",
+  );
+  const newMac = await bundle(root, "0.1.8", "different signed archive");
+  await assert.rejects(
+    installReviewBundle(workspace, newMac, {
+      ...system,
+      verify: () => {
+        throw Error("simulated invalid signature");
+      },
+    }),
+    /invalid signature/u,
+  );
+  assert.equal(await readFile(appMarker, "utf8"), "same app");
+  assert.equal(
+    await readFile(profileMarker, "utf8"),
+    "same isolated test profile",
+  );
+  await installReviewBundle(workspace, newMac, system);
+  assert.equal(
+    await readFile(join(workspace, "Mac/VeraFlow-Mac-arm64.zip"), "utf8"),
+    "different signed archive",
+  );
+  await assert.rejects(readFile(appMarker), { code: "ENOENT" });
+  assert.equal(
+    await readFile(profileMarker, "utf8"),
+    "same isolated test profile",
+  );
+});
+
+test("checks the archive root before extracting any payload", async (t) => {
+  const root = await scratch(t);
+  const foreign = join(root, "other.zip");
+  await writeFile(join(root, "wrong.txt"), "unrelated");
+  execFileSync("/usr/bin/zip", ["-q", foreign, "wrong.txt"], { cwd: root });
+  await assert.rejects(
+    stageReviewBundle(foreign, join(root, "stage")),
+    /acceptance ZIP/u,
+  );
+});
