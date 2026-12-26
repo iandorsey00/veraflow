@@ -426,7 +426,7 @@ async function main(args: string[]) {
         await readText(values.record, appInputLimit),
       );
       const action = appAction(app, second, third, definition);
-      checkAppActionRequirements(session, action.requires);
+      checkAppActionRequirements(session, action);
       const [output] = renderedOutputs(
         session,
         parseSource(session.template.content),

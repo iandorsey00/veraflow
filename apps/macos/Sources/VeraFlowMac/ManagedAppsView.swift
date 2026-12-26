@@ -338,9 +338,11 @@ struct ManagedAppsView: View {
         let configured = Set(design.sections.flatMap(\.fields))
         let fields = form.fields.filter { configured.isEmpty || configured.contains($0.id) }
         let actionRequired = Set(form.requiredByAction ?? [])
-        let required = fields.filter { !$0.optional || actionRequired.contains($0.id) }
+        let requiredChecks = Set(form.requiredChecksByAction ?? [])
+        let required = fields.filter { !$0.optional || actionRequired.contains($0.id) || requiredChecks.contains($0.id) }
         let remaining = required.filter { field in
             field.needsValue || model.fieldErrors[field.id] != nil ||
+                (requiredChecks.contains(field.id) && model.value(for: field) != "true") ||
                 (actionRequired.contains(field.id) && model.value(for: field).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }.count
         let record = model.record
@@ -479,6 +481,7 @@ struct ManagedAppsView: View {
             answer: Binding(get: { model.value(for: field) }, set: { model.edit($0, field: field) }),
             error: model.fieldErrors[field.id],
             requiredForAction: model.form?.requiredByAction?.contains(field.id) == true,
+            requiresCheckmark: model.form?.requiredChecksByAction?.contains(field.id) == true,
             verify: field.needsCheck && model.fieldErrors[field.id] == nil ? {
                 verificationValue = ""
                 verificationField = field
@@ -699,6 +702,7 @@ private struct ManagedField: View {
     @Binding var answer: String
     let error: String?
     let requiredForAction: Bool
+    let requiresCheckmark: Bool
     let verify: (() -> Void)?
     @FocusState private var focused: Bool
 
@@ -707,6 +711,9 @@ private struct ManagedField: View {
             HStack {
                 Text(field.label).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 4)
+                if requiresCheckmark && answer != "true" {
+                    Text("Required").font(.caption).foregroundStyle(.secondary)
+                }
                 if let verify {
                     Button(action: verify) {
                         Label("Verify \(field.label)", systemImage: "checkmark.circle").labelStyle(.iconOnly)

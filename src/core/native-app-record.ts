@@ -73,6 +73,24 @@ function validateNumberingUpgrade(previous: string, candidate: string) {
   }
 }
 
+function preservesControl(previous: unknown, candidate: unknown) {
+  if (JSON.stringify(previous) === JSON.stringify(candidate)) return true;
+  if (
+    !previous ||
+    !candidate ||
+    typeof previous !== "object" ||
+    typeof candidate !== "object"
+  )
+    return false;
+  const { optional: before, ...original } = previous as Record<string, unknown>;
+  const { optional: after, ...next } = candidate as Record<string, unknown>;
+  return (
+    before !== true &&
+    after === true &&
+    JSON.stringify(original) === JSON.stringify(next)
+  );
+}
+
 function addsOptionalFieldsOrOutputs(previous: string, candidate: string) {
   const oldHeader = sourceHeader(previous);
   const newHeader = sourceHeader(candidate);
@@ -94,7 +112,7 @@ function addsOptionalFieldsOrOutputs(previous: string, candidate: string) {
     !Object.entries(originalControls).every(
       ([id, definition]) =>
         Object.hasOwn(candidateControls, id) &&
-        JSON.stringify(definition) === JSON.stringify(candidateControls[id]),
+        preservesControl(definition, candidateControls[id]),
     )
   )
     return false;
@@ -291,10 +309,8 @@ function linkAppRecord(
   const outputIds: ReadonlySet<string> = new Set(
     actions.map(({ output }) => output),
   );
-  const requirements: ReadonlyMap<string, readonly string[]> = new Map(
-    actions.flatMap(({ output, requires }) =>
-      requires?.length ? [[output, requires]] : [],
-    ),
+  const requirements = new Map(
+    actions.map((action) => [action.output, action]),
   );
   return {
     session,

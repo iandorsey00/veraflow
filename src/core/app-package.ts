@@ -319,11 +319,16 @@ function parseAppPackage(text: string) {
     return { id: identifier(id), template: templateId };
   });
   const actions = entries(raw.actions, (entry) => {
-    const { id, record, effect, kind, output, requires } = exchangeObject(
-      entry,
-      invalid,
-      ["id", "record", "effect", "kind", "output", "requires"],
-    );
+    const { id, record, effect, kind, output, requires, requiresChecked } =
+      exchangeObject(entry, invalid, [
+        "id",
+        "record",
+        "effect",
+        "kind",
+        "output",
+        "requires",
+        "requiresChecked",
+      ]);
     if (effect !== "local" || kind !== "render")
       throw Error("appUnsupportedAction");
     const recordId = identifier(record);
@@ -336,27 +341,35 @@ function parseAppPackage(text: string) {
       )
     )
       throw Error(invalid);
-    let required: string[] | undefined;
-    if (requires !== undefined) {
-      const fields = new Set(form.fields);
+    const fields = new Set(form.fields);
+    const required = (
+      value: unknown,
+      accepts: (id: string) => boolean,
+    ): string[] | undefined => {
+      if (value === undefined) return;
       if (
-        !Array.isArray(requires) ||
-        requires.length > fields.size ||
-        new Set(requires).size !== requires.length ||
-        requires.some(
-          (field) => typeof field !== "string" || !fields.has(field),
-        )
+        !Array.isArray(value) ||
+        value.length > fields.size ||
+        new Set(value).size !== value.length ||
+        value.some((field) => typeof field !== "string" || !accepts(field))
       )
         throw Error(invalid);
-      required = requires;
-    }
+      return value;
+    };
     return {
       id: identifier(id),
       record: recordId,
       effect,
       kind,
       output,
-      requires: required,
+      requires: required(requires, (field) => fields.has(field)),
+      requiresChecked: required(requiresChecked, (field) => {
+        const kind = form.controls.get(field)?.kind;
+        return (
+          fields.has(field) &&
+          (kind === "boolean" || kind === "checkbox" || kind === "switch")
+        );
+      }),
     };
   });
   const workspaces = entries(raw.workspaces, (entry) => {
@@ -388,7 +401,10 @@ function parseAppPackage(text: string) {
     const requiresByOutput = new Map<string, string>();
     for (const id of ids) {
       const action = actions.get(id)!;
-      const requirements = JSON.stringify([...(action.requires ?? [])].sort());
+      const requirements = JSON.stringify([
+        [...(action.requires ?? [])].sort(),
+        [...(action.requiresChecked ?? [])].sort(),
+      ]);
       if (
         requiresByOutput.has(action.output) &&
         requiresByOutput.get(action.output) !== requirements
@@ -596,11 +612,17 @@ export function appAction(
 
 export function checkAppActionRequirements(
   s: Session,
-  requires?: readonly string[],
+  action?: {
+    requires?: readonly string[];
+    requiresChecked?: readonly string[];
+  },
 ) {
   if (
-    requires?.some(
+    action?.requires?.some(
       (id) => !s.fields.find(({ name }) => name === id)?.value?.trim(),
+    ) ||
+    action?.requiresChecked?.some(
+      (id) => s.fields.find(({ name }) => name === id)?.value !== "true",
     )
   )
     throw Error("missingValue");

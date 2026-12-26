@@ -10,7 +10,7 @@ Apps can opt in to automatic managed Record references with a root `recordRefere
 
 When a backup could have rolled back the counter while preserving filesystem metadata, choose **File → Start New Record Reference Namespace…** before creating Records. VeraFlow confirms the new namespace and uses it for future Records. Standard copied directories and stale archives detected by the store already rotate automatically.
 
-A Workspace can use its existing `titleField` for an external identifier. A blank value shows the generated reference. When the title field is filled, the full reference stays visible. Search accepts the full reference, its abbreviation, or the external identifier. Local render Actions can declare `requires` field IDs for context-specific validation, and numbered templates can use `{{@record_reference}}` in their output.
+A Workspace can use its existing `titleField` for an external identifier. A blank value shows the generated reference. When the title field is filled, the full reference stays visible. Search accepts the full reference, its abbreviation, or the external identifier. Local render Actions can declare `requires` for fields that need values and `requiresChecked` for fields that must be checked. Numbered templates can use `{{@record_reference}}` in their output.
 
 A new Record appears in the library after its first meaningful edit. Numbered Records reserve a reference when opened, so leaving an empty draft can leave a gap in the sequence. Export filenames use the external identifier or full reference followed by the UTC export timestamp.
 

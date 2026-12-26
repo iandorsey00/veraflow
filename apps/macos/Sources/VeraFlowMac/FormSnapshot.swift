@@ -9,6 +9,7 @@ struct FormSnapshot: Decodable {
     let outputId: String?
     let outputInstructions: String?
     let requiredByAction: [String]?
+    let requiredChecksByAction: [String]?
     let items: [GuidedItem]
     let step: FormStep?
 }

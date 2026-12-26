@@ -123,7 +123,7 @@ function snapshot(s: Session, appRecord?: AppRecordContext) {
   const attention = new Map(formAttention(s).map((a) => [a.index, a.check]));
   const outputs = availableOutputs(s, appRecord?.outputIds);
   const output = outputs.find(({ id }) => id === s.outputId);
-  const requiredByAction = output && appRecord?.requirements.get(output.id);
+  const requirements = output && appRecord?.requirements.get(output.id);
   return {
     appRecord: appRecord?.binding,
     title: s.template.name,
@@ -162,7 +162,8 @@ function snapshot(s: Session, appRecord?: AppRecordContext) {
     }),
     outputs: outputs.map(({ id, label }) => ({ id, label })),
     outputId: output?.id,
-    requiredByAction,
+    requiredByAction: requirements?.requires,
+    requiredChecksByAction: requirements?.requiresChecked,
     outputInstructions: output?.instructions,
     items: output ? guidedItems(s, { outputOnly: !!appRecord }) : [],
     step: step

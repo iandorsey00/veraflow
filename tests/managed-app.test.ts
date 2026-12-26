@@ -269,6 +269,10 @@ test("an App can add a draft output while preserving numbered Records and existi
     ...fixture(),
     recordReference: { prefix: "SHIP", minimumWidth: 6 },
   };
+  previous.templates[0].source = previous.templates[0].source.replace(
+    "fields: {reference:",
+    "fields: {reviewed: {type: 'boolean', default: false}, reference:",
+  );
   const previousApp = JSON.stringify(previous);
   const workspace = "front-desk";
   await send("create-app-record", { app: previousApp, workspace });
@@ -285,8 +289,8 @@ test("an App can add a draft output while preserving numbered Records and existi
   candidate.release = "1.1.0";
   candidate.templates[0].source = candidate.templates[0].source
     .replace(
-      "fields: {reference:",
-      "fields: {handler: {type: 'text', optional: true}, reference:",
+      "fields: {reviewed:",
+      "fields: {handler: {type: 'text', optional: true}, reviewed:",
     )
     .replace(
       "{{#output desk",
@@ -304,6 +308,7 @@ test("an App can add a draft output while preserving numbered Records and existi
     kind: "render",
     effect: "local",
     output: "checklist",
+    requiresChecked: ["reviewed"],
   });
   candidate.workspaces
     .find(({ id }: { id: string }) => id === workspace)
@@ -323,6 +328,9 @@ test("an App can add a draft output while preserving numbered Records and existi
     workspace,
   });
   assert.equal(opened.form.outputId, "checklist");
+  assert.deepEqual(opened.form.requiredChecksByAction, ["reviewed"]);
+  assert.ok((await send("prepare-output")).error);
+  assert.ok((await send("edit", { field: "reviewed", value: "true" })).changed);
   assert.ok(
     opened.form.fields.some(
       ({ id, value }: { id: string; value: string | null }) =>
