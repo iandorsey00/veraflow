@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   installReviewBundle,
+  returnToReview,
   reviewChromePID,
   stageReviewBundle,
 } from "../native/review.mjs";
@@ -180,4 +188,45 @@ test("recognizes only the isolated Chrome browser process for the selected works
     444,
   );
   assert.equal(reviewChromePID(root, ` 555 ${browser}`), undefined);
+});
+
+test("reopening a healthy Review session activates its Chrome and opens the installed Mac app", async () => {
+  const workspace =
+    "/Users/Fictional/Library/Application Support/VeraFlow Review/Workspace";
+  const commands = [];
+  assert.equal(
+    await returnToReview(workspace, 444, {
+      fetchFixture: async (url) => {
+        assert.equal(url, "http://127.0.0.1:4176/ticket.html");
+        return new Response('<body data-veraflow-ticket-fixture="1"></body>');
+      },
+      run: (command, args) => {
+        commands.push([command, args]);
+        return command === "/usr/bin/lipo" ? "arm64\n" : "";
+      },
+    }),
+    true,
+  );
+  assert.deepEqual(
+    commands.map(([command]) => command),
+    [
+      "/usr/bin/codesign",
+      "/usr/bin/lipo",
+      "/usr/bin/osascript",
+      "/usr/bin/open",
+    ],
+  );
+  assert.equal(commands[2][1].at(-1), "444");
+  assert.deepEqual(commands[3][1], ["-a", join(workspace, app)]);
+});
+
+test("reopening leaves unrelated loopback pages alone", async () => {
+  assert.equal(
+    await returnToReview("/fictional/workspace", 444, {
+      fetchFixture: async () => new Response("Other local application"),
+      run: () =>
+        assert.fail("No application should open for an unrelated page"),
+    }),
+    false,
+  );
 });

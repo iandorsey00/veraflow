@@ -131,11 +131,11 @@ export async function stageReviewBundle(archive, destination) {
     );
 }
 
-function verifyApp(app) {
-  execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
+function verifyApp(app, run = execFileSync) {
+  run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
   const executable = join(app, "Contents/MacOS/VeraFlowMac");
   if (
-    execFileSync("/usr/bin/lipo", ["-archs", executable], {
+    run("/usr/bin/lipo", ["-archs", executable], {
       encoding: "utf8",
     }).trim() !== "arm64"
   )
@@ -244,8 +244,12 @@ export function reviewChromePID(workspace, listing) {
   }
 }
 
-async function returnToReview(pid) {
-  const response = await fetch(fixtureURL, {
+export async function returnToReview(
+  workspace,
+  pid,
+  { fetchFixture = fetch, run = execFileSync } = {},
+) {
+  const response = await fetchFixture(fixtureURL, {
     redirect: "error",
     signal: AbortSignal.timeout(1500),
   }).catch(() => null);
@@ -254,7 +258,9 @@ async function returnToReview(pid) {
     !(await response.text()).includes('data-veraflow-ticket-fixture="1"')
   )
     return false;
-  execFileSync("/usr/bin/osascript", [
+  const appleApp = join(workspace, appRelativePath);
+  verifyApp(appleApp, run);
+  run("/usr/bin/osascript", [
     "-l",
     "JavaScript",
     "-e",
@@ -267,7 +273,7 @@ async function returnToReview(pid) {
   `,
     String(pid),
   ]);
-  console.log("Returned to the running VeraFlow Review window.");
+  run("/usr/bin/open", ["-a", appleApp]);
   return true;
 }
 
@@ -369,22 +375,27 @@ async function startReview(workspace) {
   }
 }
 
-async function saveLauncher(home, stage) {
+async function saveLauncher(home) {
   const installed = join(home, "VeraFlow-Review.mjs");
   const source = fileURLToPath(import.meta.url);
-  if (source !== installed) {
-    const temporary = join(stage, "VeraFlow-Review.mjs");
-    await copyFile(source, temporary);
-    await rename(temporary, installed);
-  }
+  const stage = await mkdtemp(join(home, ".review-launcher-"));
   const shortcut = join(home, "VeraFlow Review.command");
-  const temporary = join(stage, "VeraFlow Review.command");
-  await writeFile(
-    temporary,
-    `#!/bin/sh\nexec ${shellWord(process.execPath)} ${shellWord(installed)} "$@"\n`,
-    { mode: 0o700 },
-  );
-  await rename(temporary, shortcut);
+  try {
+    if (source !== installed) {
+      const temporary = join(stage, "VeraFlow-Review.mjs");
+      await copyFile(source, temporary);
+      await rename(temporary, installed);
+    }
+    const temporary = join(stage, "VeraFlow Review.command");
+    await writeFile(
+      temporary,
+      `#!/bin/sh\nexec ${shellWord(process.execPath)} ${shellWord(installed)} "$@"\n`,
+      { mode: 0o700 },
+    );
+    await rename(temporary, shortcut);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
   return shortcut;
 }
 
@@ -445,7 +456,14 @@ async function main(args) {
     }),
   );
   if (pid) {
-    if (!update && !reuse && (await returnToReview(pid))) return;
+    if (!update && !reuse && (await returnToReview(workspace, pid))) {
+      if (fileURLToPath(import.meta.url) !== join(home, "VeraFlow-Review.mjs"))
+        await saveLauncher(home);
+      console.log(
+        "Opened VeraFlow and returned to the running Review Chrome window.",
+      );
+      return;
+    }
     throw Error(
       "Quit the isolated VeraFlow Review Chrome instance with Command-Q first.",
     );
@@ -486,7 +504,7 @@ async function main(args) {
     const nextConfig = join(lock, "workspace.json");
     await writeFile(nextConfig, JSON.stringify({ workspace }) + "\n");
     await rename(nextConfig, config);
-    const shortcut = await saveLauncher(home, lock);
+    const shortcut = await saveLauncher(home);
     const manifest = await readJSON(join(workspace, extensionManifest));
     console.log(`VeraFlow Review · Chrome extension ${manifest.version}`);
     console.log(`Open again with ${shortcut}`);

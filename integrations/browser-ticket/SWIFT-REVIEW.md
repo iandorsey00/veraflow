@@ -10,7 +10,7 @@ The first run checks the ZIP and Mac app, installs them in `~/Library/Applicatio
 
 To keep an earlier test profile and pairing, quit its isolated Chrome instance with Command-Q and stop its launcher first. Run the same command with `--reuse` followed by the full path to the previously extracted acceptance folder. The launcher remembers that folder.
 
-Open `VeraFlow Review.command` in `~/Library/Application Support/VeraFlow Review` for routine launches. Opening the shortcut again activates the running Review Chrome window when the fixture server is available. Quitting the isolated Chrome instance stops the launcher. The session keeps the app open so you can review your test records afterward.
+Open `VeraFlow Review.command` in `~/Library/Application Support/VeraFlow Review` for routine launches. Opening the shortcut again opens VeraFlow and activates the running Review Chrome window when the fixture server is available. Quitting the isolated Chrome instance stops the launcher. The session keeps the app open so you can review your test records afterward.
 
 ## Apply another acceptance kit
 
