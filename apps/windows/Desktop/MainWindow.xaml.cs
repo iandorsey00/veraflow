@@ -222,7 +222,7 @@ public partial class MainWindow : Window
     {
         var package = new OpenFileDialog
         {
-            Filter = "JSON (*.json)|*.json",
+            Filter = T("VeraFlow App packages", "VeraFlow App 软件包") + "|*.vfa;*.veraflowapp;*.json",
             Title = T("Choose an App package", "选择 App 软件包")
         };
         return package.ShowDialog(this) == true ? Path.GetFullPath(package.FileName) : null;
