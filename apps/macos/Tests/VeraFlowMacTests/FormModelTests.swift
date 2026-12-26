@@ -222,6 +222,32 @@ struct FormModelTests {
         #expect(model.recentTitle(for: form) == "sample")
     }
 
+    @Test func opensPreferredAndLegacyTemplateExtensions() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let fixture = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_FIXTURE"]))
+        let engineURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_ENGINE"]))
+        let suite = "template-formats-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            preferences.removePersistentDomain(forName: suite)
+        }
+        let model = FormModel(preferences: preferences, engine: try FormEngine(engineURL: engineURL))
+        var title: String?
+        for fileExtension in ["vft", "vf", "veraflow"] {
+            let copy = directory.appendingPathComponent("sample.\(fileExtension)")
+            try FileManager.default.copyItem(at: fixture, to: copy)
+            model.open(copy)
+            #expect(model.document?.lastPathComponent == copy.lastPathComponent)
+            #expect(model.problem == nil)
+            let opened = try #require(model.form?.title)
+            title = title ?? opened
+            #expect(opened == title)
+        }
+    }
+
     @Test func preparedOutputRequiresCurrentVerifiedAnswers() throws {
         let environment = ProcessInfo.processInfo.environment
         let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])

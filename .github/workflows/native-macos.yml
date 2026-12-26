@@ -85,6 +85,15 @@ jobs:
         run: |
           npx playwright install chromium
           node integrations/browser-ticket/tests/swift-native-macos-acceptance.mjs 'apps/macos/.build/VeraFlow Swift.app'
+      - name: Rehearse the Swift App through the bundled host
+        if: github.ref_name == 'codex/managed-native-chrome'
+        timeout-minutes: 4
+        run: |
+          runtime=$(mktemp -d /tmp/vf-ticket-test.XXXXXXXX)
+          trap 'rm -rf "$runtime"' EXIT
+          export VERAFLOW_TICKET_DEV_RUNTIME="$runtime/bridge"
+          export VERAFLOW_TICKET_TEST_BIN_DIR="$PWD/apps/macos/.build/VeraFlow Swift.app/Contents/MacOS"
+          ./apps/macos/test.sh --filter sendsBothCasesThroughTheBundledNativeMessagingRelay
 
   dispatch-acceptance:
     name: Native acceptance (Intel macOS)

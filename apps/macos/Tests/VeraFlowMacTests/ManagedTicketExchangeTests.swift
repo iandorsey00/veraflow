@@ -4,6 +4,104 @@ import Testing
 
 @MainActor
 struct ManagedTicketExchangeTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERAFLOW_TICKET_TEST_BIN_DIR"] != nil))
+    func sendsBothCasesThroughTheBundledNativeMessagingRelay() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let appPath = try #require(environment["VERAFLOW_MACOS_APP"])
+        let binaries = URL(fileURLWithPath: try #require(environment["VERAFLOW_TICKET_TEST_BIN_DIR"]))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "managed-ticket-relay-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer {
+            preferences.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let source = try fixture(at: appPath)
+        func engine() throws -> FormEngine { try FormEngine(engineURL: URL(fileURLWithPath: enginePath)) }
+        let client = TicketBridgeClient(executableURL: binaries.appendingPathComponent("veraflow-ticket-broker"),
+                                        credentialDirectory: directory.appendingPathComponent("credentials"))
+        let relay = binaries.appendingPathComponent("veraflow-ticket-host")
+        let model = ManagedAppsModel(store: ManagedAppStore(directory: directory.appendingPathComponent("library"),
+                                                             engine: try engine()),
+                                     preferences: preferences, makeEngine: engine, ticketTransport: client)
+        try model.install(source)
+        let code = try await client.pair()
+        let paired = try callRelay(relay, command: ["type": "pair", "code": code])
+        guard paired["status"] as? String == "paired", let credential = paired["credential"] as? String else {
+            throw FormError.invalidReply
+        }
+        let cases = [("US", "DEMO-0147", "Juniper J-42"), ("CA", "DEMO-CA-0228", "Juniper C-28")]
+        for (country, serial, salesModel) in cases {
+            let document = UUID().uuidString.lowercased()
+            let handshake: [String: Any] = ["type": "poll", "credential": credential,
+                                            "targetId": TicketBridgeBinding.fixtureTarget, "document": document]
+            let connected = try callRelay(relay, command: handshake)
+            #expect(connected["status"] as? String == "connected")
+            model.createRecord(in: "outbound")
+            let serialInput = try #require(model.form?.fields.first(where: { $0.id == "serial" }))
+            let countryInput = try #require(model.form?.fields.first(where: { $0.id == "country" }))
+            model.edit(serial, field: serialInput)
+            model.edit(country, field: countryInput)
+            await model.offerTicketDraft()
+            let delivered = try callRelay(relay, command: handshake)
+            let data = try JSONSerialization.data(withJSONObject: try #require(delivered["draft"] as? [String: Any]))
+            let draft = try JSONDecoder().decode(TicketBridgeDraft.self, from: data)
+            #expect(draft.binding.caseID == model.record?.id)
+            #expect(draft.binding.serial == serial)
+            #expect(draft.fields["customerState"] == (country == "US" ? "California (CA)" : nil))
+            #expect(draft.fields["assignee"] == (country == "US" ? "Robin.Example" : nil))
+
+            let operationID = UUID().uuidString.lowercased()
+            let claimed = try callRelay(relay, command: ["type": "claim", "credential": credential, "document": document,
+                                                                       "requestId": draft.binding.requestID,
+                                                                       "operationId": operationID, "readOnly": false])
+            #expect(claimed["status"] as? String == "claimed")
+            let observation = TicketBridgeObservation(format: "veraflow-ticket-observation", version: 1,
+                                                       binding: draft.binding, operationID: operationID,
+                                                       observedAt: draft.binding.issuedAt, salesModel: salesModel,
+                                                       source: "visible-ticket-field")
+            let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(observation))
+            let received = try callRelay(relay, command: ["type": "return", "credential": credential,
+                                                        "document": document, "observation": payload])
+            #expect(received["status"] as? String == "received")
+            await model.ticketExchange.refresh()
+            #expect(model.ticketExchange.candidate?.salesModel == salesModel)
+            await model.confirmTicketModel()
+            #expect(model.saveProblem == nil)
+            #expect(model.form?.fields.first(where: { $0.id == "sales" })?.value == salesModel)
+            let status = try await client.status()
+            #expect(status.observation == nil)
+            model.showHome()
+        }
+        await client.shutdown()
+    }
+
+    private func callRelay(_ executable: URL, command: [String: Any]) throws -> [String: Any] {
+        let process = Process()
+        let input = Pipe()
+        let output = Pipe()
+        process.executableURL = executable
+        process.arguments = ["chrome-extension://hpihlckcmllenepeloickcbcmpkmggel/"]
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let json = try JSONSerialization.data(withJSONObject: ["version": 1, "seq": 1, "command": command])
+        var size = UInt32(json.count).littleEndian
+        var frame = withUnsafeBytes(of: &size) { Data($0) }
+        frame.append(json)
+        try process.run()
+        try input.fileHandleForWriting.write(contentsOf: frame)
+        try input.fileHandleForWriting.close()
+        let result = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, result.count > 4,
+              let payload = try JSONSerialization.jsonObject(with: result.dropFirst(4)) as? [String: Any] else {
+            throw FormError.invalidReply
+        }
+        return payload
+    }
+
     @Test func offersFictionalCasesAndAcceptsOnlyTheirReviewedSalesModel() async throws {
         let enginePath = try #require(ProcessInfo.processInfo.environment["VERAFLOW_MACOS_ENGINE"])
         let appPath = try #require(ProcessInfo.processInfo.environment["VERAFLOW_MACOS_APP"])

@@ -264,7 +264,9 @@ export const platform = {
       const input = document.createElement("input");
       input.id = "open-document-file";
       input.type = "file";
-      input.accept = templateOnly ? ".vft,.veraflow,.vf" : ".vft,.veraflow,.vf,.csv";
+      input.accept = templateOnly
+        ? ".vft,.veraflow,.vf"
+        : ".vft,.veraflow,.vf,.csv";
       input.hidden = true;
       input.oncancel = () => {
         input.remove();

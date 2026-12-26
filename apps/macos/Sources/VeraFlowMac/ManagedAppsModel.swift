@@ -168,6 +168,14 @@ final class ManagedAppsModel: ObservableObject {
     func installPackage(at url: URL) -> Bool {
         do {
             try install(Self.readFile(url))
+            if url.pathExtension.lowercased() == "vfa",
+               let icon = managedAppArtwork(app?.manifest.experience.iconPNG, maxPixelSize: 512) {
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                if FileManager.default.isWritableFile(atPath: url.path) {
+                    _ = NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
+                }
+            }
             return true
         } catch {
             problem = error.localizedDescription

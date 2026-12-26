@@ -724,7 +724,7 @@ private struct WorkbenchIcon: View {
 
     var body: some View {
         Group {
-            if let image = workbenchArtwork(artwork) {
+            if let image = managedAppArtwork(artwork) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
@@ -742,7 +742,7 @@ private struct WorkbenchIcon: View {
     }
 }
 
-private func workbenchArtwork(_ base64: String?) -> NSImage? {
+func managedAppArtwork(_ base64: String?, maxPixelSize: Int = 128) -> NSImage? {
     guard let base64, base64.utf8.count <= 128 * 1024, let data = Data(base64Encoded: base64),
           let source = CGImageSourceCreateWithData(data as CFData, nil),
           CGImageSourceGetType(source) as String? == UTType.png.identifier,
@@ -751,7 +751,7 @@ private func workbenchArtwork(_ base64: String?) -> NSImage? {
           let height = properties[kCGImagePropertyPixelHeight] as? Int, (1...512).contains(height),
           let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 128
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
           ] as CFDictionary) else { return nil }
     return NSImage(cgImage: image, size: .zero)
 }
