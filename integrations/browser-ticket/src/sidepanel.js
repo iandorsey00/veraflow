@@ -10,7 +10,11 @@ import {
   ticketBindingCurrent,
   validateTicketDraft,
 } from "ticket-contract";
-import { loadDraft, saveObservation } from "./file-transfer.js";
+import {
+  loadDraft,
+  saveObservation,
+  saveExistingTicketReadback,
+} from "./file-transfer.js";
 
 const byId = (id) => document.getElementById(id);
 const auth = byId("auth");
@@ -29,6 +33,7 @@ let pairing = false;
 let pairingFeedback = "";
 let checkingNative = false;
 let existingTicket = false;
+let existingReadback;
 if (nativeEnabled) {
   byId("native-connection").hidden = false;
   byId("file-fallback").append(byId("file-draft-controls"), byId("save"));
@@ -91,23 +96,34 @@ function showResult(report, value, returned = false) {
 function showExistingTicket(result) {
   existingTicket = Boolean(result);
   const snapshot = result?.snapshot;
+  existingReadback = snapshot;
+  byId("existing-save").hidden = !snapshot;
+  byId("existing-save").disabled = false;
   byId("existing-ticket").hidden = !existingTicket;
   byId("existing-summary").hidden = !snapshot;
   byId("existing-message").textContent = snapshot
-    ? "Read from the selected fictional ticket."
+    ? result.needsReview
+      ? "The ticket changed since your review. Check these details before saving."
+      : "Read from the selected fictional ticket."
     : existingTicket
       ? "Couldn’t verify the ticket details. Check the ticket and refresh."
       : "";
   byId("existing-number").textContent = snapshot?.ticketNumber ?? "";
   byId("existing-path-id").textContent = snapshot?.pathId ?? "";
   byId("existing-status").textContent = snapshot?.status ?? "";
-  byId("existing-empty").hidden = snapshot?.serials.length !== 0;
-  const serials = (snapshot?.serials ?? []).map((serial) => {
-    const item = document.createElement("li");
-    item.textContent = serial;
-    return item;
-  });
-  byId("existing-serials").replaceChildren(...serials);
+  byId("existing-assignee").textContent = snapshot?.assignee ?? "";
+  byId("existing-empty").hidden = snapshot?.details.length !== 0;
+  const table = byId("existing-products");
+  table.hidden = !snapshot?.details.length;
+  const rows = (snapshot?.details ?? []).map(
+    ({ serial, salesModel, status }) => {
+      const row = document.createElement("tr");
+      for (const value of [serial, salesModel ?? "Unavailable", status])
+        row.insertCell().textContent = value;
+      return row;
+    },
+  );
+  table.tBodies[0].replaceChildren(...rows);
 }
 function updateControls() {
   draftFile.disabled = !connected || !!busy;
@@ -246,6 +262,16 @@ auth.addEventListener("change", () => {
 byId("read").onclick = () => send({ type: "readback" });
 byId("existing-refresh").onclick = () =>
   send({ type: "refresh-existing-ticket" });
+byId("existing-save").onclick = () => {
+  if (
+    existingReadback &&
+    send({
+      type: "export-existing-ticket",
+      observationId: existingReadback.observationId,
+    })
+  )
+    byId("existing-save").disabled = true;
+};
 byId("scan").onclick = () => send({ type: "scan" });
 byId("clear").onclick = () => {
   auth.checked = false;
@@ -461,6 +487,14 @@ function onMessage(message) {
       armed = message.armed === true;
       if (!armed) auth.checked = false;
       showStatus(message.status);
+      break;
+    case "export-existing-ticket":
+      if (existingReadback?.observationId !== message.snapshot.observationId)
+        break;
+      // The worker just re-read the same selected document. Download through
+      // a local blob because the original transient gesture may have expired.
+      saveExistingTicketReadback(message.snapshot);
+      byId("existing-message").textContent = "Readback download requested.";
       break;
     case "snapshot-request": {
       let current;

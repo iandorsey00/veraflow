@@ -12,6 +12,7 @@ import { existingTicketId, readExistingTicket } from "./existing-ticket.js";
 import { withRoutingDefaults } from "./routing.js";
 import {
   multilineTicketKeys,
+  validateExistingTicketReadback,
   validateTicketObservation,
   sameTicketBinding,
   ticketBindingCurrent,
@@ -178,7 +179,11 @@ async function captureTab(tabId, windowId, resume = false) {
       const target = { tabId, frameIds: [0] };
       const [entry] = await chrome.scripting.executeScript(
         pathId
-          ? { target, func: readExistingTicket, args: [tab.url, pathId] }
+          ? {
+              target,
+              func: readExistingTicket,
+              args: [tab.url, pathId, profile.existingTicketLabels],
+            }
           : { target, files: ["page.js"] },
       );
       const binding = {
@@ -239,23 +244,52 @@ async function active(panel, existing = false) {
     return binding;
 }
 
-async function refresh(panel) {
+async function refresh(panel, exportId) {
   const existing = await active(panel, true);
   if (existing) {
     const { url, pathId } = existing.existingTicket;
-    const snapshot = await targeted(existing, readExistingTicket, [
+    const observed = await targeted(existing, readExistingTicket, [
       url,
       pathId,
+      profile.existingTicketLabels,
     ]).catch(() => null);
     if ((await active(panel, true))?.documentId === existing.documentId) {
+      let snapshot = null;
+      try {
+        if (observed)
+          snapshot = validateExistingTicketReadback({
+            ...observed,
+            format: "veraflow-existing-ticket-readback",
+            version: 1,
+            targetId: profile.id,
+            observationId: crypto.randomUUID(),
+            observedAt: Date.now(),
+          });
+      } catch {
+        // Partial or invalid observations are never offered for review.
+      }
+      const previous = panel.ticketReadback;
+      panel.ticketReadback = snapshot && {
+        documentId: existing.documentId,
+        id: snapshot.observationId,
+        observed: JSON.stringify(observed),
+      };
+      const exportable =
+        exportId &&
+        snapshot &&
+        previous?.id === exportId &&
+        previous.documentId === existing.documentId &&
+        previous.observed === panel.ticketReadback.observed;
       send(panel, {
         type: "state",
         connected: false,
-        existingTicket: { snapshot },
+        existingTicket: { snapshot, needsReview: !!exportId && !exportable },
       });
+      if (exportable) send(panel, { type: "export-existing-ticket", snapshot });
       return;
     }
   }
+  panel.ticketReadback = null;
   const binding = await active(panel);
   const state = binding ? await stored(draftKey(binding.tabId)) : undefined;
   send(panel, {
@@ -594,6 +628,11 @@ async function onPanelMessage(panel, message) {
   }
   if (message.type === "disarm") return disarm(panel);
   if (message.type === "refresh-existing-ticket") return refresh(panel);
+  if (
+    message.type === "export-existing-ticket" &&
+    typeof message.observationId === "string"
+  )
+    return refresh(panel, message.observationId);
   const generation = panel.generation;
   if (message.type === "draft") {
     panel.fileMode = true;

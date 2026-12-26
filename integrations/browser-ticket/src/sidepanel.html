@@ -24,12 +24,26 @@
             <dd id="existing-path-id"></dd>
             <dt>Status</dt>
             <dd id="existing-status"></dd>
+            <dt>Assignee</dt>
+            <dd id="existing-assignee"></dd>
           </dl>
-          <h3>Serial numbers</h3>
-          <p id="existing-empty" hidden>No serial numbers on this ticket.</p>
-          <ul id="existing-serials"></ul>
+          <h3>Product details</h3>
+          <p id="existing-empty" hidden>No product rows on this ticket.</p>
+          <table id="existing-products">
+            <thead>
+              <tr>
+                <th scope="col">Serial number</th>
+                <th scope="col">Sales Model</th>
+                <th scope="col">Detail status</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
         <button id="existing-refresh" type="button">Refresh ticket</button>
+        <button id="existing-save" type="button" hidden>
+          Save reviewed readback
+        </button>
       </section>
       <section
         id="native-connection"

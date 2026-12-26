@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { serveFixture } from "../serve.mjs";
+import { readExistingTicket } from "../src/existing-ticket.js";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const veraflow = resolve(process.argv[2] ?? resolve(here, "../.."));
@@ -283,6 +284,74 @@ try {
   }
   await pageOperation(usa, ["state", "assignee"], "DEMO-0147", "Juniper J-42");
   await pageOperation(canada, [], "DEMO-CA-0228", "Juniper C-28");
+
+  const { existingTicketLabels } = JSON.parse(
+    await readFile(resolve(here, "native/profile.json"), "utf8"),
+  );
+  const existingURL = new URL("/service-access/fixture-us-0147", profile.url)
+    .href;
+  async function openExisting() {
+    await page.goto(existingURL);
+    await page.addScriptTag({
+      content: `globalThis.readFictionalTicket = ${readExistingTicket.toString()};`,
+    });
+  }
+  const snapshot = () =>
+    page.evaluate(
+      ([url, labels]) =>
+        globalThis.readFictionalTicket(url, "fixture-us-0147", labels),
+      [existingURL, existingTicketLabels],
+    );
+  const rows = [
+    { serial: "DEMO-0147", salesModel: "Juniper J-42", status: "Under review" },
+    {
+      serial: "DEMO-0148",
+      salesModel: "Cedar Q-19",
+      status: "Awaiting details",
+    },
+  ];
+  await openExisting();
+  assert.deepEqual(await snapshot(), {
+    pathId: "fixture-us-0147",
+    ticketNumber: "DEMO-TK-0147",
+    status: "Open",
+    assignee: "Robin.Example",
+    details: rows,
+  });
+  await page.locator("[data-ticket-details] tr").evaluateAll((rows) => {
+    for (const row of rows) row.prepend(row.cells[1]);
+    rows[1].parentElement.prepend(rows[2]);
+  });
+  assert.deepEqual((await snapshot()).details, [...rows].reverse());
+
+  for (const fault of [
+    "duplicate-header",
+    "duplicate-serial",
+    "hidden-row",
+    "partial-table",
+    "duplicate-id-label",
+    "blank-serial",
+  ]) {
+    await openExisting();
+    await page.evaluate((fault) => {
+      const body = document.querySelector("[data-ticket-details] tbody");
+      if (fault === "duplicate-header")
+        document.querySelector("th:last-child").textContent = "Serial number";
+      if (fault === "duplicate-serial")
+        body.rows[1].cells[0].textContent = body.rows[0].cells[0].textContent;
+      if (fault === "hidden-row") body.rows[0].hidden = true;
+      if (fault === "partial-table") body.rows[0].remove();
+      if (fault === "blank-serial") body.rows[0].cells[0].textContent = "";
+      if (fault === "duplicate-id-label") {
+        const header = document.querySelector("[data-ticket-header]");
+        header.append(header.firstElementChild.cloneNode(true));
+      }
+    }, fault);
+    assert.equal(await snapshot(), null, fault);
+  }
+  console.log(
+    "PASS: Existing ticket readback matches reordered table rows and rejects incomplete or ambiguous details.",
+  );
   assert.deepEqual(unexpected, []);
   console.log(
     "PASS: Scoped browser routing adapter covers US virtualized search, configured assignee, Canadian no-write controls, exact-option conflict/missing/duplicate, and zero submissions.",

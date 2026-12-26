@@ -96,6 +96,85 @@ export type TicketObservation = {
   salesModel: string;
 };
 
+export type ExistingTicketReadback = {
+  format: "veraflow-existing-ticket-readback";
+  version: 1;
+  observationId: string;
+  observedAt: number;
+  targetId: string;
+  pathId: string;
+  ticketNumber: string;
+  status: string;
+  assignee: string;
+  details: { serial: string; salesModel?: string; status: string }[];
+};
+
+const unknownFieldValue =
+  /^[-–—?\s]+$|^(?:n\/?a|unknown|null|undefined|not found)$/iu;
+
+const observedModel = (value: unknown): value is string =>
+  validTicketText(value, 500) &&
+  value === value.trim() &&
+  !unknownFieldValue.test(value);
+
+export function validateExistingTicketReadback(
+  value: unknown,
+): ExistingTicketReadback {
+  const readback = exchangeObject(value, error, [
+    "format",
+    "version",
+    "observationId",
+    "observedAt",
+    "targetId",
+    "pathId",
+    "ticketNumber",
+    "status",
+    "assignee",
+    "details",
+  ]);
+  const boundedText = (value: unknown) =>
+    validTicketText(value, 128) && value === value.trim();
+  if (
+    readback.format !== "veraflow-existing-ticket-readback" ||
+    readback.version !== 1 ||
+    !id(readback.observationId) ||
+    !timestamp(readback.observedAt) ||
+    !ticketTargetId(readback.targetId) ||
+    typeof readback.pathId !== "string" ||
+    !/^[a-z0-9][a-z0-9-]{0,79}$/u.test(readback.pathId) ||
+    !boundedText(readback.ticketNumber) ||
+    !boundedText(readback.status) ||
+    !boundedText(readback.assignee) ||
+    !Array.isArray(readback.details) ||
+    readback.details.length > 100
+  )
+    throw Error(error);
+  const serials = new Set<string>();
+  for (const row of readback.details) {
+    const detail = exchangeObject(row, error, [
+      "serial",
+      "salesModel",
+      "status",
+    ]);
+    if (
+      !validSerial(detail.serial) ||
+      unknownFieldValue.test(detail.serial) ||
+      serials.has(detail.serial) ||
+      !boundedText(detail.status) ||
+      (detail.salesModel !== undefined && !observedModel(detail.salesModel))
+    )
+      throw Error(error);
+    serials.add(detail.serial);
+  }
+  return readback as ExistingTicketReadback;
+}
+
+export function readExistingTicketReadback(text: string) {
+  return validateExistingTicketReadback(
+    readExchangeJSON(text, ticketFileLimit, error),
+  );
+}
+
 export function readTicketBinding(value: unknown): TicketBinding {
   const binding = exchangeObject(value, error, bindingKeys);
   if (
@@ -171,11 +250,7 @@ export function validateTicketObservation(value: unknown): TicketObservation {
     !timestamp(observation.observedAt) ||
     !ticketBindingCurrent(binding, observation.observedAt) ||
     observation.source !== "visible-ticket-field" ||
-    !validTicketText(observation.salesModel, 500) ||
-    observation.salesModel !== observation.salesModel.trim() ||
-    /^[-–—?\s]+$|^(?:n\/?a|unknown|null|undefined|not found)$/iu.test(
-      observation.salesModel,
-    )
+    !observedModel(observation.salesModel)
   )
     throw Error(error);
   return observation as TicketObservation;

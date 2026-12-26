@@ -9,17 +9,36 @@
   <body>
     <main data-veraflow-existing-ticket="fixture-us-0147">
       <h1>Fictional U.S. support ticket</h1>
-      <dl>
-        <dt>Ticket ID</dt>
-        <dd data-ticket-number>DEMO-TK-0147</dd>
-        <dt>Status</dt>
-        <dd data-ticket-status>Open</dd>
-      </dl>
-      <h2>Serial numbers</h2>
-      <ul data-ticket-serials>
-        <li>DEMO-0147</li>
-        <li>DEMO-0148</li>
-      </ul>
+      <header data-ticket-header>
+        <div><span>Ticket ID</span><span>DEMO-TK-0147</span></div>
+        <div><span>Status</span><span>Open</span></div>
+        <div><span>Assigned to</span><span>Robin.Example</span></div>
+      </header>
+      <h2>Product details</h2>
+      <table data-ticket-details="2">
+        <thead>
+          <tr>
+            <th>Serial number</th>
+            <th>Sales Model</th>
+            <th>Detail status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>DEMO-0147</td>
+            <td>Juniper J-42</td>
+            <td>Under review</td>
+          </tr>
+          <tr>
+            <td>DEMO-0148</td>
+            <td>Cedar Q-19</td>
+            <td>Awaiting details</td>
+          </tr>
+        </tbody>
+      </table>
+      <aside>
+        <div><span>Serial number</span><span>DEMO-RELATED</span></div>
+      </aside>
     </main>
   </body>
 </html>

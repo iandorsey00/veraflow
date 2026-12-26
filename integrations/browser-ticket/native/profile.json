@@ -3,6 +3,14 @@
   "kind": "fixture",
   "url": "http://127.0.0.1:4176/ticket.html",
   "existingTicketPath": "/service-access/",
+  "existingTicketLabels": {
+    "ticketNumber": "Ticket ID",
+    "status": "Status",
+    "assignee": "Assigned to",
+    "serial": "Serial number",
+    "salesModel": "Sales Model",
+    "detailStatus": "Detail status"
+  },
   "dialogTitle": "New support request",
   "identity": ["customerName", "ticketSource", "serviceType"],
   "labels": {

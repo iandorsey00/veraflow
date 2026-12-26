@@ -1,4 +1,8 @@
-import { readTicketDraft, ticketFileLimit } from "ticket-contract";
+import {
+  readTicketDraft,
+  ticketFileLimit,
+  validateExistingTicketReadback,
+} from "ticket-contract";
 
 export async function loadDraft(file) {
   if (!file || file.size > ticketFileLimit)
@@ -35,6 +39,19 @@ export async function saveObservation(observation) {
       return true;
     }
   }
+  downloadJSON(contents, filename);
+  return true;
+}
+
+export function saveExistingTicketReadback(snapshot) {
+  const reviewed = validateExistingTicketReadback(snapshot);
+  downloadJSON(
+    JSON.stringify(reviewed, null, 2) + "\n",
+    "veraflow-existing-ticket-readback.json",
+  );
+}
+
+function downloadJSON(contents, filename) {
   const url = URL.createObjectURL(
     new Blob([contents], { type: "application/json" }),
   );
@@ -43,7 +60,6 @@ export async function saveObservation(observation) {
     link.href = url;
     link.download = filename;
     link.click();
-    return true;
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

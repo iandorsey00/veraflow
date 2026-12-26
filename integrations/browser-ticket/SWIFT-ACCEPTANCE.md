@@ -1,6 +1,6 @@
 # VeraFlow for Mac and Chrome acceptance checklist
 
-Use VeraFlow for Mac **0.2.5 (build 7)**, the **0.1.6** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
+Use VeraFlow for Mac **0.2.5 (build 7)**, the **0.1.7** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
 
 **Keep ticket submission manual.** **Apply to Ticket** fills the fictional ticket and reads the Sales Model back to VeraFlow. Leave **Submit** untouched throughout this checklist.
 
@@ -11,7 +11,7 @@ Use VeraFlow for Mac **0.2.5 (build 7)**, the **0.1.6** VeraFlow Ticket Exchange
 
 ## Update an existing acceptance setup
 
-To try the existing-ticket views, run the launcher from this bundle so Chrome gets the new fixture routes. Quit the previous acceptance Chrome window and stop its launcher with Control-C first. Load `Chrome/Extension` from this bundle in the new launcher’s isolated profile. If VeraFlow still holds the older profile’s pairing, use **Disconnect Chrome** once and get a fresh code for the new profile.
+Quit the isolated Review Chrome with Command-Q before updating. Run the standalone **VeraFlow Review** launcher with `--update` to apply its bundled kit to the same workspace. Keep the registered extension and pairing. If Chrome still displays the previous version, click **Reload** on the existing extension in `chrome://extensions`.
 
 ## Start the fixture
 
@@ -26,7 +26,7 @@ To try the existing-ticket views, run the launcher from this bundle so Chrome ge
   ```
 
 - [ ] With Node.js 24 and Google Chrome installed, run `node Chrome/native/start-swift-review.mjs`. Leave the terminal running. The launcher opens VeraFlow and a dedicated Chrome profile, and registers a private temporary copy of the signed helper.
-- [ ] In that Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.6**. This fixture declares Native Messaging when Chrome loads it.
+- [ ] For a new Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.7**.
 - [ ] In VeraFlow, open **Service Desk Chrome Fixture.vfa**. Use **Import Record…** for the U.S. case, or reopen that case from **Open cases** if it’s already imported. In Chrome, select the fictional ticket tab, click the VeraFlow toolbar icon, and keep its side panel open.
 - [ ] If the connection is already paired, wait for **Connected to VeraFlow for Mac**. To pair a fresh profile, use **Disconnect Chrome** in VeraFlow only if it still holds the previous profile’s pairing. Choose **Get Pairing Code**, enter the code in Chrome, and click **Pair VeraFlow for Mac**. Wait for **Paired with VeraFlow for Mac**, then **Connected to VeraFlow for Mac**.
 
@@ -44,9 +44,9 @@ To try the existing-ticket views, run the launcher from this bundle so Chrome ge
 
 ## Read an existing fictional ticket
 
-- [ ] Open `http://127.0.0.1:4176/service-access/fixture-us-0147` in the isolated Chrome profile. Click the VeraFlow toolbar icon. Confirm the panel shows **DEMO-TK-0147**, URL identifier **fixture-us-0147**, status **Open**, and both **DEMO-0147** and **DEMO-0148**.
-- [ ] In the same tab, open `http://127.0.0.1:4176/service-access/fixture-ca-0228`. The U.S. details should clear. Click the toolbar icon again and confirm **DEMO-TK-0228**, URL identifier **fixture-ca-0228**, status **Closed**, and **DEMO-CA-0228**.
-- [ ] Click **Refresh ticket** to read the current page again. The panel shows the observed information in Chrome. This rehearsal reads details from the two sample tickets.
+- [ ] Open `http://127.0.0.1:4176/service-access/fixture-us-0147` in isolated Chrome. Click the VeraFlow toolbar icon. Confirm **DEMO-TK-0147**, URL identifier **fixture-us-0147**, ticket status **Open**, and the two product rows **DEMO-0147 / Juniper J-42** and **DEMO-0148 / Cedar Q-19**. Each row shows its own detail status.
+- [ ] Choose **Save reviewed readback** to download the observation. Chrome rechecks the selected ticket before export. The observation keeps the official ticket number, URL identifier, and per-product evidence separate.
+- [ ] Open `http://127.0.0.1:4176/service-access/fixture-ca-0228` in the same tab. Confirm the U.S. details clear. Click the toolbar icon again and verify **DEMO-TK-0228**, URL identifier **fixture-ca-0228**, ticket status **Closed**, and **DEMO-CA-0228 / Juniper C-28**. Click **Refresh ticket** to read the selected ticket again.
 
 ## Reconnect or troubleshoot
 

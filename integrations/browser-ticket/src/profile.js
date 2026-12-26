@@ -29,7 +29,15 @@ if (
   (profile.existingTicketPath !== undefined &&
     (!fixture ||
       typeof profile.existingTicketPath !== "string" ||
-      !/^\/[a-z][a-z0-9-]{0,63}\/$/u.test(profile.existingTicketPath))) ||
+      !/^\/[a-z][a-z0-9-]{0,63}\/$/u.test(profile.existingTicketPath) ||
+      ![
+        "ticketNumber",
+        "status",
+        "assignee",
+        "serial",
+        "salesModel",
+        "detailStatus",
+      ].every((key) => label(profile.existingTicketLabels?.[key])))) ||
   !label(profile.dialogTitle) ||
   !Array.isArray(profile.identity) ||
   !profile.identity.length ||

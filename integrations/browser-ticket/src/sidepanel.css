@@ -54,6 +54,19 @@ button {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+#existing-products {
+  width: 100%;
+  margin-bottom: 0.75rem;
+  border-collapse: collapse;
+}
+#existing-products th,
+#existing-products td {
+  padding: 0.4rem 0.55rem 0.4rem 0;
+  border-bottom: 1px solid GrayText;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
 pre {
   font-size: 0.8rem;
   white-space: pre-wrap;

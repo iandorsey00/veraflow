@@ -408,15 +408,31 @@ async function main(app) {
       "fixture-us-0147",
     );
     await expect(panel.locator("#existing-status")).toHaveText("Open");
-    await expect(panel.locator("#existing-serials li")).toHaveText([
-      "DEMO-0147",
-      "DEMO-0148",
-    ]);
+    await expect(
+      panel.locator("#existing-products tbody tr:first-child td"),
+    ).toHaveText(["DEMO-0147", "Juniper J-42", "Under review"]);
+    await expect(
+      panel.locator("#existing-products tbody tr:last-child td"),
+    ).toHaveText(["DEMO-0148", "Cedar Q-19", "Awaiting details"]);
     await expect(apply).toHaveCount(0);
     await expect(panel.locator("#native-connection")).toBeHidden();
 
-    await ticket.locator("[data-ticket-serials]").evaluate((list) => {
-      list.append(list.firstElementChild.cloneNode(true));
+    await ticket
+      .locator("[data-ticket-details] tbody tr:first-child td:nth-child(2)")
+      .evaluate((cell) => {
+        cell.textContent = "Juniper J-42B";
+      });
+    await panel.locator("#existing-save").evaluate((button) => button.click());
+    await expect(panel.locator("#existing-message")).toContainText(
+      "changed since your review",
+    );
+    await expect(
+      panel.locator("#existing-products tbody tr:first-child td:nth-child(2)"),
+    ).toHaveText("Juniper J-42B");
+    assert.equal(downloads, 0);
+
+    await ticket.locator("[data-ticket-details] tbody").evaluate((body) => {
+      body.rows[1].cells[0].textContent = body.rows[0].cells[0].textContent;
     });
     await panel
       .locator("#existing-refresh")
@@ -434,12 +450,14 @@ async function main(app) {
       "fixture-ca-0228",
     );
     await expect(panel.locator("#existing-status")).toHaveText("Closed");
-    await expect(panel.locator("#existing-serials li")).toHaveText([
+    await expect(panel.locator("#existing-products tbody td")).toHaveText([
       "DEMO-CA-0228",
+      "Juniper C-28",
+      "Completed",
     ]);
     await expect(apply).toHaveCount(0);
     console.log(
-      "Existing ticket readback verified IDs, status, serials and target changes.",
+      "Existing ticket readback verified IDs, status, serial-to-model row mapping and target changes.",
     );
     assert.equal(downloads, 0);
     assert.deepEqual(unexpected, []);
