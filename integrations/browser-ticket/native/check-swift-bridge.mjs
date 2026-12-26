@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const hostName = "com.veraflow.ticket_exchange_dev";
@@ -55,6 +55,7 @@ async function inspectKit(kit) {
   const helper = await realpath(
     resolve(app, "Contents/MacOS/veraflow-ticket-host"),
   );
+  let chosenHelper = helper;
   const manifestPath = resolve(
     kit,
     `Work/chrome-native-swift-review/NativeMessagingHosts/${hostName}.json`,
@@ -62,13 +63,18 @@ async function inspectKit(kit) {
   try {
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
     const matches =
-      manifest.path === helper &&
       manifest.name === hostName &&
       manifest.type === "stdio" &&
       manifest.allowed_origins?.length === 1 &&
       manifest.allowed_origins[0] === chromeOrigin;
+    if (
+      matches &&
+      manifest.path !== helper &&
+      (await isPrivateCopy(manifest.path, helper))
+    )
+      chosenHelper = manifest.path;
     console.log(
-      `Chrome registration — ${matches ? "points to this kit's helper" : "points elsewhere or has unexpected settings"}`,
+      `Chrome registration — ${matches && manifest.path === chosenHelper ? (chosenHelper === helper ? "points to this kit's helper" : "points to a private copy of this kit's helper") : "points elsewhere or has unexpected settings"}`,
     );
   } catch (error) {
     console.log(
@@ -78,7 +84,7 @@ async function inspectKit(kit) {
 
   const signature = spawnSync(
     "/usr/bin/codesign",
-    ["--verify", "--strict", helper],
+    ["--verify", "--strict", chosenHelper],
     { timeout: 3000 },
   );
   console.log(
@@ -102,7 +108,35 @@ async function inspectKit(kit) {
       `Broker socket — ${error.code === "ENOENT" ? "not found" : "could not inspect"}`,
     );
   }
-  console.log(`Direct relay probe — ${probeBridge(helper, env)}`);
+  console.log(`Direct relay probe — ${probeBridge(chosenHelper, env)}`);
+}
+
+async function isPrivateCopy(candidate, original) {
+  if (
+    typeof candidate !== "string" ||
+    basename(candidate) !== "veraflow-ticket-host"
+  )
+    return false;
+  const folder = dirname(candidate);
+  if (
+    !/^vf-chrome-host-[A-Za-z0-9]+$/u.test(basename(folder)) ||
+    dirname(folder) !== (await realpath("/tmp"))
+  )
+    return false;
+  const [directory, file] = await Promise.all([
+    lstat(folder),
+    lstat(candidate),
+  ]);
+  const uid = process.getuid();
+  return (
+    directory.isDirectory() &&
+    directory.uid === uid &&
+    (directory.mode & 0o077) === 0 &&
+    file.isFile() &&
+    file.uid === uid &&
+    (file.mode & 0o022) === 0 &&
+    (await readFile(original)).equals(await readFile(candidate))
+  );
 }
 
 if (

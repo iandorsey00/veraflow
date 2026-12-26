@@ -1,6 +1,6 @@
 # VeraFlow for Mac and Chrome Native Messaging
 
-This fixture uses the included development extension and two fictional tickets on loopback. For this rehearsal, use a dedicated macOS test account if you want a separate managed App library. The launcher creates an isolated Chrome profile and registers the fixture host inside it. Earlier Chrome profiles and VeraFlow Desktop can stay installed.
+This fixture uses the included development extension and two fictional tickets on loopback. For this rehearsal, use a dedicated macOS test account if you want a separate managed App library. The launcher creates an isolated Chrome profile and registers a private temporary copy of the signed fixture host inside it. Earlier Chrome profiles and VeraFlow Desktop can stay installed.
 
 ## Start the fixture
 

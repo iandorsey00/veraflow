@@ -11,6 +11,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 import { probeBridge } from "../native/check-swift-bridge.mjs";
 import { registerDevelopmentHost } from "../native/register-macos.mjs";
+import { prepareDevelopmentHelper } from "../native/start-swift-review.mjs";
 import { serveFixture } from "../serve.mjs";
 
 const here = fileURLToPath(new URL("../", import.meta.url));
@@ -167,8 +168,8 @@ function fixtureDraft(route) {
 }
 
 async function main(app) {
-  const resources = resolve(await realpath(app), "Contents/MacOS");
-  const host = resolve(resources, "veraflow-ticket-host");
+  const appPath = await realpath(app);
+  const resources = resolve(appPath, "Contents/MacOS");
   const scratch = await mkdtemp(join(await realpath(tmpdir()), "vf-swift-"));
   const browserProfile = resolve(scratch, "chrome-native-swift-acceptance");
   const extension = resolve(scratch, "extension");
@@ -176,7 +177,7 @@ async function main(app) {
     ...process.env,
     VERAFLOW_TICKET_DEV_RUNTIME: resolve(scratch, "runtime"),
   };
-  let server, registration, broker, context;
+  let server, registration, broker, context, stagedHost;
   try {
     await buildTestExtension(extension);
     server = serveFixture(resolve(extension, "fixture"));
@@ -237,6 +238,9 @@ async function main(app) {
     await expect(pairFeedback).toContainText("couldn’t find the VeraFlow host");
     await expect(codeInput).toHaveValue(testCode);
 
+    stagedHost = await prepareDevelopmentHelper(appPath);
+    const host = stagedHost.helper;
+    assert.notEqual(host, resolve(resources, "veraflow-ticket-host"));
     registration = await registerDevelopmentHost(browserProfile, host);
     assert.equal(probeBridge(host, env), "broker unreachable");
     await pairButton.click();
@@ -357,6 +361,7 @@ async function main(app) {
         context?.close(),
         broker?.close(),
         registration?.remove(),
+        stagedHost?.remove(),
         server && new Promise((done) => server.close(done)),
       ]);
     } finally {
