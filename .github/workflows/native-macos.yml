@@ -37,7 +37,7 @@ jobs:
   managed-preview:
     name: Managed App acceptance (Apple Silicon)
     if: startsWith(github.ref_name, 'codex/managed-') && github.event_name == 'push' && inputs.lane == ''
-    runs-on: macos-15
+    runs-on: ${{ github.ref_name == 'codex/managed-native-chrome' && 'xcode-27' || 'macos-15' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +46,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Select Xcode 27.2 for the Native Messaging fixture
+        if: github.ref_name == 'codex/managed-native-chrome'
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          test "$(xcrun --sdk macosx --show-sdk-version)" = 27.2
+          printf 'DEVELOPER_DIR=%s\nVERAFLOW_MACOS_EXPECTED_SDK=27.2\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         if: github.ref_name == 'codex/managed-native-chrome'
       - name: Rehearse managed App and existing native workflows
