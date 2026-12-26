@@ -86,6 +86,12 @@ struct ManagedAppExperience: Codable, Equatable {
     struct DefaultField: Codable, Equatable, Identifiable {
         let id: String
         let label: String
+        let options: [FormChoice]?
+        let templateDefault: String?
+
+        func accepts(_ value: String) -> Bool {
+            options?.contains(where: { $0.id == value }) ?? true
+        }
     }
 
     struct Section: Codable, Equatable, Identifiable {
@@ -299,6 +305,9 @@ final class ManagedAppStore: ObservableObject {
                   Set(values.keys).isSubset(of: Set(fields.map(\.id))) else { throw ManagedAppStoreError.invalidRecord }
             guard values.values.allSatisfy({ $0.utf8.count <= 1024 && $0.rangeOfCharacter(from: .controlCharacters) == nil }) else {
                 throw FormError.message(String(localized: "Use single-line defaults under 1,024 bytes."))
+            }
+            guard fields.allSatisfy({ field in values[field.id].map(field.accepts) ?? true }) else {
+                throw ManagedAppStoreError.invalidRecord
             }
             var stored = apps[index].recordDefaults ?? [:]
             stored[workspaceID] = values.isEmpty ? nil : values

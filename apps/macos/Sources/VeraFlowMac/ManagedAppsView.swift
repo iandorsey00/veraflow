@@ -560,10 +560,23 @@ private struct LibraryDefaultsSheet: View {
             Text("Use these values when starting a new Record. You can change them on individual Records.")
                 .foregroundStyle(.secondary)
             ForEach(editor.fields) { field in
-                TextField(field.label, text: Binding(
+                let answer = Binding(
                     get: { values[field.id] ?? "" },
                     set: { values[field.id] = $0 }
-                ))
+                )
+                if let options = field.options {
+                    let fallback = options.first(where: { $0.id == field.templateDefault })?.label
+                    Picker(field.label, selection: answer) {
+                        if let fallback {
+                            Text("Use App default (\(fallback))").tag("")
+                        } else {
+                            Text("Use App default").tag("")
+                        }
+                        ForEach(options) { option in Text(option.label).tag(option.id) }
+                    }
+                } else {
+                    TextField(field.label, text: answer)
+                }
             }
             HStack {
                 Spacer()
@@ -740,6 +753,8 @@ private struct ManagedField: View {
         if field.usesCheckbox {
             Toggle(field.label, isOn: Binding(get: { answer == "true" }, set: { answer = $0 ? "true" : "false" }))
                 .toggleStyle(.checkbox).labelsHidden().focused($focused)
+        } else if field.kind == "dropdown" && field.options.count > 12 {
+            SearchableDropdown(label: field.label, options: field.options, allowsClearing: field.optional, selection: $answer)
         } else if !field.options.isEmpty {
             if field.options.count == 2 && !field.optional && !answer.isEmpty {
                 Picker(field.label, selection: $answer) { choices }.pickerStyle(.segmented).labelsHidden()
@@ -781,6 +796,119 @@ private struct ManagedField: View {
                     .strokeBorder(error != nil ? Color.red : (focused ? Color.accentColor : WorkbenchStyle.rule),
                                   lineWidth: focused ? 2 : 1)
             }
+    }
+}
+
+private struct SearchableDropdown: View {
+    let label: String
+    let options: [FormChoice]
+    let allowsClearing: Bool
+    @Binding var selection: String
+    @State private var isPresented = false
+    @State private var query = ""
+    @State private var highlighted: String?
+    @FocusState private var searchFocused: Bool
+
+    private var selectedLabel: String {
+        options.first(where: { $0.id == selection })?.label ?? String(localized: "Choose…")
+    }
+
+    private var matching: [FormChoice] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !search.isEmpty else { return options }
+        return options.filter { $0.label.localizedStandardContains(search) || $0.id.localizedStandardContains(search) }
+    }
+
+    var body: some View {
+        Button {
+            query = ""
+            highlighted = options.contains(where: { $0.id == selection }) ? selection : options.first?.id
+            isPresented = true
+        } label: {
+            HStack {
+                Text(selectedLabel).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(selectedLabel)
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                TextField("Search choices", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($searchFocused)
+                    .onChange(of: query) { _ in highlighted = matching.first?.id }
+                    .onMoveCommand { direction in
+                        switch direction {
+                        case .up: moveHighlight(by: -1)
+                        case .down: moveHighlight(by: 1)
+                        default: break
+                        }
+                    }
+                    .onSubmit {
+                        if let option = matching.first(where: { $0.id == highlighted }) ?? matching.first {
+                            choose(option.id)
+                        }
+                    }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 3) {
+                            if matching.isEmpty {
+                                Text("No matching choices").foregroundStyle(.secondary).padding(8)
+                            }
+                            ForEach(matching) { option in
+                                Button { choose(option.id) } label: {
+                                    HStack {
+                                        Text(option.label)
+                                        Spacer()
+                                        if selection == option.id {
+                                            Image(systemName: "checkmark").accessibilityHidden(true)
+                                        }
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(highlighted == option.id ? Color.accentColor.opacity(0.14) : Color.clear,
+                                                in: RoundedRectangle(cornerRadius: 5))
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selection == option.id ? .isSelected : [])
+                                .id(option.id)
+                            }
+                        }
+                    }
+                    .frame(height: 200)
+                    .onAppear { if let highlighted { proxy.scrollTo(highlighted, anchor: .center) } }
+                    .onChange(of: highlighted) { id in
+                        if let id { proxy.scrollTo(id) }
+                    }
+                }
+                if allowsClearing && !selection.isEmpty {
+                    Button("Clear selection") { choose("") }.buttonStyle(.borderless)
+                }
+            }
+            .padding(12)
+            .frame(width: 280)
+            .onAppear { searchFocused = true }
+            .onExitCommand { isPresented = false }
+        }
+    }
+
+    private func moveHighlight(by offset: Int) {
+        let choices = matching
+        guard !choices.isEmpty else { return }
+        let index = choices.firstIndex(where: { $0.id == highlighted }) ?? 0
+        highlighted = choices[min(max(index + offset, 0), choices.count - 1)].id
+    }
+
+    private func choose(_ id: String) {
+        selection = id
+        isPresented = false
     }
 }
 

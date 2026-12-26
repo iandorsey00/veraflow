@@ -196,7 +196,14 @@ function readExperience(
           throw Error(invalid);
         return value;
       };
-      let libraryDefaults: { id: string; label: string }[] | undefined;
+      let libraryDefaults:
+        | {
+            id: string;
+            label: string;
+            options?: { id: string; label: string }[];
+            templateDefault?: string;
+          }[]
+        | undefined;
       if (workspace.libraryDefaults !== undefined) {
         const list = workspace.libraryDefaults;
         if (
@@ -208,14 +215,22 @@ function readExperience(
         libraryDefaults = list.map((value) => {
           const field = fieldID(value);
           const control = source.controls.get(field);
-          if (
-            control?.kind !== "text" ||
-            !control.optional ||
-            control.multiline ||
-            control.when
-          )
-            throw Error(invalid);
-          return { id: field, label: control.label ?? field };
+          if (!control || control.when) throw Error(invalid);
+          const label = control.label ?? field;
+          if (control.kind === "text" && control.optional && !control.multiline)
+            return { id: field, label };
+          if (control.kind === "dropdown" && control.options?.size) {
+            return {
+              id: field,
+              label,
+              options: Array.from(control.options, ([id, output]) => ({
+                id,
+                label: control.optionLabels?.get(id) ?? output,
+              })),
+              templateDefault: control.defaultValue,
+            };
+          }
+          throw Error(invalid);
         });
       }
       return {

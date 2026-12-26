@@ -14,7 +14,7 @@ A Workspace can use its existing `titleField` for an external identifier. A blan
 
 A new Record appears in the library after its first meaningful edit. Numbered Records reserve a reference when opened, so leaving an empty draft can leave a gap in the sequence. Export filenames use the external identifier or full reference followed by the UTC export timestamp.
 
-A Workspace can name optional, single-line text fields under `libraryDefaults`. The **Library Defaults…** settings apply when the library starts a new Record in that Workspace. The Record can be edited independently after creation.
+A Workspace can name optional single-line text fields and dropdowns under `libraryDefaults`. When the library starts a new Record, it applies configured defaults to visible fields in the order listed by the Workspace. A configured default can also fill a blank field when a Record edit makes it visible. Each Record can override its defaults independently. Long dropdowns offer inline search by choice label or ID.
 
 The native preview uses the VeraData control styles for file-based forms. Open a form from Finder or the file picker. Find previous forms on the welcome screen or in **Open Recent** while a form is open. In **Review**, type directly into the fields and move between them with Tab and Shift-Tab. Use the arrow keys on a focused choice field, or open its menu with the pointer. Use the checkmark beside an answer for independent verification. **Guided Entry** presents the answers in destination order. Save responses and verification to a new prefilled form with **Save Copy…**.
 

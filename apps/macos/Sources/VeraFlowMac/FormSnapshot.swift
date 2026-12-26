@@ -22,7 +22,7 @@ struct AppRecordBinding: Decodable, Equatable {
     let workspaceLabel: String
 }
 
-struct FormChoice: Decodable, Identifiable {
+struct FormChoice: Codable, Equatable, Identifiable {
     let id: String
     let label: String
 }

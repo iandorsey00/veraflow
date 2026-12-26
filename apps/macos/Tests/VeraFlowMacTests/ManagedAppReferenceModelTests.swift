@@ -4,6 +4,62 @@ import Testing
 
 @MainActor
 struct ManagedAppReferenceModelTests {
+    @Test func dropdownDefaultsDoNotPrefillHiddenFieldsAndPreserveExplicitChanges() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let engineURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_ENGINE"]))
+        let fixtureURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_APP"]))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "managed-default-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        defer {
+            preferences.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        var package = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as? [String: Any])
+        var templates = try #require(package["templates"] as? [[String: Any]])
+        let template = try #require(templates.first?["source"] as? String)
+        templates[0]["source"] = template
+            .replacingOccurrences(of: "fields: {reference:", with: "fields: {market: {type: 'dropdown', default: 'core', options: [{id: 'core', label: 'Core area'}, {id: 'partner', label: 'Partner area'}]}, handler: {type: 'text', optional: true}, reference:")
+            .replacingOccurrences(of: "{{/output}}", with: "{{#when market=core}}\n{{#when handler is not blank}}\nHandler: {{handler}}\n{{/when}}\n{{/when}}\n{{/output}}")
+        package["templates"] = templates
+        package["experience"] = [
+            "name": "Fictional dispatch desk", "summary": "Prepare local dispatch notes.", "icon": "shippingbox",
+            "home": ["id": "home", "title": "Dispatch desk", "summary": "Open a Shipment.", "cards": []],
+            "workspaces": [[
+                "id": "outbound", "icon": "shippingbox", "summary": "Prepare a dispatch note.",
+                "libraryDefaults": ["market", "handler"],
+                "sections": [["id": "details", "title": "Shipment", "fields": ["market", "handler"]]], "links": [],
+            ]],
+        ] as [String: Any]
+        let source = String(decoding: try JSONSerialization.data(withJSONObject: package), as: UTF8.self)
+        let store = ManagedAppStore(directory: directory, engine: try FormEngine(engineURL: engineURL))
+        let model = ManagedAppsModel(store: store, preferences: preferences, makeEngine: { try FormEngine(engineURL: engineURL) })
+        try model.install(source)
+        model.editLibraryDefaults()
+        let defaults = try #require(model.defaultsEditor)
+        #expect(defaults.fields.first?.templateDefault == "core")
+        #expect(defaults.fields.first?.options?.map(\.label) == ["Core area", "Partner area"])
+        #expect(throws: ManagedAppStoreError.invalidRecord) {
+            try store.saveRecordDefaults(["market": "invalid"], appID: defaults.appID, workspaceID: defaults.workspaceID)
+        }
+        model.saveLibraryDefaults(["market": "partner", "handler": "Fictional reviewer"], editor: defaults)
+        model.createRecord(in: "outbound")
+        let market = try #require(model.form?.fields.first { $0.id == "market" })
+        #expect(market.value == "partner")
+        #expect(model.form?.fields.contains { $0.id == "handler" } == false)
+        #expect(model.app?.records.isEmpty == true)
+
+        model.edit("core", field: market)
+        let handler = try #require(model.form?.fields.first { $0.id == "handler" })
+        #expect(handler.value == "Fictional reviewer")
+        model.edit("Manual reviewer", field: handler)
+        model.edit("partner", field: market)
+        #expect(model.form?.fields.contains { $0.id == "handler" } == false)
+        model.edit("core", field: market)
+        #expect(model.form?.fields.first { $0.id == "handler" }?.value == "Manual reviewer")
+    }
+
     @Test func promotesTheTicketAndStillFindsTheAssignedReferenceAfterRelaunchAndImport() throws {
         let environment = ProcessInfo.processInfo.environment
         let engineURL = URL(fileURLWithPath: try #require(environment["VERAFLOW_MACOS_ENGINE"]))

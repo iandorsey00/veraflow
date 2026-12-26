@@ -87,8 +87,14 @@ final class ManagedAppsModel: ObservableObject {
 
     func editLibraryDefaults() {
         guard let app, let workspace = defaultWorkspace, let fields = workspace.libraryDefaults else { return }
+        let stored = app.recordDefaults?[workspace.id] ?? [:]
+        let values = fields.reduce(into: [String: String]()) { values, field in
+            if let value = stored[field.id], field.accepts(value) {
+                values[field.id] = value
+            }
+        }
         defaultsEditor = DefaultsEditor(appID: app.id, workspaceID: workspace.id, fields: fields,
-                                        values: app.recordDefaults?[workspace.id] ?? [:])
+                                        values: values)
     }
 
     func saveLibraryDefaults(_ values: [String: String], editor: DefaultsEditor) {
@@ -219,15 +225,9 @@ final class ManagedAppsModel: ObservableObject {
         do {
             let engine = try makeEngine()
             let reply = try engine.request("create-app-record", ["app": app.source, "workspace": workspaceID])
-            let defaults = app.recordDefaults?[workspaceID] ?? [:]
-            for field in layout(workspaceID)?.libraryDefaults ?? [] {
-                if let value = defaults[field.id] {
-                    _ = try engine.request("edit", ["field": field.id, "value": value])
-                }
-            }
-            guard let snapshot = reply.form, let content = try engine.request("save").content else {
-                throw FormError.invalidReply
-            }
+            guard let initial = reply.form else { throw FormError.invalidReply }
+            let snapshot = try applyingLibraryDefaults(to: initial, in: workspaceID, using: engine)
+            guard let content = try engine.request("save").content else { throw FormError.invalidReply }
             let entry = try store.beginDraft(
                 appID: app.id, workspaceID: workspaceID, portable: content, title: snapshot.title
             )
@@ -258,6 +258,7 @@ final class ManagedAppsModel: ObservableObject {
 
     func edit(_ value: String, field: FormField) {
         guard let activeEngine, value != self.value(for: field) else { return }
+        let previous = form
         output = nil
         notice = nil
         actionProblem = nil
@@ -269,11 +270,38 @@ final class ManagedAppsModel: ObservableObject {
             form = snapshot
             drafts.removeValue(forKey: field.id)
             fieldErrors.removeValue(forKey: field.id)
+            if let previous, let workspaceID = route.workspaceID {
+                do {
+                    form = try applyingLibraryDefaults(to: snapshot, in: workspaceID, using: activeEngine, after: previous)
+                } catch { problem = error.localizedDescription }
+            }
         } catch {
             drafts[field.id] = value
             fieldErrors[field.id] = error.localizedDescription
         }
         persistDraft()
+    }
+
+    private func applyingLibraryDefaults(
+        to snapshot: FormSnapshot, in workspaceID: String, using engine: FormEngine, after previous: FormSnapshot? = nil
+    ) throws -> FormSnapshot {
+        guard let defaults = app?.recordDefaults?[workspaceID],
+              let defaultFields = layout(workspaceID)?.libraryDefaults else { return snapshot }
+        let previouslyVisible = Set(previous?.fields.map(\.id) ?? [])
+        var updated = snapshot
+        for field in defaultFields {
+            guard let value = defaults[field.id], field.accepts(value),
+                  let visible = updated.fields.first(where: { $0.id == field.id }) else { continue }
+            if previous != nil && (previouslyVisible.contains(field.id) || !(visible.value ?? "").isEmpty || drafts[field.id] != nil) {
+                continue
+            }
+            guard visible.value != value else { continue }
+            guard let next = try engine.request("edit", ["field": field.id, "value": value]).form else {
+                throw FormError.invalidReply
+            }
+            updated = next
+        }
+        return updated
     }
 
     func selectOutput(_ id: String) {

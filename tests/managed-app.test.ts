@@ -189,6 +189,32 @@ test("managed experience validates declarative metadata and leaves existing port
   );
 });
 
+test("managed library defaults expose dropdown labels separately from saved output values", async () => {
+  const send = requestBridge();
+  const definition = fixture();
+  definition.templates[0].source = definition.templates[0].source.replace(
+    "fields: {reference:",
+    "fields: {route: {type: 'dropdown', label: 'Delivery area', default: 'local', options: [{id: 'local', label: 'Local', output: 'Local (exact)'}, {id: 'remote', label: 'Remote', output: 'Remote (exact)'}]}, reference:",
+  );
+  Object.assign(definition.experience.workspaces[0], {
+    libraryDefaults: ["route"],
+  });
+  const { managedApp } = await send("inspect-managed-app", {
+    app: JSON.stringify(definition),
+  });
+  assert.deepEqual(managedApp.experience.workspaces[0].libraryDefaults, [
+    {
+      id: "route",
+      label: "Delivery area",
+      options: [
+        { id: "local", label: "Local" },
+        { id: "remote", label: "Remote" },
+      ],
+      templateDefault: "local",
+    },
+  ]);
+});
+
 test("managed App updates rebind validated private Records in order without changing the active session", async () => {
   const send = requestBridge();
   const previous = fixture();
