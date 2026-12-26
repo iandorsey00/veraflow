@@ -1,2 +1,3 @@
 .build/
+ticket-bridge/target/
 .swiftpm/

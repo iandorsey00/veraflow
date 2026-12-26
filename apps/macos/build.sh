@@ -41,6 +41,16 @@ install -m 644 "$repo_dir/src-tauri/icons/icon.icns" "$app_dir/Contents/Resource
 install -m 644 "$engine_dir/VeraFlowNative.js" "$app_dir/Contents/Resources/VeraFlowNative.js"
 install -m 644 "$repo_dir/LICENSE" "$app_dir/Contents/Resources/LICENSE"
 cp -R "$package_dir/Resources/zh-Hans.lproj" "$app_dir/Contents/Resources/"
+rm -f "$app_dir/Contents/MacOS/veraflow-ticket-broker" "$app_dir/Contents/MacOS/veraflow-ticket-host"
+if [[ "${VERAFLOW_BUILD_TICKET_BRIDGE:-0}" == 1 ]]; then
+  ticket_build_dir="$package_dir/.build/ticket-bridge"
+  cargo build --locked --release --bins --manifest-path "$package_dir/ticket-bridge/Cargo.toml" \
+    --target-dir "$ticket_build_dir"
+  for helper in veraflow-ticket-broker veraflow-ticket-host; do
+    install -m 755 "$ticket_build_dir/release/$helper" "$app_dir/Contents/MacOS/$helper"
+    codesign --force --sign - "$app_dir/Contents/MacOS/$helper"
+  done
+fi
 plutil -lint "$app_dir/Contents/Info.plist" "$app_dir/Contents/Resources/zh-Hans.lproj/Localizable.strings"
 codesign --force --sign - "$app_dir"
 printf '%s\n' "$app_dir"
