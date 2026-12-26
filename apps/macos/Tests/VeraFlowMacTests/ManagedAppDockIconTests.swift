@@ -11,7 +11,7 @@ struct ManagedAppDockIconTests {
 
         let bitmap = try #require(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 12, pixelsHigh: 12,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
         bitmap.setColor(.red, atX: 0, y: 0)
