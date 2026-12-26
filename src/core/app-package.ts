@@ -126,6 +126,52 @@ function displayIcon(value: unknown) {
   return value;
 }
 
+const base64Alphabet =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const pngHeader = [
+  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+];
+
+function readIconPNG(value: unknown) {
+  if (value === undefined) return;
+  if (
+    typeof value !== "string" ||
+    value.length < 44 ||
+    value.length > 128 * 1024 ||
+    value.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(value)
+  )
+    throw Error(invalid);
+
+  // Decode the signature and IHDR dimensions without a platform-specific Base64 API.
+  const bytes: number[] = [];
+  for (let index = 0; index < 32; index += 4) {
+    const [a, b, c, d] = [...value.slice(index, index + 4)].map((character) =>
+      base64Alphabet.indexOf(character),
+    );
+    bytes.push(
+      (a << 2) | (b >> 4),
+      ((b & 15) << 4) | (c >> 2),
+      ((c & 3) << 6) | d,
+    );
+  }
+  const dimension = (offset: number) =>
+    bytes
+      .slice(offset, offset + 4)
+      .reduce((size, byte) => size * 256 + byte, 0);
+  const width = dimension(16);
+  const height = dimension(20);
+  if (
+    !pngHeader.every((byte, index) => bytes[index] === byte) ||
+    width < 1 ||
+    width > 512 ||
+    height < 1 ||
+    height > 512
+  )
+    throw Error(invalid);
+  return value;
+}
+
 function readExperience(
   value: unknown,
   workspaceSources: ReadonlyMap<string, string>,
@@ -134,6 +180,7 @@ function readExperience(
     "name",
     "summary",
     "icon",
+    "iconPNG",
     "home",
     "workspaces",
   ]);
@@ -153,6 +200,7 @@ function readExperience(
     name: displayText(experience.name),
     summary: displayText(experience.summary, 1000),
     icon: displayIcon(experience.icon),
+    iconPNG: readIconPNG(experience.iconPNG),
     home: {
       id: identifier(home.id),
       title: displayText(home.title),

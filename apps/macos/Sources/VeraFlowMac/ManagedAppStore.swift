@@ -48,6 +48,7 @@ struct ManagedAppExperience: Codable, Equatable {
     let name: String
     let summary: String
     let icon: String
+    let iconPNG: String?
     let home: Home
     let workspaces: [Workspace]
 

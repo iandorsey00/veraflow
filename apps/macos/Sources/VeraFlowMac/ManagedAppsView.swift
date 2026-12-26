@@ -1,5 +1,7 @@
 import AppKit
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 private enum WorkbenchStyle {
     static let canvas = Color(nsColor: .windowBackgroundColor)
@@ -90,6 +92,7 @@ struct ManagedAppsView: View {
                     }
                     ForEach(model.apps) { entry in
                         navButton(entry.manifest.experience.name, icon: entry.manifest.experience.icon,
+                                  artwork: entry.manifest.experience.iconPNG,
                                   selected: model.appID == entry.id) {
                             model.openApp(entry.id)
                         }
@@ -122,14 +125,23 @@ struct ManagedAppsView: View {
     }
 
     private func navButton(
-        _ title: String, icon: String, selected: Bool, action: @escaping () -> Void
+        _ title: String, icon: String, artwork: String? = nil, selected: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .frame(width: 18)
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                    .accessibilityHidden(true)
+                if let image = workbenchArtwork(artwork) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: icon)
+                        .frame(width: 18)
+                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                }
                 Text(title).lineLimit(2)
                 Spacer(minLength: 0)
             }
@@ -217,7 +229,9 @@ struct ManagedAppsView: View {
                 LazyVGrid(columns: WorkbenchStyle.actionGrid, alignment: .leading, spacing: 14) {
                     ForEach(model.apps) { entry in
                         WorkbenchCard(title: entry.manifest.experience.name, summary: entry.manifest.experience.summary,
-                                      icon: entry.manifest.experience.icon) { model.openApp(entry.id) }
+                                      icon: entry.manifest.experience.icon, artwork: entry.manifest.experience.iconPNG) {
+                            model.openApp(entry.id)
+                        }
                     }
                 }
             }
@@ -229,7 +243,8 @@ struct ManagedAppsView: View {
         let primary = experience.home.cards.first
         let recent = Array(app.records.sorted { $0.updatedAt > $1.updatedAt }.prefix(4))
         return VStack(alignment: .leading, spacing: 22) {
-            WorkbenchHeading(title: experience.home.title, summary: experience.home.summary, icon: experience.icon)
+            WorkbenchHeading(title: experience.home.title, summary: experience.home.summary, icon: experience.icon,
+                             artwork: experience.iconPNG)
             if let primary {
                 card(primary, prominent: primary.kind == .create)
             }
@@ -602,10 +617,11 @@ private struct WorkbenchHeading: View {
     let title: String
     let summary: String?
     let icon: String
+    var artwork: String? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 15) {
-            WorkbenchIcon(name: icon, tint: .accentColor, size: 48)
+            WorkbenchIcon(name: icon, tint: .accentColor, size: artwork == nil ? 48 : 58, artwork: artwork)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .font(.system(size: 34, weight: .semibold))
@@ -643,6 +659,7 @@ private struct WorkbenchCard: View {
     let title: String
     let summary: String?
     let icon: String
+    var artwork: String? = nil
     var prominent = false
     var compact = false
     let action: () -> Void
@@ -663,7 +680,8 @@ private struct WorkbenchCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: compact ? 8 : 11) {
                 HStack {
-                    WorkbenchIcon(name: icon, tint: tint, size: prominent ? 42 : 34)
+                    WorkbenchIcon(name: icon, tint: tint, size: artwork != nil ? 54 : (prominent ? 42 : 34),
+                                  artwork: artwork)
                     Spacer()
                     Image(systemName: prominent ? "arrow.right" : "chevron.forward")
                         .font(.subheadline.weight(.medium))
@@ -702,15 +720,40 @@ private struct WorkbenchIcon: View {
     let name: String
     let tint: Color
     let size: CGFloat
+    var artwork: String? = nil
 
     var body: some View {
-        Image(systemName: name)
-            .font(.system(size: size * 0.48, weight: .medium))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: size * 0.25))
-            .accessibilityHidden(true)
+        Group {
+            if let image = workbenchArtwork(artwork) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.25))
+            } else {
+                Image(systemName: name)
+                    .font(.system(size: size * 0.48, weight: .medium))
+                    .foregroundStyle(tint)
+                    .frame(width: size, height: size)
+                    .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: size * 0.25))
+            }
+        }
+        .accessibilityHidden(true)
     }
+}
+
+private func workbenchArtwork(_ base64: String?) -> NSImage? {
+    guard let base64, base64.utf8.count <= 128 * 1024, let data = Data(base64Encoded: base64),
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          CGImageSourceGetType(source) as String? == UTType.png.identifier,
+          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = properties[kCGImagePropertyPixelWidth] as? Int, (1...512).contains(width),
+          let height = properties[kCGImagePropertyPixelHeight] as? Int, (1...512).contains(height),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128
+          ] as CFDictionary) else { return nil }
+    return NSImage(cgImage: image, size: .zero)
 }
 
 private struct WorkbenchPress: ButtonStyle {
