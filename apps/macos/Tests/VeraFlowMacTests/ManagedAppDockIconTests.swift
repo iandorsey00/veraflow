@@ -1,0 +1,26 @@
+import AppKit
+import Testing
+@testable import VeraFlowMac
+
+@MainActor
+struct ManagedAppDockIconTests {
+    @Test func replacesTheDockIconAndRestoresTheVeraFlowIcon() throws {
+        let application = NSApplication.shared
+        let original = application.applicationIconImage
+        defer { application.applicationIconImage = original }
+
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 12, pixelsHigh: 12,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        bitmap.setColor(.red, atX: 0, y: 0)
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+
+        updateDockIcon(png.base64EncodedString())
+        #expect(application.applicationIconImage?.size == NSSize(width: 12, height: 12))
+
+        updateDockIcon(nil)
+        #expect(application.applicationIconImage?.size == original?.size)
+    }
+}

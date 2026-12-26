@@ -9,6 +9,10 @@ struct VeraFlowMacApp: App {
     @StateObject private var managed = ManagedAppsModel()
     @State private var showingFiles = false
 
+    private var dockArtwork: String? {
+        showingFiles ? nil : managed.app?.manifest.experience.iconPNG
+    }
+
     private var preferredColorScheme: ColorScheme? {
         switch model.effectiveTheme {
         case .system: return nil
@@ -46,7 +50,10 @@ struct VeraFlowMacApp: App {
             .onAppear {
                 delegate.model = model
                 delegate.managed = managed
+                updateDockIcon(dockArtwork)
             }
+            .onChange(of: dockArtwork) { updateDockIcon($0) }
+            .onDisappear { updateDockIcon(nil) }
             .onOpenURL { url in
                 if ["vfa", "veraflowapp"].contains(url.pathExtension.lowercased()) {
                     showingFiles = false
@@ -133,6 +140,11 @@ struct VeraFlowMacApp: App {
         showingFiles = true
         action()
     }
+}
+
+@MainActor
+func updateDockIcon(_ artwork: String?) {
+    NSApplication.shared.applicationIconImage = managedAppArtwork(artwork, maxPixelSize: 512)
 }
 
 @MainActor

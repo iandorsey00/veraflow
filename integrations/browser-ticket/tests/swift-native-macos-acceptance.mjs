@@ -177,18 +177,9 @@ async function main(app) {
   let server, registration, broker, context;
   try {
     await buildTestExtension(extension);
-    registration = await registerDevelopmentHost(
-      browserProfile,
-      resolve(resources, "veraflow-ticket-host"),
-    );
     server = serveFixture(resolve(extension, "fixture"));
     server.listen(4176, "127.0.0.1");
     await once(server, "listening");
-    broker = brokerClient(
-      resolve(resources, "veraflow-ticket-broker"),
-      resolve(scratch, "credentials"),
-      env,
-    );
 
     context = await chromium.launchPersistentContext(browserProfile, {
       channel: "chromium",
@@ -234,16 +225,49 @@ async function main(app) {
     }
 
     await bindTicket();
-    await expect(panel.locator("#native-code")).toBeVisible();
+    const codeInput = panel.locator("#native-code");
+    const pairButton = panel.locator("#native-pair");
+    const pairFeedback = panel.locator("#native-pair-feedback");
+    await expect(codeInput).toBeVisible();
+    const testCode = "000000000000";
+    await codeInput.fill(testCode);
+    await pairButton.click();
+    await expect(pairFeedback).toContainText("couldn’t find the VeraFlow host");
+    await expect(codeInput).toHaveValue(testCode);
+
+    registration = await registerDevelopmentHost(
+      browserProfile,
+      resolve(resources, "veraflow-ticket-host"),
+    );
+    await pairButton.click();
+    await expect(pairFeedback).toContainText("couldn’t reach VeraFlow for Mac");
+    await expect(codeInput).toHaveValue(testCode);
+
+    broker = brokerClient(
+      resolve(resources, "veraflow-ticket-broker"),
+      resolve(scratch, "credentials"),
+      env,
+    );
     const { code } = await broker.call("pair");
     assert.match(code, /^[a-f0-9]{12}$/u);
-    await panel.locator("#native-code").fill(code);
-    await panel.locator("#native-pair").click();
+    const wrongCode = `${code[0] === "0" ? "1" : "0"}${code.slice(1)}`;
+    await codeInput.fill(wrongCode);
+    await pairButton.click();
+    await expect(pairFeedback).toContainText("VeraFlow rejected the code");
+    await expect(codeInput).toHaveValue(wrongCode);
+
+    await codeInput.fill(code);
+    await pairButton.click();
+    await expect(pairFeedback).toHaveText("Paired with VeraFlow for Mac.");
+    await expect(codeInput).toHaveValue("");
     await ticket.bringToFront();
     await worker.evaluate(() => globalThis.captureFixtureTab());
     await expect
       .poll(async () => (await broker.call("status")).view.connected)
       .toBe(true);
+    console.log(
+      "Pairing reports missing host, unavailable broker and invalid code, and clears the code only on success.",
+    );
 
     const apply = ticket.locator("[data-veraflow-ticket-apply]");
     const withdrawn = fixtureDraft("usa");

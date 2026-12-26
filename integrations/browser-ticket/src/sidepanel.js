@@ -21,6 +21,8 @@ let port;
 let connectedDraft = false;
 let fileMode = false;
 let nativeState = "";
+let pairing = false;
+let pairingFeedback = "";
 if (nativeEnabled) {
   byId("native-connection").hidden = false;
   byId("file-fallback").append(byId("file-draft-controls"), byId("save"));
@@ -63,9 +65,12 @@ const showStatus = (code) => {
 };
 function send(message) {
   try {
-    port?.postMessage(message);
+    if (!port) return false;
+    port.postMessage(message);
+    return true;
   } catch {
     showStatus("control_not_authorized");
+    return false;
   }
 }
 function showResult(report, value, returned = false) {
@@ -225,25 +230,79 @@ byId("save").onclick = async () => {
   }
 };
 
+const pairingMessages = {
+  pending: "Pairing with VeraFlow for Mac…",
+  paired: "Paired with VeraFlow for Mac.",
+  invalid_format: "Enter the 12-character code shown in VeraFlow.",
+  invalid_pairing_code:
+    "VeraFlow rejected the code. Get or refresh the pairing code in VeraFlow for Mac, then try again.",
+  native_permission_required:
+    "Chrome needs Native Messaging permission. Click Pair again and allow the connection.",
+  native_host_missing:
+    "Chrome couldn’t find the VeraFlow host. Start the acceptance launcher and use the Chrome window it opens.",
+  native_host_forbidden:
+    "Chrome blocked the VeraFlow host. Use the Chrome window and unpacked extension from the same acceptance bundle.",
+  desktop_unavailable:
+    "Chrome couldn’t reach VeraFlow for Mac. Keep the launcher running and the VeraFlow fixture case open, then try again.",
+  panel_disconnected:
+    "The extension disconnected. Reopen it from the fictional ticket tab, then try again.",
+  pairing_unavailable:
+    "Pairing couldn’t be saved. Refresh the pairing code in VeraFlow for Mac, then try again.",
+};
+
+function updatePairing() {
+  const feedback = byId("native-pair-feedback");
+  feedback.textContent = pairingMessages[pairingFeedback] ?? "";
+  feedback.hidden = !feedback.textContent;
+  byId("native-pair").disabled = pairing;
+  byId("native-code").readOnly = pairing;
+  byId("native-pairing").hidden = !(
+    pairing ||
+    (pairingFeedback && pairingFeedback !== "paired") ||
+    (nativeState === "pairing_required" && pairingFeedback !== "paired")
+  );
+}
+
+byId("native-code").addEventListener("input", () => {
+  pairingFeedback = "";
+  updatePairing();
+});
+
+function finishPairing(status) {
+  pairing = false;
+  pairingFeedback = Object.hasOwn(pairingMessages, status)
+    ? status
+    : "pairing_unavailable";
+  if (status === "paired") byId("native-code").value = "";
+  updatePairing();
+}
+
 byId("native-pair").onclick = async () => {
+  if (pairing) return;
   const input = byId("native-code");
   const code = input.value.trim().toLowerCase();
   if (!/^[a-f0-9]{12}$/u.test(code)) {
-    byId("native-status").textContent =
-      "Enter the 12-character code shown in VeraFlow.";
+    finishPairing("invalid_format");
     return;
   }
+  const pairingPort = port;
+  if (!pairingPort) {
+    finishPairing("panel_disconnected");
+    return;
+  }
+  pairing = true;
+  pairingFeedback = "pending";
+  updatePairing();
   try {
     const granted = await chrome.permissions.request({
       permissions: ["nativeMessaging"],
     });
-    if (granted) {
-      input.value = "";
-      send({ type: "native-pair", code });
-    }
+    if (port !== pairingPort) return;
+    if (!granted) finishPairing("native_permission_required");
+    else if (!send({ type: "native-pair", code }))
+      finishPairing("panel_disconnected");
   } catch {
-    byId("native-status").textContent =
-      "Chrome could not enable the desktop connection.";
+    if (port === pairingPort) finishPairing("native_permission_required");
   }
 };
 byId("native-use").onclick = () => {
@@ -260,10 +319,6 @@ byId("native-use").onclick = () => {
 function nativeStatus(status) {
   if (nativeState === status) return;
   nativeState = status;
-  byId("native-pairing").hidden = ![
-    "pairing_required",
-    "invalid_pairing_code",
-  ].includes(status);
   const labels = {
     pairing_required: "Pair with VeraFlow for Mac using its pairing code.",
     paired: "Paired with VeraFlow for Mac.",
@@ -276,7 +331,12 @@ function nativeStatus(status) {
     pairing_unavailable: "VeraFlow could not save this pairing.",
   };
   byId("native-status").textContent =
-    labels[status] ?? "Check the VeraFlow for Mac connection.";
+    labels[status] ??
+    pairingMessages[status] ??
+    "Check the VeraFlow for Mac connection.";
+  if (pairingFeedback === "paired" && status === "pairing_required")
+    pairingFeedback = "";
+  updatePairing();
   if (
     ["desktop_unavailable", "pairing_required", "wrong_target"].includes(
       status,
@@ -344,6 +404,9 @@ function onMessage(message) {
     case "native-state":
       nativeStatus(message.status);
       break;
+    case "native-pair-result":
+      if (pairing) finishPairing(message.status);
+      break;
     case "native-draft":
       connected = true;
       connectedDraft = true;
@@ -365,6 +428,8 @@ async function connect() {
   port.onMessage.addListener(onMessage);
   port.onDisconnect.addListener(() => {
     port = undefined;
+    if (pairing) finishPairing("panel_disconnected");
+    nativeStatus("");
     busy = undefined;
     connected = false;
     armed = false;

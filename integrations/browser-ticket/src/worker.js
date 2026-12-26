@@ -57,9 +57,13 @@ async function pollNative() {
     for (const panel of panels)
       send(panel, { type: "native-state", status: response.status });
     if (
-      ["desktop_unavailable", "pairing_required", "wrong_target"].includes(
-        response.status,
-      )
+      [
+        "desktop_unavailable",
+        "native_host_missing",
+        "native_host_forbidden",
+        "pairing_required",
+        "wrong_target",
+      ].includes(response.status)
     ) {
       for (const panel of panels) if (panel.armed?.native) disarm(panel);
       return;
@@ -462,8 +466,10 @@ async function onPanelMessage(panel, message) {
     return wakeNative();
   }
   if (message.type === "native-pair" && nativeEnabled) {
-    const status = await pairNative(message.code);
-    send(panel, { type: "native-state", status });
+    const status = await pairNative(message.code).catch(
+      () => "pairing_unavailable",
+    );
+    send(panel, { type: "native-pair-result", status });
     return wakeNative();
   }
   if (message.type === "native-use" && nativeEnabled) {

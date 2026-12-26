@@ -28,11 +28,11 @@ export async function initializeNative() {
   return !!credential;
 }
 
-export function closeNative() {
-  port?.disconnect();
+export function closeNative(status = "desktop_unavailable") {
+  const closing = port;
   port = undefined;
-  for (const finish of pending.values())
-    finish({ status: "desktop_unavailable" });
+  closing?.disconnect();
+  for (const finish of pending.values()) finish({ status });
 }
 
 function connect() {
@@ -40,9 +40,14 @@ function connect() {
   const opened = chrome.runtime.connectNative(development.host);
   port = opened;
   opened.onDisconnect.addListener(() => {
-    // Read runtime.lastError here without retaining host paths or platform errors.
-    void chrome.runtime.lastError;
-    if (port === opened) closeNative();
+    const message = chrome.runtime.lastError?.message ?? "";
+    if (port !== opened) return;
+    const status = message.includes("host not found")
+      ? "native_host_missing"
+      : message.includes("forbidden")
+        ? "native_host_forbidden"
+        : "desktop_unavailable";
+    closeNative(status);
   });
   opened.onMessage.addListener((response) => {
     if (
@@ -67,7 +72,12 @@ export async function nativeCall(command) {
     if (
       !(await chrome.permissions.contains({ permissions: ["nativeMessaging"] }))
     )
-      return { status: "pairing_required" };
+      return {
+        status:
+          command.type === "pair"
+            ? "native_permission_required"
+            : "pairing_required",
+      };
     const pipe = connect();
     const seq = ++sequence;
     return await new Promise((resolve) => {
@@ -107,12 +117,10 @@ export async function pairNative(code) {
     type: "pair",
     code,
   });
-  if (
-    status !== "paired" ||
-    typeof value !== "string" ||
-    !/^[a-f0-9]{64}$/u.test(value)
-  )
-    return status;
+  if (status === "pairing_required") return "invalid_pairing_code";
+  if (status !== "paired") return status;
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/u.test(value))
+    return "pairing_unavailable";
   await chrome.storage.local.set({ [storageKey]: value });
   credential = value;
   return "paired";

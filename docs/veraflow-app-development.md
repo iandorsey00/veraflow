@@ -213,7 +213,7 @@ Use `titleField` for an identifier operators already use, such as a carrier or t
 
 ### App artwork
 
-`experience.iconPNG` accepts the base64 contents of a PNG. Use a square image for the best fit. Keep the image within 512 × 512 pixels and 96 KiB of binary data. Use standard base64 without a data URL prefix or line breaks. If the package supplies artwork, the managed Mac launcher, sidebar, and Home can display it. Keep a valid `experience.icon` for the symbol fallback.
+`experience.iconPNG` accepts the base64 contents of a PNG. Use a square image for the best fit. Keep the image within 512 × 512 pixels and 96 KiB of binary data. Use standard base64 without a data URL prefix or line breaks. If the package supplies artwork, the managed Mac launcher, sidebar, and Home can display it. The running Mac client uses the active App’s artwork in the Dock and restores the VeraFlow icon in the launcher and Forms & Files. Keep a valid `experience.icon` for the symbol fallback.
 
 Add the following before writing the package if you have approved artwork.
 
