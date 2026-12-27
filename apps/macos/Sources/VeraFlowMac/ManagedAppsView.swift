@@ -52,6 +52,29 @@ struct ManagedAppsView: View {
                 model.saveLibraryDefaults(values, editor: editor)
             }
         }
+        .sheet(item: $model.existingTicketReview) { review in
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Link Existing Ticket").font(.title2.weight(.semibold))
+                Text("Link \(review.readback.ticketNumber) to \(review.expected.reference ?? review.expected.title)?")
+                ScrollView { existingTicketDetails(review.readback) }
+                    .frame(maxHeight: 240)
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { model.existingTicketReview = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Link Ticket") {
+                        do { try model.confirmExistingTicket(review) }
+                        catch {
+                            model.existingTicketReview = nil
+                            model.problem = error.localizedDescription
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(26)
+            .frame(width: 450, alignment: .leading)
+        }
         .sheet(item: $verificationField) { field in
             VStack(alignment: .leading, spacing: 18) {
                 Text("Verify \(field.label)").font(.title2.weight(.semibold))
@@ -362,7 +385,8 @@ struct ManagedAppsView: View {
         }.count
         let record = model.record
         let reference = record?.reference
-        let title = reference != nil ? (record.map { model.displayTitle(for: $0) } ?? workspace.label) : workspace.label
+        let title = record?.ticketLink?.readback.ticketNumber ??
+            (reference != nil ? (record.map { model.displayTitle(for: $0) } ?? workspace.label) : workspace.label)
         let summary = reference != nil
             ? [workspace.label, record?.subtitle].compactMap { $0 }.joined(separator: " · ")
             : (record?.subtitle ?? design.summary)
@@ -387,10 +411,28 @@ struct ManagedAppsView: View {
                 }
             }
             recordStatus(remaining: remaining)
-            if design.ticketProfile != nil && model.ticketExchange.available {
-                ManagedTicketCard(exchange: model.ticketExchange, saved: model.canExportRecord,
-                                  offer: model.offerTicketDraft, confirm: model.confirmTicketModel)
-                    .workbenchPanel()
+            if let link = record?.ticketLink {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Linked Ticket", systemImage: "link").font(.title3.weight(.semibold))
+                    existingTicketDetails(link.readback)
+                    Button("Open Ticket") {
+                        do { try model.openLinkedTicket() }
+                        catch { model.problem = error.localizedDescription }
+                    }.buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .workbenchPanel()
+            } else if design.ticketProfile != nil {
+                VStack(alignment: .leading, spacing: 12) {
+                    if model.ticketExchange.available {
+                        ManagedTicketCard(exchange: model.ticketExchange, saved: model.canExportRecord,
+                                          offer: model.offerTicketDraft, confirm: model.confirmTicketModel)
+                    }
+                    Button("Link Existing Ticket…") { model.chooseExistingTicketReadback() }
+                        .disabled(!model.canLinkExistingTicket)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .workbenchPanel()
             }
             if !design.links.isEmpty {
                 WorkbenchTwoColumnCards {
@@ -415,6 +457,21 @@ struct ManagedAppsView: View {
             }
             if !form.outputs.isEmpty { outputSection(form) }
         }
+    }
+
+    private func existingTicketDetails(_ ticket: ManagedExistingTicketReadback) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Ticket \(ticket.ticketNumber)").font(.headline).textSelection(.enabled)
+            Text("\(ticket.status) · \(ticket.assignee)").foregroundStyle(.secondary)
+            ForEach(ticket.details) { detail in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(detail.serial).font(.subheadline.weight(.semibold)).textSelection(.enabled)
+                    if let model = detail.salesModel { Text(model) }
+                    Text(detail.status).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func recordStatus(remaining: Int) -> some View {

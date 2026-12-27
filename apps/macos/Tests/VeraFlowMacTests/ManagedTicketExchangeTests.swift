@@ -168,6 +168,86 @@ struct ManagedTicketExchangeTests {
         }
     }
 
+    @Test func linksReviewedFictionalTicketAndRejectsStaleWrongAndDuplicateReadbacks() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let appPath = try #require(environment["VERAFLOW_MACOS_APP"])
+        let source = try fixture(at: appPath)
+        let suite = "managed-ticket-link-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            preferences.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        func engine() throws -> FormEngine { try FormEngine(engineURL: URL(fileURLWithPath: enginePath)) }
+        let store = ManagedAppStore(directory: directory, engine: try engine())
+        let model = ManagedAppsModel(store: store, preferences: preferences, makeEngine: engine, ticketTransport: nil)
+        try model.install(source)
+        func create(_ model: ManagedAppsModel, serial: String = "DEMO-0147") throws {
+            model.createRecord(in: "outbound")
+            let serialInput = try #require(model.form?.fields.first(where: { $0.id == "serial" }))
+            model.edit(serial, field: serialInput)
+            #expect(model.canExportRecord)
+        }
+        func readback(age: TimeInterval = 0, canada: Bool = false) throws -> String {
+            let row = canada ? "0228" : "0147"
+            let detail = canada ? "DEMO-CA-0228" : "DEMO-0147"
+            let packet: [String: Any] = [
+                "format": "veraflow-existing-ticket-readback", "version": 1,
+                "observationId": UUID().uuidString.lowercased(),
+                "observedAt": Int(Date().addingTimeInterval(-age).timeIntervalSince1970 * 1000),
+                "targetId": TicketBridgeBinding.fixtureTarget, "pathId": canada ? "fixture-ca-0228" : "fixture-us-0147",
+                "ticketNumber": "DEMO-TK-\(row)", "status": "Open", "assignee": "Robin.Example",
+                "details": [["serial": detail, "salesModel": "Juniper J-42", "status": "Under review"],
+                            ["serial": "DEMO-0148", "salesModel": "Cedar Q-19", "status": "Awaiting details"]],
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: packet), as: UTF8.self)
+        }
+        try create(model)
+        let original = try #require(model.record)
+        #expect(throws: (any Error).self) { try model.reviewExistingTicket(readback(age: 86_401)) }
+        #expect(throws: (any Error).self) { try model.reviewExistingTicket(readback(canada: true)) }
+        #expect(model.record?.ticketLink == nil)
+
+        let ticket = try readback()
+        try model.reviewExistingTicket(ticket)
+        let obsolete = try #require(model.existingTicketReview)
+        let country = try #require(model.form?.fields.first(where: { $0.id == "country" }))
+        model.edit("US", field: country)
+        #expect(throws: ManagedAppStoreError.changed) { try model.confirmExistingTicket(obsolete) }
+        try model.reviewExistingTicket(ticket)
+        try model.confirmExistingTicket(#require(model.existingTicketReview))
+        let linked = try #require(model.record)
+        let details = try #require(linked.ticketLink?.detailIds)
+        #expect(linked.id == original.id)
+        #expect(linked.reference == original.reference)
+        #expect(linked.title == "DEMO-TK-0147")
+        #expect(details.map(\.serial) == ["DEMO-0147", "DEMO-0148"])
+        #expect(Set(details.map(\.id)).count == 2)
+
+        let reloaded = ManagedAppStore(directory: directory, engine: try engine())
+        let reopened = ManagedAppsModel(store: reloaded, preferences: preferences, makeEngine: engine, ticketTransport: nil)
+        let savedApp = try #require(reloaded.apps.first)
+        let savedRecord = try #require(savedApp.records.first)
+        reopened.openRecord(savedRecord, in: "outbound")
+        #expect(reopened.record?.ticketLink?.detailIds == details)
+        var opened: URL?
+        try reopened.openLinkedTicket { opened = $0 }
+        #expect(opened?.absoluteString == "http://127.0.0.1:4176/service-access/fixture-us-0147")
+        let sales = try #require(reopened.form?.fields.first(where: { $0.id == "sales" }))
+        reopened.edit("Reviewed locally", field: sales)
+        #expect(reopened.record?.ticketLink?.detailIds == details)
+
+        try create(reopened)
+        try reopened.reviewExistingTicket(readback())
+        let duplicate = try #require(reopened.existingTicketReview)
+        #expect(throws: ManagedAppStoreError.duplicateTicketLink) { try reopened.confirmExistingTicket(duplicate) }
+        #expect(reopened.record?.ticketLink == nil)
+        let records = try #require(reloaded.apps.first?.records)
+        #expect(records.filter { $0.ticketLink != nil }.map(\.id) == [original.id])
+    }
+
     private func fixture(at path: String) throws -> String {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         var package = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])

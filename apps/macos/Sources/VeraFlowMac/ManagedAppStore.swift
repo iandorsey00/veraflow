@@ -135,6 +135,7 @@ struct ManagedAppRecord: Codable, Equatable, Identifiable {
     let subtitle: String?
     let drafts: [String: String]
     let updatedAt: Date
+    var ticketLink: ManagedExistingTicketLink? = nil
 }
 
 enum ManagedAppStoreError: LocalizedError, Equatable {
@@ -148,6 +149,7 @@ enum ManagedAppStoreError: LocalizedError, Equatable {
     case duplicateRecord
     case missingRecord
     case duplicateReference
+    case duplicateTicketLink
     case referenceLimit
 
     var errorDescription: String? {
@@ -162,6 +164,7 @@ enum ManagedAppStoreError: LocalizedError, Equatable {
         case .duplicateRecord: return String(localized: "This Record is already in the App. Open it from a Workspace list.")
         case .missingRecord: return String(localized: "The App Record could not be found.")
         case .duplicateReference: return String(localized: "This managed App already assigned that reference to a different Record.")
+        case .duplicateTicketLink: return String(localized: "This ticket is already linked to another VeraFlow Record.")
         case .referenceLimit: return String(localized: "This managed App has reached its reference number limit.")
         }
     }
@@ -221,6 +224,7 @@ final class ManagedAppStore: ObservableObject {
         let appRevision: String
         let definition: String
         let reference: String?
+        let ticketLink: ManagedExistingTicketLink?
     }
 
     private let directory: URL?
@@ -279,7 +283,8 @@ final class ManagedAppStore: ObservableObject {
             let otherClaims = Self.claims(in: apps, excluding: manifest.id)
             for (saved, portable) in zip(previous.records, migrated) {
                 guard let envelope = try? Self.recordEnvelope(portable, in: manifest, workspaceID: saved.workspaceID),
-                      envelope.id == saved.id, envelope.reference == saved.reference else {
+                      envelope.id == saved.id, envelope.reference == saved.reference,
+                      envelope.ticketLink == saved.ticketLink else {
                     throw ManagedAppStoreError.incompatibleUpdate
                 }
                 var assigned = (content: portable, reference: saved.reference)
@@ -291,8 +296,9 @@ final class ManagedAppStore: ObservableObject {
                 }
                 entry.records.append(ManagedAppRecord(
                     id: saved.id, workspaceID: saved.workspaceID, portable: assigned.content,
-                    reference: assigned.reference, title: saved.reference == nil ? assigned.reference ?? saved.title : saved.title,
-                    subtitle: saved.subtitle, drafts: saved.drafts, updatedAt: saved.updatedAt
+                    reference: assigned.reference,
+                    title: saved.ticketLink?.readback.ticketNumber ?? (saved.reference == nil ? assigned.reference ?? saved.title : saved.title),
+                    subtitle: saved.subtitle, drafts: saved.drafts, updatedAt: saved.updatedAt, ticketLink: saved.ticketLink
                 ))
             }
             apps[index] = entry
@@ -356,6 +362,41 @@ final class ManagedAppStore: ObservableObject {
         }
     }
 
+    @discardableResult
+    func linkExistingTicket(appID: String, workspaceID: String, expected: ManagedAppRecord, readback: String) throws -> ManagedAppRecord {
+        try transact { apps, _ in
+            guard let app = apps.firstIndex(where: { $0.id == appID }),
+                  let index = apps[app].records.firstIndex(where: { $0.id == expected.id }),
+                  apps[app].records[index] == expected else { throw ManagedAppStoreError.changed }
+            let reply = try bridge().request("link-existing-ticket", [
+                "app": apps[app].source, "record": expected.portable, "workspace": workspaceID,
+                "readback": readback,
+            ])
+            guard let portable = reply.content else { throw FormError.invalidReply }
+            let envelope = try Self.recordEnvelope(portable, in: apps[app].manifest, workspaceID: workspaceID)
+            guard envelope.id == expected.id, envelope.reference == expected.reference,
+                  let link = envelope.ticketLink else { throw FormError.invalidReply }
+            try Self.checkTicketClaim(link, in: apps)
+            let record = ManagedAppRecord(
+                id: expected.id, workspaceID: workspaceID, portable: portable, reference: expected.reference,
+                title: link.readback.ticketNumber, subtitle: expected.subtitle,
+                drafts: expected.drafts, updatedAt: Date(), ticketLink: link
+            )
+            apps[app].records[index] = record
+            return record
+        }
+    }
+
+    private static func checkTicketClaim(_ link: ManagedExistingTicketLink, in apps: [ManagedAppEntry]) throws {
+        let keys = Set(link.claimKeys)
+        let duplicate = apps.contains { app in
+            app.records.contains { record in
+                record.ticketLink.map { !keys.isDisjoint(with: $0.claimKeys) } ?? false
+            }
+        }
+        if duplicate { throw ManagedAppStoreError.duplicateTicketLink }
+    }
+
     private enum RecordWrite { case reserveDraft, insert, update }
 
     private func writeRecord(
@@ -374,10 +415,16 @@ final class ManagedAppStore: ObservableObject {
                 guard cached?.records.first(where: { $0.id == envelope.id }) == previous else {
                     throw ManagedAppStoreError.changed
                 }
-                guard envelope.reference == previous.reference else { throw ManagedAppStoreError.invalidRecord }
+                guard envelope.reference == previous.reference, envelope.ticketLink == previous.ticketLink else {
+                    throw ManagedAppStoreError.invalidRecord
+                }
                 assignment = (portable, envelope.reference)
             } else {
                 guard index == nil else { throw ManagedAppStoreError.duplicateRecord }
+                if let link = envelope.ticketLink {
+                    guard mode == .insert else { throw ManagedAppStoreError.invalidRecord }
+                    try Self.checkTicketClaim(link, in: apps)
+                }
                 let otherClaims = Self.claims(in: apps, excluding: appID)
                 assignment = try reserveReference(
                     portable, envelope: envelope, workspaceID: workspaceID,
@@ -388,8 +435,8 @@ final class ManagedAppStore: ObservableObject {
             let record = ManagedAppRecord(
                 id: envelope.id, workspaceID: workspaceID, portable: assignment.content,
                 reference: assignment.reference,
-                title: envelope.reference == nil ? assignment.reference ?? title : title,
-                subtitle: subtitle, drafts: drafts, updatedAt: Date()
+                title: envelope.ticketLink?.readback.ticketNumber ?? (envelope.reference == nil ? assignment.reference ?? title : title),
+                subtitle: subtitle, drafts: drafts, updatedAt: Date(), ticketLink: envelope.ticketLink
             )
             if let index { apps[app].records[index] = record }
             else if mode == .insert { apps[app].records.append(record) }
@@ -533,6 +580,7 @@ final class ManagedAppStore: ObservableObject {
             guard [1, 2, 3].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
                 throw ManagedAppStoreError.unreadable
             }
+            var ticketClaims = Set<String>()
             for app in archive.apps {
                 let package = try JSONDecoder().decode(PackageHeader.self, from: Data(app.source.utf8))
                 guard package.format == "veraflow-app", package.version == 1, package.id == app.id,
@@ -545,7 +593,13 @@ final class ManagedAppStore: ObservableObject {
                 try Self.validateLedger(app, archiveVersion: archive.version)
                 for record in app.records {
                     let saved = try Self.recordEnvelope(record.portable, in: app.manifest, workspaceID: record.workspaceID)
-                    guard saved.id == record.id, saved.reference == record.reference else { throw ManagedAppStoreError.unreadable }
+                    guard saved.id == record.id, saved.reference == record.reference,
+                          saved.ticketLink == record.ticketLink else { throw ManagedAppStoreError.unreadable }
+                    if let link = record.ticketLink {
+                        for key in link.claimKeys where !ticketClaims.insert(key).inserted {
+                            throw ManagedAppStoreError.unreadable
+                        }
+                    }
                     if app.manifest.recordReference != nil {
                         guard let reference = record.reference, app.referenceLedger?.claims[reference] == record.id else {
                             throw ManagedAppStoreError.unreadable

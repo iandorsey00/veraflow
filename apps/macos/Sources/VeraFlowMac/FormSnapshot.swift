@@ -164,6 +164,8 @@ struct EngineReply: Decodable {
     let appWorkspaces: [FormChoice]?
     let managedApp: ManagedAppManifest?
     let migratedRecords: [String]?
+    let ticketReadback: ManagedExistingTicketReadback?
+    let ticketURL: URL?
     let migration: DesktopMigration?
     let changed: Bool?
     let matched: Bool?

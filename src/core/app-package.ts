@@ -1,10 +1,17 @@
 import { sha256 } from "./collection";
 import { exchangeObject, readExchangeJSON } from "./exchange-json";
-import { readManagedTicketProfile } from "./managed-ticket-profile";
+import {
+  existingTicketFixtureURL,
+  readManagedTicketProfile,
+} from "./managed-ticket-profile";
 import { parseSource, sourceDefinitionText } from "./source";
 import { recordInputLimit, workingDefinition } from "./source-record";
 import { startUnifiedForm } from "./session";
 import type { Session } from "./model";
+import {
+  validateExistingTicketLink,
+  type ExistingTicketLink,
+} from "./ticket-contract";
 
 export const appInputLimit = 4 * recordInputLimit;
 const invalid = "invalidAppPackage";
@@ -568,6 +575,7 @@ type AppRecord = {
   definition: string;
   form: string;
   reference?: string;
+  ticketLink?: ExistingTicketLink;
 };
 
 export function isAppRecordId(id: unknown): id is string {
@@ -585,6 +593,7 @@ export function saveAppRecord(
   form: string,
   id: string = crypto.randomUUID(),
   reference?: string,
+  ticketLink?: ExistingTicketLink,
 ) {
   const data: AppRecord = {
     format: "veraflow-app-record",
@@ -595,6 +604,10 @@ export function saveAppRecord(
     definition,
     form,
     reference: validateAppRecordReference(app.recordReference, reference),
+    ticketLink:
+      ticketLink === undefined
+        ? undefined
+        : validateExistingTicketLink(ticketLink),
   };
   const text = JSON.stringify(data, null, 2) + "\n";
   if (new TextEncoder().encode(text).length > appInputLimit)
@@ -617,6 +630,7 @@ export function readAppRecord(
     definition,
     form,
     reference: rawReference,
+    ticketLink: rawTicketLink,
   } = exchangeObject(readExchangeJSON(text, appInputLimit, invalid), invalid, [
     "format",
     "version",
@@ -626,6 +640,7 @@ export function readAppRecord(
     "definition",
     "form",
     "reference",
+    "ticketLink",
   ]);
   if (
     format !== "veraflow-app-record" ||
@@ -646,6 +661,21 @@ export function readAppRecord(
     app.recordReference,
     rawReference,
   );
+  const ticketLink =
+    rawTicketLink === undefined
+      ? undefined
+      : validateExistingTicketLink(rawTicketLink);
+  if (ticketLink) {
+    existingTicketFixtureURL(ticketLink.readback);
+    if (
+      !app.experience?.workspaces.some(
+        (workspace) =>
+          workspace.ticketProfile?.target === ticketLink.readback.targetId &&
+          app.workspaces.get(workspace.id)?.record === definition,
+      )
+    )
+      throw Error("appRecordBinding");
+  }
   const session = startUnifiedForm(
     blank.template.id,
     blank.template.name,
@@ -662,6 +692,7 @@ export function readAppRecord(
     definition,
     form,
     reference,
+    ticketLink,
     session,
   };
 }

@@ -142,6 +142,22 @@ function verifyApp(app, run = execFileSync) {
     throw Error("This launcher expects the Apple Silicon test app.");
 }
 
+function confirmNativeAppClosed(app) {
+  const executable = join(app, "Contents/MacOS/VeraFlowMac");
+  const commands = execFileSync("/bin/ps", ["-axo", "command="], {
+    encoding: "utf8",
+  });
+  if (
+    commands.split("\n").some((line) => {
+      const command = line.trimStart();
+      return command === executable || command.startsWith(executable + " ");
+    })
+  )
+    throw Error(
+      "Quit VeraFlow for Mac before updating the installed test app.",
+    );
+}
+
 export async function installReviewBundle(
   workspace,
   archive,
@@ -173,6 +189,7 @@ export async function installReviewBundle(
     if (sameApp) {
       verify(expectedApp);
     } else {
+      if (await exists(expectedApp)) confirmNativeAppClosed(expectedApp);
       const native = join(payload, "Work/Native");
       await mkdir(native, { recursive: true });
       unpackApp(join(payload, appZip), native);

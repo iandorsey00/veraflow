@@ -23,6 +23,13 @@ export const en = {
   appRecordLimit: "The saved App Record exceeds the file size limit.",
   appRecordBinding:
     "The App Record does not match this App revision or record definition.",
+  invalidTicketExchange: "Choose a valid VeraFlow ticket readback file.",
+  existingTicketAlreadyLinked:
+    "This VeraFlow Record already has a linked ticket.",
+  existingTicketStale:
+    "This ticket readback is stale. Refresh the ticket in Review Chrome and save a new readback.",
+  existingTicketMismatch:
+    "The ticket identity or product serial does not match this VeraFlow case.",
   appActionUnavailable: "That action is unavailable in the selected workspace.",
   invalidPdfDestination:
     "Check the PDF destination name, revision and mappings.",

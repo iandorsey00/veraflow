@@ -412,6 +412,7 @@ async function main(args: string[]) {
         prefilledContent(session),
         existing?.id,
         existing?.reference,
+        existing?.ticketLink,
       );
       await writePrivateFile(values.output, text);
       json({ id, definition });

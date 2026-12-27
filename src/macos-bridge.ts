@@ -45,6 +45,8 @@ import {
   inspectNativeAppPackage,
   inspectNativeAppRecord,
   openNativeAppRecord,
+  openNativeLinkedTicket,
+  reviewNativeExistingTicket,
   updateManagedApp,
 } from "./core/native-app-record";
 import { en } from "./locales/en";
@@ -81,6 +83,14 @@ type Request =
   | { action: "inspect-app-package"; app: string }
   | { action: "create-app-record"; app: string; workspace: string }
   | { action: "inspect-app-record"; app: string; record: string }
+  | {
+      action: "review-existing-ticket" | "link-existing-ticket";
+      app: string;
+      record: string;
+      workspace: string;
+      readback: string;
+    }
+  | { action: "open-linked-ticket"; app: string; record: string }
   | {
       action: "open-app-record";
       app: string;
@@ -349,6 +359,34 @@ export function createBridge(
         appWorkspaces: record.workspaces,
         reference: record.reference,
       };
+    }
+    if (
+      request.action === "review-existing-ticket" ||
+      request.action === "link-existing-ticket"
+    ) {
+      if (
+        !digest ||
+        (request.action === "link-existing-ticket" && !makeAppRecordId)
+      )
+        throw Error("appRecordBinding");
+      return reviewNativeExistingTicket(
+        request.app,
+        request.record,
+        request.workspace,
+        request.readback,
+        digest,
+        cloneJSON,
+        request.action === "link-existing-ticket" ? makeAppRecordId : undefined,
+      );
+    }
+    if (request.action === "open-linked-ticket") {
+      if (!digest) throw Error("appRecordBinding");
+      return openNativeLinkedTicket(
+        request.app,
+        request.record,
+        digest,
+        cloneJSON,
+      );
     }
     if (
       request.action === "open-app-record" ||

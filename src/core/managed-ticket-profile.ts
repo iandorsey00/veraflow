@@ -4,10 +4,28 @@ import {
   ticketFieldKeys,
   validSerial,
   validTicketText,
+  type ExistingTicketReadback,
 } from "./ticket-contract";
 
 const invalid = "invalidAppPackage";
 export const ticketFixtureTarget = "fixture-native-ticket-v1";
+const fixtureTickets = new Map([
+  ["fixture-us-0147", "DEMO-TK-0147"],
+  ["fixture-ca-0228", "DEMO-TK-0228"],
+]);
+
+export function existingTicketFixtureURL({
+  targetId,
+  pathId,
+  ticketNumber,
+}: ExistingTicketReadback) {
+  if (
+    targetId !== ticketFixtureTarget ||
+    fixtureTickets.get(pathId) !== ticketNumber
+  )
+    throw Error("existingTicketMismatch");
+  return `http://127.0.0.1:4176/service-access/${pathId}`;
+}
 
 export function readManagedTicketProfile(value: unknown, fields: Set<string>) {
   const profile = exchangeObject(value, invalid, [

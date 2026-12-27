@@ -175,6 +175,32 @@ export function readExistingTicketReadback(text: string) {
   );
 }
 
+export type ExistingTicketLink = {
+  readback: ExistingTicketReadback;
+  detailIds: { serial: string; id: string }[];
+};
+
+export function validateExistingTicketLink(value: unknown): ExistingTicketLink {
+  const link = exchangeObject(value, error, ["readback", "detailIds"]);
+  const readback = validateExistingTicketReadback(link.readback);
+  const serials = new Set(readback.details.map(({ serial }) => serial));
+  const ids = new Set<string>();
+  if (!Array.isArray(link.detailIds) || link.detailIds.length !== serials.size)
+    throw Error(error);
+  for (const row of link.detailIds) {
+    const detail = exchangeObject(row, error, ["serial", "id"]);
+    if (
+      !validSerial(detail.serial) ||
+      !serials.delete(detail.serial) ||
+      !id(detail.id) ||
+      ids.has(detail.id)
+    )
+      throw Error(error);
+    ids.add(detail.id);
+  }
+  return link as ExistingTicketLink;
+}
+
 export function readTicketBinding(value: unknown): TicketBinding {
   const binding = exchangeObject(value, error, bindingKeys);
   if (

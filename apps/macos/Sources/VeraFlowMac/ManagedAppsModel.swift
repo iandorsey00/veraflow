@@ -29,6 +29,16 @@ final class ManagedAppsModel: ObservableObject {
         let values: [String: String]
     }
 
+    struct ExistingTicketReview: Identifiable {
+        let appID: String
+        let workspaceID: String
+        let expected: ManagedAppRecord
+        let readbackText: String
+        let readback: ManagedExistingTicketReadback
+
+        var id: String { readback.id }
+    }
+
     @Published private(set) var appID: String?
     @Published private(set) var route: Route = .launcher
     @Published private(set) var form: FormSnapshot?
@@ -40,6 +50,7 @@ final class ManagedAppsModel: ObservableObject {
     @Published var problem: String?
     @Published var notice: String?
     @Published var defaultsEditor: DefaultsEditor?
+    @Published var existingTicketReview: ExistingTicketReview?
 
     private let store: ManagedAppStore
     private let preferences: UserDefaults
@@ -82,6 +93,11 @@ final class ManagedAppsModel: ObservableObject {
 
     var isPendingDraft: Bool { pendingDraft != nil }
     var canExportRecord: Bool { record != nil && !isPendingDraft }
+    var canLinkExistingTicket: Bool {
+        guard let record, let workspaceID = route.workspaceID else { return false }
+        return record.ticketLink == nil && !isPendingDraft && !ticketExchange.locked &&
+            saveProblem == nil && drafts.isEmpty && layout(workspaceID)?.ticketProfile != nil
+    }
     var hasNumberedApps: Bool { apps.contains { $0.manifest.recordReference != nil } }
     var hasLibraryDefaults: Bool { defaultWorkspace != nil }
 
@@ -385,7 +401,8 @@ final class ManagedAppsModel: ObservableObject {
 
     func offerTicketDraft() async {
         guard !ticketExchange.locked, canQuit(), !isPendingDraft, let record, let form,
-              let workspaceID = route.workspaceID, let profile = layout(workspaceID)?.ticketProfile else { return }
+              record.ticketLink == nil, let workspaceID = route.workspaceID,
+              let profile = layout(workspaceID)?.ticketProfile else { return }
         do {
             guard drafts.isEmpty else {
                 throw FormError.message(String(localized: "Resolve the marked fields before offering this case to Chrome."))
@@ -419,6 +436,56 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func retrySave() { persistDraft() }
+
+    func chooseExistingTicketReadback() {
+        guard canLinkExistingTicket else { return }
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Review Existing Ticket")
+        panel.message = String(localized: "Choose the readback saved in the VeraFlow Chrome panel for this case.")
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try reviewExistingTicket(Self.readFile(url, maxBytes: 128 * 1024)) }
+        catch { problem = error.localizedDescription }
+    }
+
+    func reviewExistingTicket(_ readback: String) throws {
+        existingTicketReview = nil
+        guard canLinkExistingTicket, let app, let record, let workspaceID = route.workspaceID,
+              let activeEngine else { throw ManagedAppStoreError.invalidRecord }
+        try store.reload()
+        guard self.record == record else { throw ManagedAppStoreError.changed }
+        let reply = try activeEngine.request("review-existing-ticket", [
+            "app": app.source, "record": record.portable, "workspace": workspaceID, "readback": readback,
+        ])
+        guard let preview = reply.ticketReadback else { throw FormError.invalidReply }
+        existingTicketReview = ExistingTicketReview(appID: app.id, workspaceID: workspaceID,
+                                                     expected: record, readbackText: readback, readback: preview)
+    }
+
+    func confirmExistingTicket(_ review: ExistingTicketReview) throws {
+        guard existingTicketReview?.id == review.id, canLinkExistingTicket, appID == review.appID,
+              route.workspaceID == review.workspaceID, record == review.expected else {
+            throw ManagedAppStoreError.changed
+        }
+        existingTicketReview = nil
+        guard let app else { throw ManagedAppStoreError.missingApp }
+        let engine = try makeEngine()
+        let linked = try store.linkExistingTicket(appID: review.appID, workspaceID: review.workspaceID,
+                                                   expected: review.expected, readback: review.readbackText)
+        let snapshot = try Self.open(app.source, linked.portable, review.workspaceID, using: engine)
+        activate(snapshot, engine: engine, entry: linked, workspaceID: review.workspaceID)
+        notice = String(localized: "Existing ticket linked.")
+    }
+
+    func openLinkedTicket(using open: (URL) throws -> Void = ManagedExistingTicketBrowser.open) throws {
+        guard let record, record.ticketLink != nil, let app, let activeEngine else { throw ManagedAppStoreError.invalidRecord }
+        try store.reload()
+        guard self.record == record else { throw ManagedAppStoreError.changed }
+        let reply = try activeEngine.request("open-linked-ticket", ["app": app.source, "record": record.portable])
+        guard let url = reply.ticketURL else { throw FormError.invalidReply }
+        try open(url)
+    }
 
     func chooseRecordToImport(in workspaceID: String? = nil) {
         guard app != nil, canLeave() else { return }
@@ -481,7 +548,8 @@ final class ManagedAppsModel: ObservableObject {
             if let field = form?.fields.first(where: { $0.id == id }) { return field.value }
             return record.title == form?.title ? nil : record.title
         }
-        let stem = [preferredTitle, record.reference].compactMap { $0 }.compactMap(Self.filenameStem).first
+        let stem = [record.ticketLink?.readback.ticketNumber, preferredTitle, record.reference]
+            .compactMap { $0 }.compactMap(Self.filenameStem).first
             ?? "veraflow-record-\(record.id)"
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -541,6 +609,7 @@ final class ManagedAppsModel: ObservableObject {
     private func activate(
         _ snapshot: FormSnapshot, engine: FormEngine, entry: ManagedAppRecord, workspaceID: String, pending: Bool = false
     ) {
+        existingTicketReview = nil
         pendingDraft = pending ? (entry, Dictionary(uniqueKeysWithValues: snapshot.fields.map { field in
             (field.id, field.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
         })) : nil
@@ -558,6 +627,7 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     private func leaveRecord(for route: Route) {
+        existingTicketReview = nil
         pendingDraft = nil
         activeEngine = nil
         form = nil
@@ -576,7 +646,7 @@ final class ManagedAppsModel: ObservableObject {
         return form
     }
 
-    private static func readFile(_ url: URL) throws -> String {
+    private static func readFile(_ url: URL, maxBytes: Int = 4 * 1024 * 1024) throws -> String {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         guard url.isFileURL,
@@ -585,7 +655,6 @@ final class ManagedAppsModel: ObservableObject {
         }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        let maxBytes = 4 * 1024 * 1024
         let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
         guard data.count <= maxBytes, let text = String(data: data, encoding: .utf8) else {
             throw FormError.unreadableAppFile

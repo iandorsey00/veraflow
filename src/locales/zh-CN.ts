@@ -16,6 +16,11 @@ export const zh: Record<keyof typeof en, string> = {
   invalidAppRecord: "VeraFlow App 记录文件无效。",
   appRecordLimit: "保存的 App 记录超出文件大小限制。",
   appRecordBinding: "App 记录与此 App 修订版或记录定义不匹配。",
+  invalidTicketExchange: "请选择有效的 VeraFlow 工单回读文件。",
+  existingTicketAlreadyLinked: "此 VeraFlow 记录已关联工单。",
+  existingTicketStale:
+    "工单回读已过期。请在 Review Chrome 中刷新工单并保存新的回读。",
+  existingTicketMismatch: "工单标识或产品序列号与此 VeraFlow 案例不匹配。",
   appActionUnavailable: "所选工作区无法执行此操作。",
   invalidPdfDestination: "请检查 PDF 目标名称、修订版和映射。",
   pdfPageGeometry: "该 PDF 的页数或页面几何设置不受支持。",

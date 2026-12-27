@@ -13,6 +13,16 @@ import type { Session } from "./model";
 import { namedBlocks, parseSource, prefillSource } from "./source";
 import { parseSourceMetadata, sourceHeader } from "./source-header";
 import { prefilledContent } from "./source-record";
+import {
+  readExistingTicketReadback,
+  ticketLifetimeMs,
+  validateExistingTicketLink,
+  type ExistingTicketLink,
+} from "./ticket-contract";
+import {
+  existingTicketFixtureURL,
+  ticketFixtureTarget,
+} from "./managed-ticket-profile";
 
 type Digest = (text: string) => string;
 
@@ -188,7 +198,7 @@ export function updateManagedApp(
   const seen = new Set<string>();
   const migratedRecords = records.map((text) => {
     if (typeof text !== "string") throw Error("invalidAppRecord");
-    const { id, definition, form, reference } = readAppRecord(
+    const { id, definition, form, reference, ticketLink } = readAppRecord(
       previous,
       text,
       clone,
@@ -197,7 +207,8 @@ export function updateManagedApp(
     seen.add(id);
     const newSource = rebased.get(definition);
     if (newSource === undefined)
-      return saveAppRecord(app, definition, form, id, reference).text;
+      return saveAppRecord(app, definition, form, id, reference, ticketLink)
+        .text;
     const state = parseSource(form);
     const next = appRecordSession(app, definition, clone);
     const responses = new Map(state.responses);
@@ -216,7 +227,8 @@ export function updateManagedApp(
       undefined,
       state.recordState,
     );
-    return saveAppRecord(app, definition, migrated, id, reference).text;
+    return saveAppRecord(app, definition, migrated, id, reference, ticketLink)
+      .text;
   });
   return { managedApp, migratedRecords };
 }
@@ -230,7 +242,7 @@ export function assignNativeAppRecordReference(
   clone?: typeof structuredClone,
 ) {
   const app = readAppPackageWithDigest(appText, digest);
-  const { id, definition, form, reference } = readAppRecord(
+  const { id, definition, form, reference, ticketLink } = readAppRecord(
     app,
     recordText,
     clone,
@@ -241,7 +253,10 @@ export function assignNativeAppRecordReference(
     namespace,
     number,
   );
-  return { content: saveAppRecord(app, definition, form, id, assigned).text };
+  return {
+    content: saveAppRecord(app, definition, form, id, assigned, ticketLink)
+      .text,
+  };
 }
 
 export function inspectNativeAppPackage(appText: string, digest: Digest) {
@@ -277,14 +292,89 @@ export function openNativeAppRecord(
   clone?: typeof structuredClone,
 ) {
   const app = readAppPackageWithDigest(appText, digest);
-  const { id, definition, session, reference } = readAppRecord(
+  const { id, definition, session, reference, ticketLink } = readAppRecord(
     app,
     recordText,
     clone,
   );
   const workspace = appWorkspace(app, workspaceId);
   if (workspace.record !== definition) throw Error("appRecordBinding");
-  return linkAppRecord(app, workspace, id, session, reference);
+  return linkAppRecord(app, workspace, id, session, reference, ticketLink);
+}
+
+export function reviewNativeExistingTicket(
+  appText: string,
+  recordText: string,
+  workspaceId: string,
+  readbackText: string,
+  digest: Digest,
+  clone: typeof structuredClone,
+  makeDetailId?: () => string,
+  now = Date.now(),
+) {
+  const app = readAppPackageWithDigest(appText, digest);
+  const record = readAppRecord(app, recordText, clone);
+  const workspace = appWorkspace(app, workspaceId);
+  const design = app.experience?.workspaces.find(
+    ({ id }) => id === workspaceId,
+  );
+  const profile = design?.ticketProfile;
+  if (
+    workspace.record !== record.definition ||
+    profile?.target !== ticketFixtureTarget
+  )
+    throw Error("appRecordBinding");
+  if (record.ticketLink) throw Error("existingTicketAlreadyLinked");
+
+  const readback = readExistingTicketReadback(readbackText);
+  if (
+    readback.observedAt > now ||
+    now - readback.observedAt >= ticketLifetimeMs
+  )
+    throw Error("existingTicketStale");
+  const value = (field: string | undefined) =>
+    record.session.fields.find(({ name }) => name === field)?.value?.trim();
+  const serial = value(profile.serialField);
+  const officialNumber = value(design?.titleField);
+  existingTicketFixtureURL(readback);
+  if (
+    readback.targetId !== profile.target ||
+    !serial ||
+    !readback.details.some((detail) => detail.serial === serial) ||
+    (officialNumber && officialNumber !== readback.ticketNumber)
+  )
+    throw Error("existingTicketMismatch");
+  if (!makeDetailId) return { ticketReadback: readback };
+
+  const ticketLink = validateExistingTicketLink({
+    readback,
+    detailIds: readback.details.map(({ serial }) => ({
+      serial,
+      id: makeDetailId(),
+    })),
+  });
+  return {
+    content: saveAppRecord(
+      app,
+      record.definition,
+      record.form,
+      record.id,
+      record.reference,
+      ticketLink,
+    ).text,
+  };
+}
+
+export function openNativeLinkedTicket(
+  appText: string,
+  recordText: string,
+  digest: Digest,
+  clone: typeof structuredClone,
+) {
+  const app = readAppPackageWithDigest(appText, digest);
+  const { ticketLink } = readAppRecord(app, recordText, clone);
+  if (!ticketLink) throw Error("appRecordBinding");
+  return { ticketURL: existingTicketFixtureURL(ticketLink.readback) };
 }
 
 export function createNativeAppRecord(
@@ -308,6 +398,7 @@ function linkAppRecord(
   id: string,
   session: Session,
   reference?: string,
+  ticketLink?: ExistingTicketLink,
 ) {
   const actions = workspace.actions.map((action) => app.actions.get(action)!);
   const outputIds: ReadonlySet<string> = new Set(
@@ -337,6 +428,7 @@ function linkAppRecord(
         prefilledContent(session),
         id,
         reference,
+        ticketLink,
       );
       return { content, filename: `veraflow-record-${id}.json` };
     },
