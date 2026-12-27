@@ -110,6 +110,10 @@ final class ManagedAppsModel: ObservableObject {
 
     var isPendingDraft: Bool { pendingDraft != nil }
     var canExportRecord: Bool { record != nil && !isPendingDraft }
+    var canRemoveRecord: Bool {
+        canExportRecord && saveProblem == nil && !ticketExchange.locked &&
+            ticketLookup == nil && !startingTicketLookup
+    }
     var ticketOfferBlocker: String? {
         if !canExportRecord || saveProblem != nil {
             return String(localized: "Save this case before offering it to Chrome.")
@@ -729,6 +733,17 @@ final class ManagedAppsModel: ObservableObject {
         let saved = try Self.open(app.source, entry.portable, destination, using: engine)
         activate(saved, engine: engine, entry: entry, workspaceID: destination)
         persistDraft()
+    }
+
+    func removeRecord(_ expected: ManagedAppRecord) {
+        guard canRemoveRecord, record == expected, let appID, let workspaceID = route.workspaceID else { return }
+        do {
+            try store.removeRecord(appID: appID, recordID: expected.id)
+            leaveRecord(for: .workspace(workspaceID))
+            notice = String(localized: "Case removed from VeraFlow.")
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 
     func exportRecord() {

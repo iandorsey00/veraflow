@@ -24,6 +24,8 @@ struct ManagedAppsView: View {
     @State private var showChangeTicketLink = false
     @State private var replacementAccessNumber = ""
     @State private var confirmUnlinkTicket = false
+    @State private var recordToRemove: ManagedAppRecord?
+    @State private var showRemoveRecord = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -60,6 +62,12 @@ struct ManagedAppsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Continue only if you did not submit this case in Chrome. If you already submitted it, enter its Access number instead.")
+        }
+        .confirmationDialog("Remove this case?", isPresented: $showRemoveRecord, titleVisibility: .visible, presenting: recordToRemove) { record in
+            Button("Remove Case", role: .destructive) { model.removeRecord(record) }
+            Button("Cancel", role: .cancel) { }
+        } message: { record in
+            Text("Remove \(record.reference ?? record.title) from this VeraFlow library?")
         }
         .alert("VeraFlow", isPresented: Binding(
             get: { model.problem != nil },
@@ -258,6 +266,14 @@ struct ManagedAppsView: View {
                         Label("Export Record…", systemImage: "square.and.arrow.up")
                     }
                     .disabled(!model.canExportRecord)
+                    Divider()
+                    Button(role: .destructive) {
+                        recordToRemove = model.record
+                        showRemoveRecord = recordToRemove != nil
+                    } label: {
+                        Label("Remove Case…", systemImage: "trash")
+                    }
+                    .disabled(!model.canRemoveRecord)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .accessibilityLabel("Record options")

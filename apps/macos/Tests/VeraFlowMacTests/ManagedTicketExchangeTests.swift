@@ -339,6 +339,16 @@ struct ManagedTicketExchangeTests {
         #expect(createdModel.form?.fields.first { $0.id == "sales" }?.value == "Reviewed locally")
         try createdModel.openLinkedTicket { opened = $0 }
         #expect(opened?.lastPathComponent == path)
+
+        createdModel.openRecord(removedAgain, in: "outbound")
+        createdModel.removeRecord(originalAgain)
+        #expect(createdModel.record?.id == candidate.id)
+        createdModel.removeRecord(removedAgain)
+        #expect(createdModel.route == .workspace("outbound"))
+        try recovered.reload()
+        #expect(recovered.apps.first?.records == [originalAgain])
+        try create(createdModel)
+        #expect(createdModel.record?.reference != candidate.reference)
     }
 
     @Test func retainsPendingAccessNumberAcrossReopenAndLinksVerifiedLookup() throws {
