@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 struct ManagedTicketCard: View {
     @ObservedObject var exchange: ManagedTicketExchange
-    let saved: Bool
+    let offerBlocker: String?
     let offer: () async -> Void
     let confirm: () async -> Void
 
@@ -55,14 +55,18 @@ struct ManagedTicketCard: View {
     private var connection: some View {
         VStack(alignment: .leading, spacing: 8) {
             let connected = exchange.view?.connected == true
-            Text(connected
-                 ? "Fictional Chrome ticket connected. Offer this case, then review and apply it in Chrome."
-                 : "Open the fixture tab and connect it from the VeraFlow Chrome toolbar button.")
-                .foregroundStyle(.secondary)
+            if connected, let offerBlocker {
+                Text(offerBlocker).foregroundStyle(.secondary)
+            } else {
+                Text(connected
+                     ? "Fictional Chrome ticket connected. Offer this case, then review and apply it in Chrome."
+                     : "Open the fixture tab and connect it from the VeraFlow Chrome toolbar button.")
+                    .foregroundStyle(.secondary)
+            }
             HStack {
                 Button("Offer Case to Chrome") { Task { await offer() } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!connected || !saved || exchange.busy)
+                    .disabled(!connected || offerBlocker != nil || exchange.busy)
                 Button("Disconnect Chrome") { Task { await exchange.unpair() } }
                     .disabled(exchange.busy)
             }

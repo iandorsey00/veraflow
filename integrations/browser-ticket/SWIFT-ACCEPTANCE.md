@@ -1,6 +1,6 @@
 # VeraFlow for Mac and Chrome acceptance checklist
 
-Use VeraFlow for Mac **0.2.8 (build 10)**, the **0.1.9 or later** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
+Use VeraFlow for Mac **0.2.9 (build 11)**, the **0.1.10** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
 
 **Keep ticket submission manual.** **Apply to Ticket** fills the fictional ticket and reads the Sales Model back to VeraFlow. Click **Submit fixture** yourself only in the new-ticket exercise.
 
@@ -49,6 +49,7 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
 - [ ] In **Link your ticket**, choose **Link Later** and quit VeraFlow. Reopen the saved case and enter the full Access number. Choose **Link Ticket**. Chrome opens the fictional list. Select it with the VeraFlow toolbar button if the panel is not already connected.
 - [ ] Search for the full Access number in the list. Wait for **Exact match verified**, then open that result in the same tab. If Chrome requires a new authorization, click the VeraFlow toolbar button on that detail. The case links after the Access number, URL identifier, and recorded serial agree. The case title shows the official number and the VeraFlow reference stays visible.
 - [ ] To exercise interruption, choose **Cancel Lookup** before opening the result, then quit VeraFlow. Reopen the case. Its Access number is saved. Choose **Link Ticket** again and repeat the search. The fixture creates each of its two ticket numbers once per isolated Chrome profile.
+- [ ] On a saved fictional case you have never submitted, choose **Link Later**. Reopen the same case and confirm the Chrome card says it is waiting for a ticket link. Choose **Resume Ticket Preparation…** and confirm. With the creation form connected, **Offer Case to Chrome** becomes available again on the same saved case. Cases with a saved Access number keep their pending link and have no preparation reset.
 - [ ] Search for a partial or mistyped number and wait for the list to settle. No link should appear. Open a different detail while the lookup is active. The original case must stay unlinked.
 
 ## Link an existing ticket

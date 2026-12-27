@@ -312,8 +312,26 @@ struct ManagedTicketExchangeTests {
         model.edit("DEMO-CA-0228", field: try #require(model.form?.fields.first { $0.id == "serial" }))
         let original = try #require(model.record)
         let appID = try #require(model.appID)
-        _ = try store.stageTicket(appID: appID, expected: original,
-                                  pending: ManagedPendingTicket(accessNumber: "DEMO-TK-7402", submitted: true))
+        _ = try store.updatePendingTicket(appID: appID, expected: original,
+                                          pending: ManagedPendingTicket(accessNumber: nil, submitted: true))
+
+        let reopenedBeforeSubmission = ManagedAppStore(directory: directory, engine: try engine())
+        let preparing = ManagedAppsModel(store: reopenedBeforeSubmission, preferences: preferences,
+                                         makeEngine: engine, ticketTransport: nil)
+        let awaitingNumber = try #require(reopenedBeforeSubmission.apps.first?.records.first)
+        preparing.openRecord(awaitingNumber, in: "outbound")
+        #expect(preparing.ticketOfferBlocker != nil)
+        #expect(preparing.canResumeTicketPreparation)
+        preparing.resumeTicketPreparation()
+        let resumed = try #require(preparing.record)
+        #expect(resumed.pendingTicket == nil)
+        #expect(resumed.id == original.id)
+        #expect(resumed.reference == original.reference)
+        #expect(resumed.portable == original.portable)
+        #expect(preparing.ticketOfferBlocker == nil)
+        #expect(!preparing.canResumeTicketPreparation)
+        _ = try reopenedBeforeSubmission.updatePendingTicket(appID: appID, expected: resumed,
+                                                              pending: ManagedPendingTicket(accessNumber: "DEMO-TK-7402", submitted: true))
 
         let restored = ManagedAppStore(directory: directory, engine: try engine())
         let pending = try #require(restored.apps.first?.records.first)
@@ -321,6 +339,9 @@ struct ManagedTicketExchangeTests {
         #expect(pending.pendingTicket?.submitted == true)
         #expect(pending.id == original.id)
         #expect(pending.reference == original.reference)
+        #expect(throws: ManagedAppStoreError.invalidRecord) {
+            try restored.updatePendingTicket(appID: appID, expected: pending, pending: nil)
+        }
         let time = Int(Date().timeIntervalSince1970 * 1000)
         let number = "DEMO-TK-7402"
         let path = "fixture-created-v3m2q"

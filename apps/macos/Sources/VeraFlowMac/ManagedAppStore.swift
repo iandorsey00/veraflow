@@ -365,12 +365,17 @@ final class ManagedAppStore: ObservableObject {
     }
 
     @discardableResult
-    func stageTicket(appID: String, expected: ManagedAppRecord, pending: ManagedPendingTicket) throws -> ManagedAppRecord {
+    func updatePendingTicket(appID: String, expected: ManagedAppRecord, pending: ManagedPendingTicket?) throws -> ManagedAppRecord {
         try transact { apps, _ in
             guard let app = apps.firstIndex(where: { $0.id == appID }),
                   let index = apps[app].records.firstIndex(where: { $0.id == expected.id }),
                   apps[app].records[index] == expected, expected.ticketLink == nil else {
                 throw ManagedAppStoreError.changed
+            }
+            if pending == nil {
+                guard let previous = expected.pendingTicket, previous.accessNumber == nil else {
+                    throw ManagedAppStoreError.invalidRecord
+                }
             }
             var record = expected
             record.pendingTicket = pending

@@ -20,6 +20,7 @@ struct ManagedAppsView: View {
     @State private var verificationValue = ""
     @State private var ticketAccessNumber = ""
     @State private var linkingExistingRecordID: String?
+    @State private var confirmResumeTicketPreparation = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -50,6 +51,12 @@ struct ManagedAppsView: View {
             if let request = model.ticketLookup?.request.requestId {
                 await model.monitorTicketLookup(request)
             }
+        }
+        .confirmationDialog("Return to ticket preparation?", isPresented: $confirmResumeTicketPreparation, titleVisibility: .visible) {
+            Button("Resume Ticket Preparation") { model.resumeTicketPreparation() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Continue only if you did not submit this case in Chrome. If you already submitted it, enter its Access number instead.")
         }
         .alert("VeraFlow", isPresented: Binding(
             get: { model.problem != nil },
@@ -456,8 +463,7 @@ struct ManagedAppsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if model.ticketExchange.available {
                         ManagedTicketCard(exchange: model.ticketExchange,
-                                          saved: model.canExportRecord && model.record?.pendingTicket == nil &&
-                                            model.ticketLookup == nil && !model.startingTicketLookup,
+                                          offerBlocker: model.ticketOfferBlocker,
                                           offer: model.offerTicketDraft, confirm: model.confirmTicketModel)
                         ticketLinkControls
                     } else {
@@ -537,6 +543,9 @@ struct ManagedAppsView: View {
                         Button("Link Later") {
                             Task { await model.startTicketLookup(accessNumber: "", submitted: true, waitForNumber: true) }
                         }
+                    }
+                    if model.canResumeTicketPreparation {
+                        Button("Resume Ticket Preparation…") { confirmResumeTicketPreparation = true }
                     }
                 }
             }

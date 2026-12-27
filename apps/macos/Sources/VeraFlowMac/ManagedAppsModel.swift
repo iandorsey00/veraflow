@@ -104,6 +104,27 @@ final class ManagedAppsModel: ObservableObject {
 
     var isPendingDraft: Bool { pendingDraft != nil }
     var canExportRecord: Bool { record != nil && !isPendingDraft }
+    var ticketOfferBlocker: String? {
+        if !canExportRecord || saveProblem != nil {
+            return String(localized: "Save this case before offering it to Chrome.")
+        }
+        if !drafts.isEmpty {
+            return String(localized: "Resolve the marked fields before offering this case to Chrome.")
+        }
+        if startingTicketLookup || ticketLookup != nil {
+            return String(localized: "Finish or cancel the ticket lookup before offering this case.")
+        }
+        if record?.pendingTicket != nil {
+            return String(localized: "This case is waiting for a ticket link.")
+        }
+        return nil
+    }
+
+    var canResumeTicketPreparation: Bool {
+        guard let record, record.ticketLink == nil, let pending = record.pendingTicket,
+              pending.accessNumber == nil, !isPendingDraft, !ticketExchange.locked else { return false }
+        return ticketLookup == nil && !startingTicketLookup && saveProblem == nil
+    }
     var canLinkExistingTicket: Bool {
         guard let record, let workspaceID = route.workspaceID else { return false }
         return record.ticketLink == nil && !isPendingDraft && !ticketExchange.locked &&
@@ -419,20 +440,26 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func offerTicketDraft() async {
-        guard !ticketExchange.locked, canQuit(), !isPendingDraft, let record, let form,
-              record.ticketLink == nil, record.pendingTicket?.submitted != true,
-              ticketLookup == nil, !startingTicketLookup, let workspaceID = route.workspaceID,
+        guard !ticketExchange.locked, canQuit(), ticketOfferBlocker == nil, let record, let form,
+              record.ticketLink == nil, let workspaceID = route.workspaceID,
               let profile = layout(workspaceID)?.ticketProfile else { return }
         do {
-            guard drafts.isEmpty else {
-                throw FormError.message(String(localized: "Resolve the marked fields before offering this case to Chrome."))
-            }
             try store.reload()
             guard self.record == record else { throw ManagedAppStoreError.changed }
             let draft = try profile.draft(for: record.id, fields: form.fields)
             await ticketExchange.publish(.init(draft: draft, record: record, profile: profile,
                 previousModel: form.fields.first(where: { $0.id == profile.salesModelField })?.value))
         } catch { ticketExchange.show(error) }
+    }
+
+    func resumeTicketPreparation() {
+        guard canResumeTicketPreparation, let appID, let record else { return }
+        do {
+            _ = try store.updatePendingTicket(appID: appID, expected: record, pending: nil)
+            notice = String(localized: "Case ready to offer to Chrome again.")
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 
     func confirmTicketModel() async {
@@ -489,7 +516,7 @@ final class ManagedAppsModel: ObservableObject {
                     let snapshot = try Self.open(app.source, expected.portable, workspaceID, using: activeEngine)
                     activate(snapshot, engine: activeEngine, entry: expected, workspaceID: workspaceID)
                 } else {
-                    expected = try store.stageTicket(appID: app.id, expected: current, pending: pending)
+                    expected = try store.updatePendingTicket(appID: app.id, expected: current, pending: pending)
                 }
                 if waitForNumber {
                     notice = String(localized: "Case saved. You can enter the Access number when you have it.")
