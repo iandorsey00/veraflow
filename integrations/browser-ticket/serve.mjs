@@ -18,6 +18,10 @@ export function serveFixture(folder) {
       "/service-access/fixture-created-v3m2q",
       ["created-ticket.html", "text/html"],
     ],
+    [
+      "/service-access/fixture-created-n7h5q",
+      ["created-ticket.html", "text/html"],
+    ],
     ["/service-access/fixture-us-0147", ["existing-us.html", "text/html"]],
     ["/service-access/fixture-ca-0228", ["existing-ca.html", "text/html"]],
   ]);

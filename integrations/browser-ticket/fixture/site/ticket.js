@@ -234,6 +234,7 @@ serial.addEventListener("blur", (event) => {
   const observedModel = {
     "DEMO-0147": settings.model,
     "DEMO-CA-0228": "Juniper C-28",
+    "DEMO-0316": "Juniper J-42",
   }[serial.value];
   if (typeof observedModel === "string") {
     metrics.lookups++;

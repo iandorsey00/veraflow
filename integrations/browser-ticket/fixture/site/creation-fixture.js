@@ -10,6 +10,11 @@
       number: "DEMO-TK-7402",
       id: "fixture-created-v3m2q",
     },
+    {
+      serial: "DEMO-0316",
+      number: "DEMO-TK-7403",
+      id: "fixture-created-n7h5q",
+    },
   ];
   const base = "/service-access/";
   const listPath = "/ticket-list.html";

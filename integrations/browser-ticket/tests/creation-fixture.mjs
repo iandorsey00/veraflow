@@ -88,10 +88,11 @@ try {
     );
   };
   let portableDraft;
-  for (const usa of [true, false]) {
-    const serial = usa ? "DEMO-0147" : "DEMO-CA-0228";
-    const number = usa ? "DEMO-TK-7401" : "DEMO-TK-7402";
-    const pathId = usa ? "fixture-created-k6p8d" : "fixture-created-v3m2q";
+  for (const [usa, serial, number, pathId] of [
+    [true, "DEMO-0147", "DEMO-TK-7401", "fixture-created-k6p8d"],
+    [false, "DEMO-CA-0228", "DEMO-TK-7402", "fixture-created-v3m2q"],
+    [true, "DEMO-0316", "DEMO-TK-7403", "fixture-created-n7h5q"],
+  ]) {
     const caseId = randomUUID();
     bridge.draft = {
       format: "veraflow-ticket-draft",
