@@ -9,10 +9,7 @@ import {
 } from "./native-link.js";
 import profile, { choiceKeys, fitsProfile, textKeys } from "./profile.js";
 import { existingTicketId, readExistingTicket } from "./existing-ticket.js";
-import {
-  readTicketCreationList,
-  watchTicketCreation,
-} from "./ticket-creation.js";
+import { readTicketCreationList } from "./ticket-creation.js";
 import { withRoutingDefaults } from "./routing.js";
 import {
   multilineTicketKeys,
@@ -20,15 +17,15 @@ import {
   validateTicketObservation,
   sameTicketBinding,
   ticketBindingCurrent,
-  ticketCreationReviewMs,
-  ticketCreationWatchMs,
+  ticketLookupLifetimeMs,
+  validateTicketLookupRequest,
   validateTicketDraft,
 } from "ticket-contract";
 
 const storage = chrome.storage.session;
 const markerKey = (windowId) => `ticket-window-${windowId}`;
 const draftKey = (tabId) => `ticket-draft-${tabId}`;
-const creationKey = (tabId) => `ticket-creation-${tabId}`;
+const lookupKey = (tabId) => `ticket-lookup-${tabId}`;
 const creationListURL =
   profile.creationListPath &&
   new URL(profile.creationListPath, profile.url).href;
@@ -62,9 +59,13 @@ async function pollNative() {
         [...panels].map(async (panel) => ({
           panel,
           binding: panel.fileMode ? null : await active(panel),
+          lookup: panel.fileMode
+            ? null
+            : ((await active(panel, "list")) ??
+              (await active(panel, "detail"))),
         })),
       )
-    ).filter(({ binding }) => binding);
+    ).filter(({ binding, lookup }) => binding || lookup);
     const preferred = fixtureReconnect
       ? await stored(nativeWindowKey)
       : undefined;
@@ -84,7 +85,8 @@ async function pollNative() {
     const response = await nativeCall({
       type: "poll",
       targetId: profile.id,
-      document: selected?.binding.documentId ?? null,
+      document: selected?.binding?.documentId ?? null,
+      ...(selected?.lookup && { lookupDocument: selected.lookup.documentId }),
     });
     if (pairingNative || generation !== pairingGeneration) return;
     for (const panel of panels) {
@@ -110,6 +112,13 @@ async function pollNative() {
       return;
     }
     if (!selected || selected.panel.closed || selected.panel.fileMode) return;
+    if (selected.lookup && response.status === "lookup_available") {
+      await changeBinding(selected.panel.windowId, () =>
+        processLookup(selected.panel, selected.lookup, response.lookup),
+      );
+      return;
+    }
+    if (!selected.binding) return;
     const { panel, binding } = selected;
     if (running.has(binding.tabId)) return;
     if (response.status !== "draft_available") {
@@ -184,7 +193,7 @@ async function captureTab(tabId, windowId, resume = false) {
   if (
     !tab?.active ||
     tab.windowId !== windowId ||
-    (tab.url !== profile.url && (resume || (!pathId && !list)))
+    (tab.url !== profile.url && !pathId && !list)
   ) {
     if (!resume) await storage.remove(key);
   } else {
@@ -209,6 +218,7 @@ async function captureTab(tabId, windowId, resume = false) {
         tabId,
         documentId: entry.documentId,
         windowId,
+        capturedAt: resume ? undefined : Date.now(),
       };
       if (pathId) binding.existingTicket = { url: tab.url, pathId };
       if (list) binding.creationList = tab.url;
@@ -220,8 +230,7 @@ async function captureTab(tabId, windowId, resume = false) {
       )
         throw Error("unavailable");
       const updates = { [key]: binding };
-      if (fixtureReconnect && !resume && !pathId && !list)
-        updates[nativeWindowKey] = windowId;
+      if (fixtureReconnect && !resume) updates[nativeWindowKey] = windowId;
       await storage.set(updates);
     } catch {
       if (!resume) await storage.remove(key);
@@ -276,34 +285,13 @@ async function active(panel, view = "form") {
 async function refresh(panel, exportId) {
   const list = await active(panel, "list");
   if (list) {
-    const key = creationKey(list.tabId);
-    const pending = await stored(key);
-    const match = creationCurrent(pending)
-      ? await targeted(list, readTicketCreationList, [
-          creationListURL,
-          pending.notice.ticketNumber,
-          profile.existingTicketPath,
-        ]).catch(() => null)
-      : null;
-    if ((await active(panel, "list"))?.documentId !== list.documentId) return;
-    if (creationCurrent(pending))
-      await storage.set({
-        [key]: {
-          ...pending,
-          list: match && { ...match, observedAt: Date.now() },
-        },
-      });
     panel.ticketReadback = null;
     send(panel, {
       type: "state",
       connected: false,
       existingTicket: {
         list: true,
-        message: !creationCurrent(pending)
-          ? "There is no current creation notice for this tab."
-          : match
-            ? `Exact match verified for ${match.ticketNumber}. Open that result in this tab, then click the VeraFlow toolbar icon.`
-            : `Search for ${pending.notice.ticketNumber} exactly, then choose Verify list match. Continue only when VeraFlow finds one exact result.`,
+        message: "Start Link Ticket in VeraFlow to verify a result.",
       },
     });
     return;
@@ -316,23 +304,10 @@ async function refresh(panel, exportId) {
       pathId,
       profile.existingTicketLabels,
     ]).catch(() => null);
-    const pending =
-      isCreatedPath(pathId) && (await stored(creationKey(existing.tabId)));
-    const creation =
-      creationCurrent(pending) &&
-      pending.list?.pathId === pathId &&
-      observed?.ticketNumber === pending.notice.ticketNumber
-        ? {
-            binding: pending.binding,
-            operationId: pending.operationId,
-            notice: pending.notice,
-            list: pending.list,
-          }
-        : undefined;
     if ((await active(panel, "detail"))?.documentId === existing.documentId) {
       let snapshot = null;
       try {
-        if (observed && (!isCreatedPath(pathId) || creation))
+        if (observed && !isCreatedPath(pathId))
           snapshot = validateExistingTicketReadback({
             ...observed,
             format: "veraflow-existing-ticket-readback",
@@ -340,7 +315,6 @@ async function refresh(panel, exportId) {
             targetId: profile.id,
             observationId: crypto.randomUUID(),
             observedAt: Date.now(),
-            ...(creation && { creation }),
           });
       } catch {
         // Partial or invalid observations are never offered for review.
@@ -349,7 +323,7 @@ async function refresh(panel, exportId) {
       panel.ticketReadback = snapshot && {
         documentId: existing.documentId,
         id: snapshot.observationId,
-        observed: JSON.stringify({ observed, creation }),
+        observed: JSON.stringify(observed),
       };
       const exportable =
         exportId &&
@@ -365,7 +339,7 @@ async function refresh(panel, exportId) {
           needsReview: !!exportId && !exportable,
           message:
             isCreatedPath(pathId) && !snapshot
-              ? "Couldn’t verify this new ticket. Return to the list in this tab, verify the exact match, then open the matching detail with the case serial."
+              ? "Start Link Ticket in VeraFlow to link this ticket."
               : undefined,
         },
       });
@@ -376,110 +350,112 @@ async function refresh(panel, exportId) {
   panel.ticketReadback = null;
   const binding = await active(panel);
   const state = binding ? await stored(draftKey(binding.tabId)) : undefined;
-  const pending = binding && (await stored(creationKey(binding.tabId)));
   send(panel, {
     type: "state",
     connected: !!binding,
     data: state && state.documentId === binding?.documentId ? state : null,
-    creationMessage:
-      pending && pending.documentId === binding?.documentId
-        ? creationMessage(pending)
-        : undefined,
   });
 }
 
-function creationCurrent(pending) {
-  return (
-    pending?.notice &&
-    Date.now() - pending.notice.observedAt < ticketCreationReviewMs
-  );
-}
-
-function creationMessage(pending) {
-  if (creationCurrent(pending))
-    return `Chrome saw ${pending.notice.ticketNumber} created. Open the fictional ticket list in this tab, search for that number, then click the VeraFlow toolbar icon.`;
-  if (!pending.notice && !pending.uncertain && Date.now() < pending.expiresAt)
-    return "Ready to watch for the creation notice. Review the fictional ticket, then submit it yourself.";
-  return "Ticket creation could not be verified. Check the ticket list before trying again.";
-}
-
-async function armCreation(binding, draft, operationId) {
-  if (!creationListURL) return;
-  const key = creationKey(binding.tabId);
-  const previous = await stored(key);
-  if (creationCurrent(previous)) return previous;
-  const armed = {
-    documentId: binding.documentId,
-    binding: draft.binding,
-    operationId,
-    expiresAt: Date.now() + ticketCreationWatchMs,
-  };
-  await storage.set({ [key]: armed });
+async function processLookup(panel, binding, rawRequest) {
+  const request = validateTicketLookupRequest(rawRequest);
+  const now = Date.now();
   if (
-    await targeted(binding, watchTicketCreation, [
-      profile.url,
-      draft.binding.serial,
-      operationId,
-      armed.expiresAt,
-    ]).catch(() => false)
+    request.targetId !== profile.id ||
+    request.issuedAt > now ||
+    now - request.issuedAt >= ticketLookupLifetimeMs
   )
-    return armed;
-  await storage.remove(key);
-}
+    return;
+  const view = binding.creationList ? "list" : "detail";
+  const current = async () =>
+    (await active(panel, view))?.documentId === binding.documentId;
+  if (!(await current())) return;
+  const key = lookupKey(binding.tabId);
+  if (view === "list") {
+    const match =
+      request.ticketNumber && !request.pathId
+        ? await targeted(binding, readTicketCreationList, [
+            creationListURL,
+            request.ticketNumber,
+            profile.existingTicketPath,
+          ]).catch(() => null)
+        : null;
+    if (!(await current())) return;
+    const list = match ? { ...match, observedAt: Date.now() } : null;
+    await storage.set({ [key]: { requestId: request.requestId, list } });
+    send(panel, {
+      type: "lookup-state",
+      message: match
+        ? `Exact match verified for ${match.ticketNumber}. Open the result in this tab.`
+        : request.ticketNumber && !request.pathId
+          ? `Search for ${request.ticketNumber}. VeraFlow will continue when one exact result appears.`
+          : "Open the ticket detail in this tab.",
+    });
+    return;
+  }
 
-async function captureCreationNotice(message, sender) {
-  const tabId = sender.tab?.id;
-  const windowId = sender.tab?.windowId;
-  if (!Number.isInteger(tabId) || !Number.isInteger(windowId)) return;
-  await changeBinding(windowId, async () => {
-    const key = creationKey(tabId);
-    const pending = await stored(key);
-    const marker = await stored(markerKey(windowId));
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
-    const now = Date.now();
-    if (
-      !pending ||
-      pending.notice ||
-      pending.uncertain ||
-      pending.operationId !== message.watchId ||
-      pending.documentId !== sender.documentId ||
-      marker?.documentId !== sender.documentId ||
-      !tab?.active ||
-      tab.url !== profile.url ||
-      now >= pending.expiresAt + 5000 ||
-      (message.ticketNumber !== null && now >= pending.expiresAt) ||
-      !Number.isSafeInteger(message.observedAt) ||
-      message.observedAt > now ||
-      now - message.observedAt >= 5000
-    )
-      return;
-    const next = /^DEMO-TK-74[0-9]{2}$/u.test(message.ticketNumber)
-      ? {
-          ...pending,
-          notice: {
-            ticketNumber: message.ticketNumber,
-            observedAt: message.observedAt,
-          },
-        }
-      : { ...pending, uncertain: true };
-    await storage.set({ [key]: next });
-    for (const panel of panels)
-      if (panel.windowId === windowId)
-        send(panel, { type: "creation-state", message: creationMessage(next) });
+  const prior = await stored(key);
+  const list = prior?.requestId === request.requestId ? prior.list : undefined;
+  const { url, pathId } = binding.existingTicket;
+  if (!request.ticketNumber && !(binding.capturedAt >= request.issuedAt)) {
+    send(panel, {
+      type: "lookup-state",
+      message:
+        "Click the VeraFlow toolbar icon on the ticket you want to link.",
+    });
+    return;
+  }
+  if (
+    (request.pathId && request.pathId !== pathId) ||
+    (request.ticketNumber && !request.pathId && list?.pathId !== pathId)
+  ) {
+    send(panel, {
+      type: "lookup-state",
+      message:
+        "This detail was not selected by the lookup. Return to the list and open the verified result.",
+    });
+    return;
+  }
+  const observed = await targeted(binding, readExistingTicket, [
+    url,
+    pathId,
+    profile.existingTicketLabels,
+  ]).catch(() => null);
+  if (!(await current())) return;
+  if (
+    !observed ||
+    (request.ticketNumber && observed.ticketNumber !== request.ticketNumber)
+  ) {
+    send(panel, {
+      type: "lookup-state",
+      message:
+        "The ticket identity could not be verified. Check the Access number and open the matching ticket.",
+    });
+    return;
+  }
+  const readback = validateExistingTicketReadback({
+    ...observed,
+    format: "veraflow-existing-ticket-readback",
+    version: 1,
+    targetId: profile.id,
+    observedAt: Date.now(),
+    observationId: crypto.randomUUID(),
+    lookup: {
+      request,
+      ...(request.ticketNumber && !request.pathId && { list }),
+    },
   });
-}
-
-async function cancelCreation(binding) {
-  if (!binding || !creationListURL) return;
-  await changeBinding(binding.windowId, async () => {
-    const key = creationKey(binding.tabId);
-    const pending = await stored(key);
-    if (pending?.documentId !== binding.documentId || pending.notice) return;
-    await storage.remove(key);
-    await targeted(binding, () =>
-      globalThis.stopVeraFlowCreationWatch?.(),
-    ).catch(() => {});
+  if (!(await current())) return;
+  const answer = await nativeCall({
+    type: "returnLookup",
+    document: binding.documentId,
+    readback,
   });
+  if (answer.status === "received")
+    send(panel, {
+      type: "lookup-state",
+      message: `${readback.ticketNumber} verified and sent to VeraFlow.`,
+    });
 }
 
 function disarm(panel) {
@@ -689,14 +665,6 @@ async function operate(panel, armed, action) {
         observation,
       };
       await storage.set({ [key]: result });
-      if (action === "apply" && observation && panel.armed === armed) {
-        const pending = await armCreation(binding, draft, operationId);
-        if (pending)
-          send(panel, {
-            type: "creation-state",
-            message: creationMessage(pending),
-          });
-      }
       let returned = false;
       if (observation && nativeClaim) {
         const message = {
@@ -734,10 +702,6 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     !sender.documentId
   )
     return false;
-  if (message?.type === "ticket_creation_notice" && creationListURL) {
-    void captureCreationNotice(message, sender).catch(() => {});
-    return false;
-  }
   if (message?.type !== "trusted_ticket_apply_click") return false;
   const panel = [...panels].find(
     ({ armed }) =>
@@ -823,7 +787,9 @@ async function onPanelMessage(panel, message) {
   }
   if (message.type === "disarm") return disarm(panel);
   if (message.type === "refresh-existing-ticket")
-    return changeBinding(panel.windowId, () => refresh(panel));
+    return changeBinding(panel.windowId, () => refresh(panel)).finally(
+      wakeNative,
+    );
   if (
     message.type === "export-existing-ticket" &&
     typeof message.observationId === "string"
@@ -861,7 +827,6 @@ async function onPanelMessage(panel, message) {
       if (nativeEnabled && !panel.fileMode) return;
       panel.latestDraft = undefined;
       disarm(panel);
-      await cancelCreation(binding);
       await storage.remove(draftKey(binding.tabId));
       return refresh(panel);
   }
@@ -891,30 +856,24 @@ chrome.runtime.onConnect.addListener((port) => {
     panel.closed = true;
     panels.delete(panel);
     disarm(panel);
-    if (![...panels].some((other) => other.windowId === panel.windowId))
-      void stored(markerKey(panel.windowId))
-        .then((binding) =>
-          binding?.existingTicket || binding?.creationList
-            ? undefined
-            : cancelCreation(binding),
-        )
-        .catch(() => {});
     if (!panels.size && nativeEnabled) closeNative();
   });
 });
 
-async function forgetTab(tabId, windowId, retainFixture = false, creationURL) {
+async function forgetTab(
+  tabId,
+  windowId,
+  retainFixture = false,
+  navigationURL,
+) {
   for (const panel of panels) {
     if (panel.armed?.binding.tabId === tabId) disarm(panel);
   }
-  const creation = await stored(creationKey(tabId));
   if (
-    creation &&
-    (!creationCurrent(creation) ||
-      (creationURL !== creationListURL &&
-        !isCreatedPath(existingTicketId(profile, creationURL))))
+    navigationURL !== creationListURL &&
+    !existingTicketId(profile, navigationURL)
   )
-    await storage.remove(creationKey(tabId));
+    await storage.remove(lookupKey(tabId));
   const key = markerKey(windowId);
   if ((await stored(key))?.tabId === tabId) {
     if (retainFixture) {
@@ -950,19 +909,17 @@ chrome.tabs.onRemoved.addListener((tabId, info) => {
   ).catch(() => {});
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  const fixture =
-    fixtureReconnect &&
-    (change.url ?? tab.pendingUrl ?? tab.url) === profile.url;
-  if (change.status === "loading" || (change.url && !fixture)) {
-    void changeBinding(tab.windowId, () =>
-      forgetTab(
-        tabId,
-        tab.windowId,
-        fixture,
-        change.url ?? tab.pendingUrl ?? tab.url,
-      ),
-    ).catch(() => {});
-  } else if (fixture && change.status === "complete") {
+  const url = change.url ?? tab.pendingUrl ?? tab.url;
+  const pathId = existingTicketId(profile, url);
+  if (change.status === "loading" || change.url) {
+    void changeBinding(tab.windowId, async () => {
+      const proof = pathId && (await stored(lookupKey(tabId)));
+      const retain =
+        fixtureReconnect &&
+        (url === profile.url || (!!pathId && proof?.list?.pathId === pathId));
+      await forgetTab(tabId, tab.windowId, retain, url);
+    }).catch(() => {});
+  } else if (fixtureReconnect && change.status === "complete") {
     void resumeFixture(tabId, tab.windowId).catch(() => {});
   }
 });

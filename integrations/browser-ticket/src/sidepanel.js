@@ -136,10 +136,6 @@ function showExistingTicket(result) {
   );
   table.tBodies[0].replaceChildren(...rows);
 }
-function showCreation(message) {
-  byId("creation-message").textContent = message ?? "";
-  byId("creation-message").hidden = !message;
-}
 function updateControls() {
   draftFile.disabled = !connected || !!busy;
   byId("case").hidden = existingTicket || !draft;
@@ -482,7 +478,6 @@ function onMessage(message) {
   switch (message.type) {
     case "state":
       showExistingTicket(message.existingTicket);
-      showCreation(message.creationMessage);
       connected = message.connected;
       connectedDraft = false;
       auth.checked = false;
@@ -499,8 +494,8 @@ function onMessage(message) {
             : "Connected to the approved test ticket."
           : "Open the configured test ticket and click the extension toolbar icon in that tab.";
       break;
-    case "creation-state":
-      showCreation(message.message);
+    case "lookup-state":
+      byId("existing-message").textContent = message.message;
       break;
     case "status":
       armed = message.armed === true;

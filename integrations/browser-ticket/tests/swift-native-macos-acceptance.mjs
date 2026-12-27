@@ -459,6 +459,38 @@ async function main(app) {
     console.log(
       "Existing ticket readback verified IDs, status, serial-to-model row mapping and target changes.",
     );
+    const lookup = {
+      requestId: randomUUID(),
+      caseId: randomUUID(),
+      targetId: "fixture-native-ticket-v1",
+      ticketNumber: "DEMO-TK-0228",
+      issuedAt: Date.now(),
+    };
+    await broker.call("publishLookup", { lookup });
+    await ticket.goto(new URL("/ticket-list.html", fixtureURL).href);
+    await ticket.bringToFront();
+    await worker.evaluate(() => globalThis.captureFixtureTab());
+    await ticket
+      .getByRole("searchbox", { name: "Ticket number" })
+      .fill(lookup.ticketNumber);
+    await ticket.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(panel.locator("#existing-message")).toContainText(
+      "Exact match verified",
+    );
+    await ticket
+      .getByRole("link", { name: lookup.ticketNumber, exact: true })
+      .click();
+    await expect(
+      ticket.locator("main[data-veraflow-existing-ticket]"),
+    ).toBeVisible();
+    await worker.evaluate(() => globalThis.captureFixtureTab());
+    await expect
+      .poll(
+        async () =>
+          (await broker.call("status")).view.linkedReadback?.lookup?.request,
+      )
+      .toEqual(lookup);
+    await broker.call("revoke", { requestId: lookup.requestId });
     assert.equal(downloads, 0);
     assert.deepEqual(unexpected, []);
   } finally {

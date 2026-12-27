@@ -4,6 +4,7 @@ export const ticketFileLimit = 128 * 1024;
 export const ticketLifetimeMs = 24 * 60 * 60 * 1000;
 export const ticketCreationWatchMs = 2 * 60 * 1000;
 export const ticketCreationReviewMs = 15 * 60 * 1000;
+export const ticketLookupLifetimeMs = 10 * 60 * 1000;
 export const ticketTextKeys = [
   "customerName",
   "customerPhone",
@@ -110,7 +111,54 @@ export type ExistingTicketReadback = {
   assignee: string;
   details: { serial: string; salesModel?: string; status: string }[];
   creation?: TicketCreationEvidence;
+  lookup?: TicketLookupEvidence;
 };
+
+export type TicketLookupRequest = {
+  requestId: string;
+  caseId: string;
+  targetId: string;
+  issuedAt: number;
+  ticketNumber?: string;
+  pathId?: string;
+};
+
+type TicketLookupEvidence = {
+  request: TicketLookupRequest;
+  list?: { ticketNumber: string; pathId: string; observedAt: number };
+};
+
+export const validAccessNumber = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/u.test(value) &&
+  value.length <= 64;
+const validPathId = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,79}$/u.test(value);
+
+export function validateTicketLookupRequest(
+  value: unknown,
+): TicketLookupRequest {
+  const request = exchangeObject(value, error, [
+    "requestId",
+    "caseId",
+    "targetId",
+    "issuedAt",
+    "ticketNumber",
+    "pathId",
+  ]);
+  if (
+    !id(request.requestId) ||
+    !id(request.caseId) ||
+    !ticketTargetId(request.targetId) ||
+    !timestamp(request.issuedAt) ||
+    (request.ticketNumber !== undefined &&
+      !validAccessNumber(request.ticketNumber)) ||
+    (request.pathId !== undefined &&
+      (!validPathId(request.pathId) || !request.ticketNumber))
+  )
+    throw Error(error);
+  return request as TicketLookupRequest;
+}
 
 export type TicketCreationEvidence = {
   binding: TicketBinding;
@@ -142,6 +190,7 @@ export function validateExistingTicketReadback(
     "assignee",
     "details",
     "creation",
+    "lookup",
   ]);
   const boundedText = (value: unknown) =>
     validTicketText(value, 128) && value === value.trim();
@@ -151,8 +200,7 @@ export function validateExistingTicketReadback(
     !id(readback.observationId) ||
     !timestamp(readback.observedAt) ||
     !ticketTargetId(readback.targetId) ||
-    typeof readback.pathId !== "string" ||
-    !/^[a-z0-9][a-z0-9-]{0,79}$/u.test(readback.pathId) ||
+    !validPathId(readback.pathId) ||
     !boundedText(readback.ticketNumber) ||
     !boundedText(readback.status) ||
     !boundedText(readback.assignee) ||
@@ -210,6 +258,41 @@ export function validateExistingTicketReadback(
       readback.observedAt - notice.observedAt >= ticketCreationReviewMs
     )
       throw Error(error);
+  }
+  if (readback.lookup !== undefined) {
+    if (
+      readback.creation !== undefined ||
+      !validAccessNumber(readback.ticketNumber)
+    )
+      throw Error(error);
+    const lookup = exchangeObject(readback.lookup, error, ["request", "list"]);
+    const request = validateTicketLookupRequest(lookup.request);
+    if (
+      request.targetId !== readback.targetId ||
+      readback.observedAt < request.issuedAt ||
+      readback.observedAt - request.issuedAt >= ticketLookupLifetimeMs ||
+      (request.ticketNumber &&
+        request.ticketNumber !== readback.ticketNumber) ||
+      (request.pathId && request.pathId !== readback.pathId)
+    )
+      throw Error(error);
+    if (request.ticketNumber && !request.pathId) {
+      const list = exchangeObject(lookup.list, error, [
+        "ticketNumber",
+        "pathId",
+        "observedAt",
+      ]);
+      if (
+        list.ticketNumber !== readback.ticketNumber ||
+        list.pathId !== readback.pathId ||
+        !timestamp(list.observedAt) ||
+        list.observedAt < request.issuedAt ||
+        list.observedAt > readback.observedAt
+      )
+        throw Error(error);
+    } else if (lookup.list !== undefined) {
+      throw Error(error);
+    }
   }
   return readback as ExistingTicketReadback;
 }

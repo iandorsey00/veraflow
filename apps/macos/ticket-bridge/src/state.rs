@@ -64,10 +64,24 @@ struct State {
     code: Option<PairCode>,
     connected: Option<(String, Instant)>,
     offer: Option<Offer>,
+    lookup: Option<LookupOffer>,
+}
+
+struct LookupOffer {
+    request: Lookup,
+    document: Option<(String, Instant)>,
+    readback: Option<serde_json::Value>,
 }
 
 impl State {
     fn prune(&mut self) {
+        if self
+            .lookup
+            .as_ref()
+            .is_some_and(|offer| !offer.request.valid())
+        {
+            self.lookup = None;
+        }
         if self
             .offer
             .as_ref()
@@ -105,6 +119,7 @@ impl State {
         self.code = None;
         self.connected = None;
         self.offer = None;
+        self.lookup = None;
         Ok(Some(token))
     }
 
@@ -143,6 +158,7 @@ impl State {
         if let Command::Poll {
             target_id,
             document,
+            lookup_document,
             ..
         } = command
         {
@@ -152,6 +168,17 @@ impl State {
             self.connected = document
                 .filter(|id| document_id(id))
                 .map(|id| (id, Instant::now()));
+            if let Some(offer) = &mut self.lookup {
+                offer.document = lookup_document
+                    .filter(|id| document_id(id))
+                    .map(|id| (id, Instant::now()));
+                if offer.document.is_some() && offer.readback.is_none() {
+                    return Reply {
+                        lookup: Some(offer.request.clone()),
+                        ..status("lookup_available")
+                    };
+                }
+            }
             let Some((doc, _)) = &self.connected else {
                 return status("bind_ticket_tab");
             };
@@ -163,6 +190,31 @@ impl State {
                 },
                 _ => status("connected"),
             };
+        }
+        if let Command::ReturnLookup {
+            document, readback, ..
+        } = command
+        {
+            let Some(offer) = &mut self.lookup else {
+                return status("stale_request");
+            };
+            if !offer
+                .document
+                .as_ref()
+                .is_some_and(|(id, seen)| id == &document && seen.elapsed() < POLL_LIFETIME)
+                || !offer.request.matches(&readback)
+            {
+                return status("stale_operation");
+            }
+            if offer
+                .readback
+                .as_ref()
+                .is_some_and(|saved| saved != readback.as_ref())
+            {
+                return status("stale_operation");
+            }
+            offer.readback = Some(*readback);
+            return status("received");
         }
         let Some(offer) = &mut self.offer else {
             return status("stale_request");
@@ -243,6 +295,7 @@ impl Broker {
             code: None,
             connected: None,
             offer: None,
+            lookup: None,
         }));
         let requests = state.clone();
         let listener = listener.run(move |envelope| {
@@ -283,6 +336,11 @@ impl Broker {
                 .as_ref()
                 .map(|offer| offer.draft.binding.request_id.clone()),
             observation: offer.as_ref().and_then(|offer| offer.candidate.clone()),
+            lookup: state.lookup.as_ref().map(|offer| offer.request.clone()),
+            linked_readback: state
+                .lookup
+                .as_ref()
+                .and_then(|offer| offer.readback.clone()),
             status: match offer {
                 None => "idle",
                 Some(offer) if offer.candidate.is_some() => "received",
@@ -293,16 +351,37 @@ impl Broker {
         })
     }
 
+    pub fn publish_lookup(&self, request: Lookup) -> Result<(), &'static str> {
+        let mut state = self.state.lock().map_err(|_| "ticketBridgeUnavailable")?;
+        if !request.valid() {
+            return Err("invalidTicketExchange");
+        }
+        state.prune();
+        if state.offer.is_some() || state.lookup.is_some() {
+            return Err("ticketBridgeBusy");
+        }
+        if state.credential.is_none() {
+            return Err("ticketBridgeDisconnected");
+        }
+        state.lookup = Some(LookupOffer {
+            request,
+            document: None,
+            readback: None,
+        });
+        Ok(())
+    }
+
     pub fn publish(&self, draft: Draft) -> Result<(), &'static str> {
         let mut state = self.state.lock().map_err(|_| "ticketBridgeUnavailable")?;
         if !draft.valid() {
             return Err("invalidTicketExchange");
         }
         state.prune();
-        if state
-            .offer
-            .as_ref()
-            .is_some_and(|offer| offer.claim.is_some())
+        if state.lookup.is_some()
+            || state
+                .offer
+                .as_ref()
+                .is_some_and(|offer| offer.claim.is_some())
         {
             return Err("ticketBridgeBusy");
         }
@@ -332,6 +411,13 @@ impl Broker {
         {
             state.offer = None;
         }
+        if state
+            .lookup
+            .as_ref()
+            .is_some_and(|offer| offer.request.request_id == request)
+        {
+            state.lookup = None;
+        }
         Ok(())
     }
 
@@ -346,6 +432,7 @@ impl Broker {
         state.code = None;
         state.connected = None;
         state.offer = None;
+        state.lookup = None;
         Ok(())
     }
 }
@@ -386,6 +473,7 @@ mod tests {
             credential: Some(digest(TOKEN)),
             code: None,
             connected: None,
+            lookup: None,
             offer: Some(Offer {
                 draft,
                 document: DOCUMENT.into(),
@@ -415,6 +503,73 @@ mod tests {
             "type":"claim", "requestId": REQUEST, "document": document,
             "operationId": OPERATION, "readOnly": read_only
         })
+    }
+
+    #[test]
+    fn lookup_requires_the_current_authorized_document_and_exact_list_evidence() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut state, binding) = fixture(folder.path().join("paired.sha256"));
+        state.offer = None;
+        let request = json!({
+            "requestId": REQUEST, "caseId": binding["caseId"], "targetId": FIXTURE_TARGET,
+            "issuedAt": now_ms(), "ticketNumber": "DEMO-TK-7401"
+        });
+        state.lookup = Some(LookupOffer {
+            request: serde_json::from_value(request.clone()).unwrap(),
+            document: None,
+            readback: None,
+        });
+        let poll = |document| {
+            json!({
+                "type": "poll", "targetId": FIXTURE_TARGET, "lookupDocument": document
+            })
+        };
+        let mut readback = json!({
+            "targetId": FIXTURE_TARGET, "ticketNumber": "DEMO-TK-7401",
+            "pathId": "fixture-created-k6p8d", "observedAt": now_ms(),
+            "lookup": { "request": request, "list": {
+                "ticketNumber": "DEMO-TK-7401", "pathId": "fixture-created-k6p8d",
+                "observedAt": request["issuedAt"]
+            } }
+        });
+        let send = |document, readback| {
+            json!({
+                "type": "returnLookup", "document": document, "readback": readback
+            })
+        };
+        assert_eq!(
+            process(&mut state, poll(DOCUMENT)).status,
+            "lookup_available"
+        );
+        assert_eq!(
+            process(&mut state, poll(OTHER_DOCUMENT)).status,
+            "lookup_available"
+        );
+        assert_eq!(
+            process(&mut state, send(DOCUMENT, readback.clone())).status,
+            "stale_operation"
+        );
+        let valid_list = readback["lookup"]["list"].take();
+        assert_eq!(
+            process(&mut state, send(OTHER_DOCUMENT, readback.clone())).status,
+            "stale_operation"
+        );
+        readback["lookup"]["list"] = valid_list;
+        readback["ticketNumber"] = json!("DEMO-TK-7402");
+        assert_eq!(
+            process(&mut state, send(OTHER_DOCUMENT, readback.clone())).status,
+            "stale_operation"
+        );
+        readback["ticketNumber"] = json!("DEMO-TK-7401");
+        assert_eq!(
+            process(&mut state, send(OTHER_DOCUMENT, readback.clone())).status,
+            "received"
+        );
+        assert_eq!(
+            process(&mut state, send(OTHER_DOCUMENT, readback.clone())).status,
+            "received"
+        );
+        assert_eq!(state.lookup.unwrap().readback, Some(readback));
     }
 
     #[test]
@@ -527,6 +682,7 @@ fn native_windows_pipe_round_trip_and_pairing_reuse() {
     assert_eq!(pairing.status, "paired");
     let credential = pairing.credential.unwrap();
     let poll = || Command::Poll {
+        lookup_document: None,
         credential: credential.clone(),
         target_id: FIXTURE_TARGET.into(),
         document: Some(device.into()),

@@ -294,4 +294,115 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
       record: JSON.stringify({ ...JSON.parse(newLinked), id: other.id }),
     }).error,
   );
+
+  const lookup = {
+    caseId: JSON.parse(record).id,
+    requestId: randomUUID(),
+    targetId: readback.targetId,
+    issuedAt: Date.now() - 2000,
+    ticketNumber: created.ticketNumber,
+  };
+  const manual = {
+    ...created,
+    observedAt: Date.now(),
+    lookup: {
+      request: lookup,
+      list: {
+        ticketNumber: created.ticketNumber,
+        pathId: created.pathId,
+        observedAt: Date.now() - 1000,
+      },
+    },
+  };
+  const manualLink = send("link-existing-ticket", {
+    ...payload,
+    readback: JSON.stringify(manual),
+  });
+  assert.ok(manualLink.content, manualLink.error);
+  const savedManual = JSON.parse(manualLink.content);
+  assert.deepEqual(savedManual.ticketLink.readback, manual);
+  const invalidLookups = [
+    { ...manual.lookup, list: undefined },
+    {
+      ...manual.lookup,
+      list: { ...manual.lookup.list, pathId: "fixture-created-v3m2q" },
+    },
+    { ...manual.lookup, request: { ...lookup, caseId: randomUUID() } },
+    { ...manual.lookup, request: { ...lookup, issuedAt: Date.now() + 1000 } },
+  ];
+  for (const invalid of invalidLookups)
+    assert.ok(
+      send("link-existing-ticket", {
+        ...payload,
+        readback: JSON.stringify({ ...manual, lookup: invalid }),
+      }).error,
+    );
+
+  // Opening a verified ticket in Chrome can bootstrap a blank case with no
+  // manually copied serial or ticket ID.
+  assert.ok(send("create-app-record", { app, workspace }).form);
+  const blank = send("save").content;
+  const direct = {
+    ...readback,
+    observationId: randomUUID(),
+    observedAt: Date.now(),
+    details: [readback.details[0]],
+    lookup: {
+      request: {
+        caseId: JSON.parse(blank).id,
+        requestId: randomUUID(),
+        targetId: readback.targetId,
+        issuedAt: Date.now() - 1000,
+      },
+    },
+  };
+  const bootstrapped = send("link-existing-ticket", {
+    ...payload,
+    record: blank,
+    readback: JSON.stringify(direct),
+  }).content;
+  const openedDirect = bridge()("open-app-record", {
+    app,
+    workspace,
+    record: bootstrapped,
+  });
+  const imported = Object.fromEntries(
+    openedDirect.form.fields.map(
+      ({ id, value }: { id: string; value: string }) => [id, value],
+    ),
+  );
+  assert.equal(imported.serial, "DEMO-0147");
+  assert.equal(imported.sales, "Juniper J-42");
+  assert.equal(imported.ticket, "DEMO-TK-0147");
+
+  const sync = {
+    ...manual,
+    observationId: randomUUID(),
+    status: "Closed",
+    observedAt: Date.now(),
+    lookup: {
+      request: { ...lookup, pathId: manual.pathId, requestId: randomUUID() },
+    },
+  };
+  const synced = send("link-existing-ticket", {
+    ...payload,
+    record: manualLink.content,
+    readback: JSON.stringify(sync),
+  }).content;
+  assert.equal(JSON.parse(synced).ticketLink.readback.status, "Closed");
+  assert.deepEqual(
+    JSON.parse(synced).ticketLink.detailIds,
+    savedManual.ticketLink.detailIds,
+  );
+  assert.equal(
+    bridge()("open-linked-ticket", { app, record: synced }).ticketURL,
+    "http://127.0.0.1:4176/service-access/fixture-created-k6p8d",
+  );
+  assert.ok(
+    send("link-existing-ticket", {
+      ...payload,
+      record: manualLink.content,
+      readback: JSON.stringify({ ...sync, pathId: "fixture-created-v3m2q" }),
+    }).error,
+  );
 });

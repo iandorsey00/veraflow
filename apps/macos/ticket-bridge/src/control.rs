@@ -1,5 +1,5 @@
 use crate::{
-    protocol::{read_frame, write_frame},
+    protocol::{read_frame, write_frame, Lookup},
     Broker, Draft, View,
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,7 @@ enum Command {
     Status,
     Pair,
     Publish { draft: Draft },
+    PublishLookup { lookup: Lookup },
     Revoke { request_id: String },
     Unpair,
 }
@@ -59,6 +60,7 @@ pub fn control(broker: &Broker, input: impl Read, output: impl Write) -> io::Res
                 Command::Status => broker.view().map(|view| response.view = Some(view)),
                 Command::Pair => broker.pair_code().map(|code| response.code = Some(code)),
                 Command::Publish { draft } => broker.publish(draft),
+                Command::PublishLookup { lookup } => broker.publish_lookup(lookup),
                 Command::Revoke { request_id } if crate::protocol::uuid(&request_id) => {
                     broker.revoke(&request_id)
                 }
@@ -86,9 +88,11 @@ mod tests {
         assert!(matches!(status.command, Command::Status));
         assert!(serde_json::from_str::<Request>(
             r#"{"version":1,"seq":7,"command":{"type":"claim","credential":"fixture"}}"#,
-        ).is_err());
+        )
+        .is_err());
         assert!(serde_json::from_str::<crate::protocol::Envelope>(
             r#"{"version":1,"seq":7,"command":{"type":"publish"}}"#,
-        ).is_err());
+        )
+        .is_err());
     }
 }

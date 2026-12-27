@@ -60,21 +60,32 @@ try {
   const pageErrors = [];
   for (const page of [panel, ticket])
     page.on("pageerror", (error) => pageErrors.push(error.message));
-  const bind = await installChromeHarness(panel, ticket);
-  const panelClick = (selector) =>
-    panel.locator(selector).evaluate((button) => button.click());
-  const submitCount = () =>
-    ticket.evaluate(() => window.fixtureMetrics.submissions);
-
+  const bridge = await installChromeHarness(panel, ticket);
+  const { bind } = bridge;
+  const lookup = (caseId, ticketNumber, pathId) => ({
+    requestId: randomUUID(),
+    caseId,
+    ticketNumber,
+    pathId,
+    targetId: profile.id,
+    issuedAt: Date.now(),
+  });
+  const search = ticket.getByRole("searchbox", { name: "Ticket number" });
+  const searchFor = async (number) => {
+    await search.fill(number);
+    await ticket.getByRole("button", { name: "Search", exact: true }).click();
+  };
+  const message = panel.locator("#existing-message");
   for (const usa of [true, false]) {
     const serial = usa ? "DEMO-0147" : "DEMO-CA-0228";
     const number = usa ? "DEMO-TK-7401" : "DEMO-TK-7402";
     const pathId = usa ? "fixture-created-k6p8d" : "fixture-created-v3m2q";
-    const draft = {
+    const caseId = randomUUID();
+    bridge.draft = {
       format: "veraflow-ticket-draft",
       version: 1,
       binding: {
-        caseId: randomUUID(),
+        caseId,
         detailId: randomUUID(),
         requestId: randomUUID(),
         targetId: profile.id,
@@ -96,157 +107,162 @@ try {
         }),
       },
     };
+    bridge.sale = null;
     await ticket.goto(profile.url);
     await bind();
-    await panel.locator("#draft").setInputFiles({
-      name: "fixture-draft.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(draft)),
-    });
-    await expect(panel.locator("#serial")).toHaveText(serial);
-    await panelClick("#auth");
-    await expect(panel.locator("#status")).toContainText(
-      "Apply to Ticket is ready",
-    );
     const apply = ticket.locator("[data-veraflow-ticket-apply]");
-    await ticket.bringToFront();
+    await expect(apply).toBeVisible();
     await apply.click({ position: { x: 65, y: 49 } });
-    await expect(panel.locator("#creation-message")).toContainText(
-      "Ready to watch",
+    await expect
+      .poll(() => bridge.sale?.salesModel)
+      .toBe(usa ? "Juniper J-42" : "Juniper C-28");
+    assert.equal(
+      await ticket.evaluate(() => window.fixtureMetrics.submissions),
+      0,
     );
-    assert.equal(await submitCount(), 0);
-
-    if (usa) {
-      const wrongTab = await context.newPage();
-      await wrongTab.goto(profile.url);
-      await wrongTab.locator("#ticket-notices").evaluate((notices) => {
-        const other = document.createElement("p");
-        other.setAttribute("role", "status");
-        other.dataset.createdTicketNotice = "";
-        other.textContent = "Created ticket DEMO-TK-7402";
-        notices.append(other);
-      });
-      await wrongTab.close();
-      await ticket.bringToFront();
-      await ticket.locator("#ticket-notices").evaluate((notices) => {
-        const stale = document.createElement("p");
-        stale.setAttribute("role", "status");
-        stale.dataset.createdTicketNotice = "";
-        stale.textContent = "Created ticket DEMO-TK-7402";
-        notices.append(stale);
-      });
-      await expect(panel.locator("#creation-message")).toContainText(
-        "Ready to watch",
-      );
-    }
+    assert.equal(
+      await ticket.evaluate(() => window.fixtureMetrics.trustedBlur),
+      1,
+    );
+    bridge.draft = null;
+    // Simulate the missing notification without changing the native form submission.
+    await ticket.locator("#ticket-notices").evaluate((notice) => {
+      notice.hidden = true;
+    });
     await ticket.getByRole("button", { name: "Submit fixture" }).click();
-    await expect(ticket).toHaveURL(profile.url);
-    await expect(ticket.getByText(`Created ticket ${number}`)).toBeVisible();
-    await expect(panel.locator("#creation-message")).toContainText(
-      `Chrome saw ${number} created`,
+    assert.equal(
+      await ticket.evaluate(() => window.fixtureMetrics.submissions),
+      1,
     );
-    assert.equal(await submitCount(), 1);
 
+    bridge.lookup = lookup(caseId, number);
+    bridge.received = null;
     if (usa) {
-      // A correct detail URL cannot bypass the list check.
       await ticket.goto(`${origin}/service-access/${pathId}`);
       await bind();
-      await expect(panel.locator("#existing-message")).toContainText(
-        "Couldn’t verify",
-      );
-      await expect(panel.locator("#existing-save")).toBeHidden();
-      await ticket
-        .getByRole("link", { name: "Return to fictional ticket list" })
-        .click();
-    } else {
-      await ticket
-        .getByRole("link", { name: "Open fictional ticket list" })
-        .click();
+      await expect(message).toContainText("Return to the list");
+      assert.equal(bridge.received, null);
     }
-    const search = ticket.getByRole("searchbox", { name: "Ticket number" });
-    const runSearch = () =>
-      ticket.getByRole("button", { name: "Search", exact: true }).click();
-    await search.fill(number + "0");
-    await runSearch();
+    await ticket.goto(origin + "/ticket-list.html");
     await bind();
-    await expect(panel.locator("#existing-message")).toContainText(
-      "Continue only",
+    await expect(message).toContainText(`Search for ${number}`);
+    await searchFor(number + "0");
+    await expect(ticket.locator("[data-ticket-results]")).toHaveAttribute(
+      "data-ticket-search-for",
+      number + "0",
     );
-    await expect(panel.locator("#existing-save")).toBeHidden();
-    await search.fill(number.slice(0, -1));
-    await runSearch();
+    assert.equal(bridge.received, null);
+    await searchFor(number.slice(0, -1));
     await expect(
       ticket.getByRole("link", { name: number, exact: true }),
     ).toBeVisible();
-    await panelClick("#existing-refresh");
-    await expect(panel.locator("#existing-message")).toContainText(
-      "Continue only",
-    );
+    await expect(message).toContainText(`Search for ${number}`);
+    assert.equal(bridge.received, null);
 
-    await search.fill(number);
-    await runSearch();
-    await panelClick("#existing-refresh");
-    await expect(panel.locator("#existing-message")).toContainText(
-      "Exact match verified",
-    );
+    await searchFor(number);
+    const results = ticket.locator("[data-ticket-results]");
+    await expect(results).toHaveAttribute("data-ticket-search-for", number);
+    await expect(message).toContainText("Exact match verified");
     if (usa) {
-      await ticket
-        .locator("[data-ticket-result]")
-        .evaluate((item) => item.after(item.cloneNode(true)));
-      await panelClick("#existing-refresh");
-      await expect(panel.locator("#existing-message")).toContainText(
-        "Continue only",
+      await results
+        .locator("li")
+        .evaluate((row) => row.after(row.cloneNode(true)));
+      await expect(message).toContainText(`Search for ${number}`);
+      assert.equal(bridge.received, null);
+      await searchFor(number);
+      await expect(message).toContainText("Exact match verified");
+      bridge.lookup = null;
+      await ticket.goto(`${origin}/service-access/${pathId}`);
+      await bind();
+      assert.equal(bridge.received, null);
+      // A new attempt for the same saved Access number must verify the list again.
+      bridge.lookup = lookup(caseId, number);
+      await expect(message).toContainText("Return to the list");
+      await ticket.goto(origin + "/ticket-list.html");
+      await bind();
+      await searchFor(number);
+      await expect(message).toContainText("Exact match verified");
+    }
+    // Render a conflicting visible number before the worker reads the detail.
+    if (usa) {
+      const wrong = `${origin}/service-access/${pathId}`;
+      await ticket.route(
+        origin + "/creation-fixture.js",
+        async (route) => {
+          const response = await route.fetch();
+          const body =
+            (await response.text()) +
+            '\ndocument.getElementById("detail-ticket-number").textContent = "DEMO-TK-9999";';
+          await route.fulfill({ response, body });
+        },
+        { times: 1 },
       );
-      await runSearch();
-      await panelClick("#existing-refresh");
-      await expect(panel.locator("#existing-message")).toContainText(
-        "Exact match verified",
+      await ticket.goto(wrong);
+      await bind();
+      await expect(message).toContainText(
+        "The ticket identity could not be verified",
       );
+      assert.equal(bridge.received, null);
+      await ticket.goto(origin + "/ticket-list.html");
+      await bind();
+      await searchFor(number);
+      await expect(message).toContainText("Exact match verified");
     }
     await ticket.getByRole("link", { name: number, exact: true }).click();
     await expect(ticket.locator("#detail-ticket-number")).toHaveText(number);
     await bind();
-    await expect(panel.locator("#existing-title")).toHaveText(
-      "New ticket verified",
-    );
-    await expect(panel.locator("#existing-assignee")).toHaveText(
-      usa ? "Robin.Example" : "Taylor.Example",
-    );
-    if (usa) {
-      await ticket.locator("#detail-serial").evaluate((cell) => {
-        cell.textContent = "DEMO-OTHER";
-      });
-      await panelClick("#existing-save");
-      await expect(panel.locator("#existing-save")).toBeHidden();
-      await ticket.reload();
-      await bind();
-      await expect(panel.locator("#existing-title")).toHaveText(
-        "New ticket verified",
-      );
-    }
-    const [download] = await Promise.all([
-      panel.waitForEvent("download", { timeout: 10_000 }),
-      panelClick("#existing-save"),
-    ]);
-    assert.equal(
-      download.suggestedFilename(),
-      `veraflow-created-ticket-${number}.json`,
-    );
-    const observed = JSON.parse(await readFile(await download.path(), "utf8"));
-    assert.equal(observed.pathId, pathId);
-    assert.equal(observed.ticketNumber, number);
-    assert.deepEqual(observed.creation.binding, draft.binding);
-    assert.equal(observed.creation.notice.ticketNumber, number);
-    assert.equal(observed.creation.list.pathId, pathId);
+    await expect.poll(() => bridge.received?.ticketNumber).toBe(number);
+    assert.equal(bridge.received.pathId, pathId);
+    assert.equal(bridge.received.lookup.request.caseId, caseId);
+    assert.equal(bridge.received.lookup.list.ticketNumber, number);
     assert.deepEqual(
-      observed.details.map((detail) => detail.serial),
+      bridge.received.details.map((row) => row.serial),
       [serial],
     );
+    bridge.lookup = null;
   }
+
+  const originalPath = "fixture-us-0147";
+  const originalNumber = "DEMO-TK-0147";
+  const existingCase = randomUUID();
+  bridge.lookup = lookup(existingCase);
+  bridge.received = null;
+  await ticket.goto(`${origin}/service-access/${originalPath}`);
+  await bind();
+  await expect.poll(() => bridge.received?.ticketNumber).toBe(originalNumber);
+  assert.equal(bridge.received.lookup.request.caseId, existingCase);
+  assert.equal(bridge.received.lookup.list, undefined);
+  assert.deepEqual(
+    bridge.received.details.map((row) => row.serial),
+    ["DEMO-0147", "DEMO-0148"],
+  );
+
+  bridge.lookup = lookup(randomUUID(), "DEMO-TK-0228");
+  bridge.received = null;
+  await ticket.goto(origin + "/ticket-list.html");
+  await bind();
+  await searchFor("DEMO-TK-0228");
+  await expect(message).toContainText("Exact match verified");
+  await ticket.getByRole("link", { name: "DEMO-TK-0228", exact: true }).click();
+  await expect(
+    ticket.locator("main[data-veraflow-existing-ticket]"),
+  ).toBeVisible();
+  await bind();
+  await expect.poll(() => bridge.received?.pathId).toBe("fixture-ca-0228");
+
+  bridge.lookup = lookup(existingCase, originalNumber, originalPath);
+  bridge.received = null;
+  await ticket.goto(origin + "/service-access/fixture-ca-0228");
+  await bind();
+  await expect(message).toContainText("This detail was not selected");
+  assert.equal(bridge.received, null);
+  await ticket.goto(`${origin}/service-access/${originalPath}`);
+  await bind();
+  await expect.poll(() => bridge.received?.pathId).toBe(originalPath);
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpected, []);
   process.stdout.write(
-    "PASS: Manual U.S. and Canadian fixture submission, notice, exact list match, detail proof, and reviewed export.\n",
+    "PASS: Manual U.S. and Canadian submission, Access-number search, interruption, existing-ticket capture and synchronization.\n",
   );
 } finally {
   await context?.browser()?.close();
@@ -264,6 +280,7 @@ async function installChromeHarness(panel, ticket) {
       fire: (...args) => listeners.map((listener) => listener(...args)),
     };
   };
+  const bridge = { draft: null, sale: null, lookup: null, received: null };
   const worker = { onConnect: event(), onMessage: event(), onUpdated: event() };
   const tab = { id: 1, active: true, windowId: 1 };
   const id = "fictional-extension";
@@ -280,10 +297,11 @@ async function installChromeHarness(panel, ticket) {
       onMessage: portMessage,
       onDisconnect: event(),
       postMessage: (message) =>
-        void panel.evaluate(
-          (data) => globalThis.receiveFixturePort(data),
-          message,
-        ),
+        void panel
+          .evaluate((data) => globalThis.receiveFixturePort(data), message)
+          .catch((error) => {
+            if (!panel.isClosed()) throw error;
+          }),
     }),
   );
   await panel.exposeFunction("fixturePanelMessage", (message) => {
@@ -292,7 +310,7 @@ async function installChromeHarness(panel, ticket) {
   await panel.addInitScript(() => {
     chrome.windows = { getCurrent: async () => ({ id: 1 }) };
     chrome.runtime = {
-      getManifest: () => ({}),
+      getManifest: () => ({ permissions: ["nativeMessaging"] }),
       connect: () => {
         void globalThis.fixtureConnectPanel();
         return {
@@ -356,11 +374,57 @@ async function installChromeHarness(panel, ticket) {
   const chrome = {
     runtime: {
       id,
-      getManifest: () => ({}),
+      getManifest: () => ({ permissions: ["nativeMessaging"] }),
       getURL: () => panelURL,
       onConnect: worker.onConnect,
       onMessage: worker.onMessage,
+      connectNative: () => {
+        const onMessage = event();
+        let document;
+        return {
+          onMessage,
+          onDisconnect: event(),
+          disconnect: () => {},
+          postMessage: ({ seq, command }) => {
+            const reply = { seq, version: 1, status: "stale_operation" };
+            if (command.type === "poll") {
+              document = command.lookupDocument;
+              if (document && bridge.lookup && !bridge.received) {
+                Object.assign(reply, {
+                  status: "lookup_available",
+                  lookup: bridge.lookup,
+                });
+              } else if (command.document && bridge.draft && !bridge.sale) {
+                Object.assign(reply, {
+                  status: "draft_available",
+                  draft: bridge.draft,
+                  canApply: true,
+                });
+              } else
+                reply.status = command.document
+                  ? "connected"
+                  : "bind_ticket_tab";
+            } else if (["claim", "check"].includes(command.type)) {
+              reply.status = "claimed";
+            } else if (command.type === "return") {
+              bridge.sale = structuredClone(command.observation);
+              reply.status = "received";
+            } else if (
+              command.type === "returnLookup" &&
+              command.document === document &&
+              document === documentId &&
+              command.readback.lookup.request.requestId ===
+                bridge.lookup?.requestId
+            ) {
+              bridge.received = structuredClone(command.readback);
+              reply.status = "received";
+            }
+            queueMicrotask(() => onMessage.fire(reply));
+          },
+        };
+      },
     },
+    permissions: { contains: async () => true },
     action: { onClicked: event() },
     tabs: {
       get: async () => ({ ...tab, url: ticket.url() }),
@@ -383,6 +447,10 @@ async function installChromeHarness(panel, ticket) {
       onActivated: event(),
     },
     storage: {
+      local: {
+        setAccessLevel: async () => {},
+        get: async (key) => ({ [key]: "a".repeat(64) }),
+      },
       session: {
         get: async (key) => ({ [key]: session[key] }),
         set: async (value) => Object.assign(session, structuredClone(value)),
@@ -412,13 +480,19 @@ async function installChromeHarness(panel, ticket) {
       },
     },
   };
+  const timers = [];
   const scope = {
     chrome,
     URL,
     crypto: globalThis.crypto,
     setTimeout,
     clearTimeout,
-    setInterval,
+    setInterval: (...args) => {
+      const timer = setInterval(...args);
+      timers.push(timer);
+      timer.unref();
+      return timer;
+    },
     clearInterval,
   };
   runInNewContext(await readFile(join(extension, "worker.js"), "utf8"), scope);
@@ -441,8 +515,10 @@ async function installChromeHarness(panel, ticket) {
     }),
   );
   await panel.goto(panelURL);
-  return async () => {
+  bridge.bind = async () => {
     await ticket.bringToFront();
     await scope.captureFixtureTab();
   };
+  panel.on("close", () => timers.forEach(clearInterval));
+  return bridge;
 }

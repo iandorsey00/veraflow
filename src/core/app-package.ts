@@ -670,6 +670,8 @@ export function readAppRecord(
     if (
       (ticketLink.readback.creation &&
         ticketLink.readback.creation.binding.caseId !== id) ||
+      (ticketLink.readback.lookup &&
+        ticketLink.readback.lookup.request.caseId !== id) ||
       !app.experience?.workspaces.some(
         (workspace) =>
           workspace.ticketProfile?.target === ticketLink.readback.targetId &&

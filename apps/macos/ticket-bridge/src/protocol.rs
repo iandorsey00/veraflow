@@ -72,6 +72,97 @@ pub struct Observation {
     sales_model: String,
 }
 
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Lookup {
+    pub request_id: String,
+    case_id: String,
+    target_id: String,
+    issued_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket_number: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_id: Option<String>,
+}
+
+impl Lookup {
+    pub fn valid(&self) -> bool {
+        uuid(&self.request_id)
+            && uuid(&self.case_id)
+            && self.target_id == crate::FIXTURE_TARGET
+            && self.issued_at <= now_ms()
+            && now_ms().saturating_sub(self.issued_at) < 600_000
+            && self.ticket_number.as_deref().is_none_or(access_number)
+            && self
+                .path_id
+                .as_deref()
+                .is_none_or(|path| self.ticket_number.is_some() && path_id(path))
+    }
+
+    pub fn matches(&self, readback: &serde_json::Value) -> bool {
+        let Some(number) = readback["ticketNumber"]
+            .as_str()
+            .filter(|number| access_number(number))
+        else {
+            return false;
+        };
+        let Some(path) = readback["pathId"].as_str().filter(|path| path_id(path)) else {
+            return false;
+        };
+        let Some(observed) = readback["observedAt"].as_u64() else {
+            return false;
+        };
+        if readback["targetId"] != self.target_id
+            || observed < self.issued_at
+            || observed > now_ms()
+            || self
+                .ticket_number
+                .as_deref()
+                .is_some_and(|expected| expected != number)
+            || self
+                .path_id
+                .as_deref()
+                .is_some_and(|expected| expected != path)
+            || serde_json::from_value::<Self>(readback["lookup"]["request"].clone())
+                .ok()
+                .as_ref()
+                != Some(self)
+        {
+            return false;
+        }
+        let list = &readback["lookup"]["list"];
+        if self.ticket_number.is_some() && self.path_id.is_none() {
+            list["ticketNumber"] == number
+                && list["pathId"] == path
+                && list["observedAt"]
+                    .as_u64()
+                    .is_some_and(|seen| (self.issued_at..=observed).contains(&seen))
+        } else {
+            list.is_null()
+        }
+    }
+}
+
+fn access_number(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+        })
+}
+
+fn path_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 80
+        && !value.starts_with('-')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -142,9 +233,7 @@ impl Draft {
                 "customerName" | "customerPhone" | "customerEmail" | "companyName"
                 | "shippingName" | "shippingCompany" | "shippingPhone" | "shippingEmail"
                 | "zipCode" | "ticketSource" | "brand" | "serviceType" | "serviceMode"
-                | "region" | "country" | "customerState" | "assignee" => {
-                    text(value, 500, false)
-                }
+                | "region" | "country" | "customerState" | "assignee" => text(value, 500, false),
                 _ => false,
             })
     }
@@ -187,6 +276,8 @@ pub enum Command {
         credential: String,
         target_id: String,
         document: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lookup_document: Option<String>,
     },
     Claim {
         credential: String,
@@ -206,6 +297,11 @@ pub enum Command {
         document: String,
         observation: Observation,
     },
+    ReturnLookup {
+        credential: String,
+        document: String,
+        readback: Box<serde_json::Value>,
+    },
     Stop {
         credential: String,
         request_id: String,
@@ -222,6 +318,7 @@ impl Command {
             | Self::Claim { credential, .. }
             | Self::Check { credential, .. }
             | Self::Return { credential, .. }
+            | Self::ReturnLookup { credential, .. }
             | Self::Stop { credential, .. } => Some(credential),
         }
     }
@@ -239,6 +336,8 @@ pub struct Reply {
     pub draft: Option<Draft>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_apply: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<Lookup>,
 }
 
 impl Reply {
@@ -250,6 +349,7 @@ impl Reply {
             credential: None,
             draft: None,
             can_apply: None,
+            lookup: None,
         }
     }
 }
@@ -261,6 +361,8 @@ pub struct View {
     pub connected: bool,
     pub request_id: Option<String>,
     pub observation: Option<Observation>,
+    pub lookup: Option<Lookup>,
+    pub linked_readback: Option<serde_json::Value>,
     pub status: &'static str,
 }
 

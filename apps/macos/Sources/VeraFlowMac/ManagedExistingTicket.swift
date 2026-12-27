@@ -1,13 +1,27 @@
 import Foundation
 
-struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable {
-    struct Creation: Codable, Equatable {
-        struct Notice: Codable, Equatable {
+struct ManagedPendingTicket: Codable, Equatable {
+    let accessNumber: String?
+    let submitted: Bool
+}
+
+struct ManagedTicketLookupRequest: Codable, Equatable, Sendable {
+    let requestId: String
+    let caseId: String
+    let targetId: String
+    let issuedAt: UInt64
+    let ticketNumber: String?
+    let pathId: String?
+}
+
+struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable, Sendable {
+    struct Creation: Codable, Equatable, Sendable {
+        struct Notice: Codable, Equatable, Sendable {
             let ticketNumber: String
             let observedAt: UInt64
         }
 
-        struct ListMatch: Codable, Equatable {
+        struct ListMatch: Codable, Equatable, Sendable {
             let ticketNumber: String
             let pathId: String
             let observedAt: UInt64
@@ -19,7 +33,12 @@ struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable {
         let list: ListMatch
     }
 
-    struct Detail: Codable, Equatable, Identifiable {
+    struct Lookup: Codable, Equatable, Sendable {
+        let request: ManagedTicketLookupRequest
+        let list: Creation.ListMatch?
+    }
+
+    struct Detail: Codable, Equatable, Identifiable, Sendable {
         let serial: String
         let salesModel: String?
         let status: String
@@ -38,6 +57,7 @@ struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable {
     let assignee: String
     let details: [Detail]
     let creation: Creation?
+    let lookup: Lookup?
 
     var id: String { observationId }
 }
@@ -62,6 +82,8 @@ struct ManagedExistingTicketLink: Codable, Equatable {
 }
 
 enum ManagedExistingTicketBrowser {
+    static let fixtureListURL = URL(string: "http://127.0.0.1:4176/ticket-list.html")!
+
     private struct ReviewSettings: Decodable {
         let workspace: String
     }

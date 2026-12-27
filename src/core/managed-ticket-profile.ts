@@ -23,11 +23,13 @@ export function existingTicketFixtureURL({
   pathId,
   ticketNumber,
   creation,
+  lookup,
 }: ExistingTicketReadback) {
   if (
     targetId !== ticketFixtureTarget ||
-    (creation ? createdFixtureTickets : fixtureTickets).get(pathId) !==
-      ticketNumber
+    (fixtureTickets.get(pathId) !== ticketNumber &&
+      (!(creation || lookup) ||
+        createdFixtureTickets.get(pathId) !== ticketNumber))
   )
     throw Error("existingTicketMismatch");
   return `http://127.0.0.1:4176/service-access/${pathId}`;

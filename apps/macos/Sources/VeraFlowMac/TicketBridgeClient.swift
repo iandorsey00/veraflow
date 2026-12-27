@@ -50,9 +50,11 @@ struct TicketBridgeView: Codable, Equatable, Sendable {
     let requestID: String?
     let observation: TicketBridgeObservation?
     let status: String
+    var lookup: ManagedTicketLookupRequest? = nil
+    var linkedReadback: ManagedExistingTicketReadback? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case paired, connected, requestID = "requestId", observation, status
+        case paired, connected, requestID = "requestId", observation, status, lookup, linkedReadback
     }
 }
 
@@ -62,6 +64,11 @@ protocol TicketBridgeTransport: Sendable {
     func publish(_ draft: TicketBridgeDraft) async throws
     func revoke(_ requestID: String) async throws
     func unpair() async throws
+    func publishLookup(_ lookup: ManagedTicketLookupRequest) async throws
+}
+
+extension TicketBridgeTransport {
+    func publishLookup(_ lookup: ManagedTicketLookupRequest) async throws { throw TicketBridgeError.unavailable }
 }
 
 enum TicketBridgeError: LocalizedError, Equatable {
@@ -94,6 +101,7 @@ actor TicketBridgeClient: TicketBridgeTransport {
         let type: String
         var draft: TicketBridgeDraft?
         var requestId: String?
+        var lookup: ManagedTicketLookupRequest?
     }
 
     private struct Request: Encodable {
@@ -142,6 +150,10 @@ actor TicketBridgeClient: TicketBridgeTransport {
 
     func publish(_ draft: TicketBridgeDraft) async throws {
         _ = try request(Command(type: "publish", draft: draft))
+    }
+
+    func publishLookup(_ lookup: ManagedTicketLookupRequest) async throws {
+        _ = try request(Command(type: "publishLookup", lookup: lookup))
     }
 
     func revoke(_ requestID: String) async throws {

@@ -39,6 +39,13 @@ final class ManagedAppsModel: ObservableObject {
         var id: String { readback.id }
     }
 
+    struct TicketLookup {
+        let request: ManagedTicketLookupRequest
+        let appID: String
+        let workspaceID: String
+        let expected: ManagedAppRecord
+    }
+
     @Published private(set) var appID: String?
     @Published private(set) var route: Route = .launcher
     @Published private(set) var form: FormSnapshot?
@@ -51,10 +58,13 @@ final class ManagedAppsModel: ObservableObject {
     @Published var notice: String?
     @Published var defaultsEditor: DefaultsEditor?
     @Published var existingTicketReview: ExistingTicketReview?
+    @Published private(set) var ticketLookup: TicketLookup?
+    @Published private(set) var startingTicketLookup = false
 
     private let store: ManagedAppStore
     private let preferences: UserDefaults
     private let makeEngine: () throws -> FormEngine
+    private let ticketTransport: (any TicketBridgeTransport)?
     private var activeEngine: FormEngine?
     private var storeChanges: AnyCancellable?
     private var ticketChanges: AnyCancellable?
@@ -71,6 +81,7 @@ final class ManagedAppsModel: ObservableObject {
         self.store = store
         self.preferences = preferences
         self.makeEngine = makeEngine
+        self.ticketTransport = ticketTransport
         ticketExchange = ManagedTicketExchange(transport: ticketTransport)
         storeChanges = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         ticketChanges = ticketExchange.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
@@ -97,6 +108,10 @@ final class ManagedAppsModel: ObservableObject {
         guard let record, let workspaceID = route.workspaceID else { return false }
         return record.ticketLink == nil && !isPendingDraft && !ticketExchange.locked &&
             saveProblem == nil && drafts.isEmpty && layout(workspaceID)?.ticketProfile != nil
+    }
+    var ticketEntryWorkspace: String? {
+        guard ticketExchange.available else { return nil }
+        return app?.manifest.experience.workspaces.first { $0.ticketProfile != nil }?.id
     }
     var hasNumberedApps: Bool { apps.contains { $0.manifest.recordReference != nil } }
     var hasLibraryDefaults: Bool { defaultWorkspace != nil }
@@ -387,6 +402,10 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func canLeave() -> Bool {
+        guard !startingTicketLookup, ticketLookup == nil else {
+            problem = String(localized: "Cancel the ticket lookup before switching cases. Your case and Access number are saved.")
+            return false
+        }
         guard !ticketExchange.locked else {
             problem = String(localized: "Withdraw the Chrome offer or review its result before changing cases.")
             return false
@@ -401,7 +420,8 @@ final class ManagedAppsModel: ObservableObject {
 
     func offerTicketDraft() async {
         guard !ticketExchange.locked, canQuit(), !isPendingDraft, let record, let form,
-              record.ticketLink == nil, let workspaceID = route.workspaceID,
+              record.ticketLink == nil, record.pendingTicket?.submitted != true,
+              ticketLookup == nil, !startingTicketLookup, let workspaceID = route.workspaceID,
               let profile = layout(workspaceID)?.ticketProfile else { return }
         do {
             guard drafts.isEmpty else {
@@ -436,6 +456,106 @@ final class ManagedAppsModel: ObservableObject {
     }
 
     func retrySave() { persistDraft() }
+
+    func startTicketLookup(
+        accessNumber: String, submitted: Bool = false, waitForNumber: Bool = false, synchronize: Bool = false,
+        openInBrowser: (URL) throws -> Void = ManagedExistingTicketBrowser.open
+    ) async {
+        guard !startingTicketLookup, ticketLookup == nil, !ticketExchange.locked, canQuit(), drafts.isEmpty,
+              let ticketTransport, let app, let current = record, let workspaceID = route.workspaceID,
+              let profile = layout(workspaceID)?.ticketProfile, let activeEngine,
+              synchronize == (current.ticketLink != nil) else { return }
+        startingTicketLookup = true
+        defer { startingTicketLookup = false }
+        let entered = accessNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        let number = entered.uppercased()
+        do {
+            guard entered.unicodeScalars.allSatisfy({ $0.isASCII }),
+                  number.isEmpty || ManagedAppStore.isAccessNumber(number) else {
+                throw FormError.message(String(localized: "Enter the full Access number shown on the ticket."))
+            }
+            guard !submitted || !number.isEmpty || waitForNumber else {
+                throw FormError.message(String(localized: "Enter the Access number or choose Link Later."))
+            }
+            let expected: ManagedAppRecord
+            if synchronize {
+                expected = current
+            } else {
+                let pending = ManagedPendingTicket(accessNumber: number.isEmpty ? nil : number,
+                                                   submitted: submitted || current.pendingTicket?.submitted == true)
+                if isPendingDraft {
+                    expected = try store.addRecord(appID: app.id, workspaceID: workspaceID, portable: current.portable,
+                                                   title: current.title, pendingTicket: pending)
+                    let snapshot = try Self.open(app.source, expected.portable, workspaceID, using: activeEngine)
+                    activate(snapshot, engine: activeEngine, entry: expected, workspaceID: workspaceID)
+                } else {
+                    expected = try store.stageTicket(appID: app.id, expected: current, pending: pending)
+                }
+                if waitForNumber {
+                    notice = String(localized: "Case saved. You can enter the Access number when you have it.")
+                    return
+                }
+            }
+            let request = ManagedTicketLookupRequest(
+                requestId: UUID().uuidString.lowercased(), caseId: expected.id, targetId: profile.target,
+                issuedAt: UInt64(Date().timeIntervalSince1970 * 1000),
+                ticketNumber: expected.ticketLink?.readback.ticketNumber ?? (number.isEmpty ? nil : number),
+                pathId: expected.ticketLink?.readback.pathId
+            )
+            try await ticketTransport.publishLookup(request)
+            ticketLookup = TicketLookup(request: request, appID: app.id, workspaceID: workspaceID, expected: expected)
+            if synchronize {
+                try openLinkedTicket(using: openInBrowser)
+            } else if request.ticketNumber != nil {
+                try openInBrowser(ManagedExistingTicketBrowser.fixtureListURL)
+            }
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    func cancelTicketLookup() async {
+        guard let lookup = ticketLookup, let ticketTransport else { return }
+        startingTicketLookup = true
+        defer { startingTicketLookup = false }
+        ticketLookup = nil
+        do { try await ticketTransport.revoke(lookup.request.requestId) }
+        catch { problem = error.localizedDescription }
+    }
+
+    func monitorTicketLookup(_ requestID: String) async {
+        guard let ticketTransport else { return }
+        while !Task.isCancelled, let lookup = ticketLookup, lookup.request.requestId == requestID {
+            do {
+                let view = try await ticketTransport.status()
+                guard !Task.isCancelled, ticketLookup?.request == lookup.request else { return }
+                guard view.lookup == lookup.request else {
+                    throw FormError.message(String(localized: "The Chrome lookup expired. Your case is saved. Start the link again when ready."))
+                }
+                if let readback = view.linkedReadback {
+                    guard readback.lookup?.request == lookup.request, let app, app.id == lookup.appID else {
+                        throw ManagedAppStoreError.changed
+                    }
+                    let data = try JSONEncoder().encode(readback)
+                    let engine = try makeEngine()
+                    let linked = try store.linkExistingTicket(appID: lookup.appID, workspaceID: lookup.workspaceID,
+                                                               expected: lookup.expected, readback: String(decoding: data, as: UTF8.self))
+                    let snapshot = try Self.open(app.source, linked.portable, lookup.workspaceID, using: engine)
+                    activate(snapshot, engine: engine, entry: linked, workspaceID: lookup.workspaceID)
+                    notice = lookup.request.pathId == nil ? String(localized: "Ticket linked.") : String(localized: "Ticket synchronized.")
+                    await cancelTicketLookup()
+                    return
+                }
+                try await Task.sleep(nanoseconds: 400_000_000)
+            } catch is CancellationError {
+                return
+            } catch {
+                await cancelTicketLookup()
+                problem = error.localizedDescription
+                return
+            }
+        }
+    }
 
     func chooseExistingTicketReadback() {
         guard canLinkExistingTicket else { return }

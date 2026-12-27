@@ -293,6 +293,66 @@ struct ManagedTicketExchangeTests {
         #expect(opened?.absoluteString == "http://127.0.0.1:4176/service-access/\(path)")
     }
 
+    @Test func retainsPendingAccessNumberAcrossReopenAndLinksVerifiedLookup() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let appPath = try #require(environment["VERAFLOW_MACOS_APP"])
+        let suite = "managed-ticket-lookup-\(UUID().uuidString)"
+        let preferences = try #require(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            preferences.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        func engine() throws -> FormEngine { try FormEngine(engineURL: URL(fileURLWithPath: enginePath)) }
+        let store = ManagedAppStore(directory: directory, engine: try engine())
+        let model = ManagedAppsModel(store: store, preferences: preferences, makeEngine: engine, ticketTransport: nil)
+        try model.install(fixture(at: appPath))
+        model.createRecord(in: "outbound")
+        model.edit("DEMO-CA-0228", field: try #require(model.form?.fields.first { $0.id == "serial" }))
+        let original = try #require(model.record)
+        let appID = try #require(model.appID)
+        _ = try store.stageTicket(appID: appID, expected: original,
+                                  pending: ManagedPendingTicket(accessNumber: "DEMO-TK-7402", submitted: true))
+
+        let restored = ManagedAppStore(directory: directory, engine: try engine())
+        let pending = try #require(restored.apps.first?.records.first)
+        #expect(pending.pendingTicket?.accessNumber == "DEMO-TK-7402")
+        #expect(pending.pendingTicket?.submitted == true)
+        #expect(pending.id == original.id)
+        #expect(pending.reference == original.reference)
+        let time = Int(Date().timeIntervalSince1970 * 1000)
+        let number = "DEMO-TK-7402"
+        let path = "fixture-created-v3m2q"
+        let readback: [String: Any] = [
+            "format": "veraflow-existing-ticket-readback", "version": 1,
+            "observationId": UUID().uuidString.lowercased(), "observedAt": time,
+            "targetId": TicketBridgeBinding.fixtureTarget, "ticketNumber": number, "pathId": path,
+            "status": "Open", "assignee": "Taylor.Example",
+            "details": [["serial": "DEMO-CA-0228", "salesModel": "Juniper C-28", "status": "Under review"]],
+            "lookup": [
+                "request": [
+                    "requestId": UUID().uuidString.lowercased(), "caseId": pending.id,
+                    "targetId": TicketBridgeBinding.fixtureTarget, "issuedAt": time - 2000, "ticketNumber": number,
+                ],
+                "list": ["ticketNumber": number, "pathId": path, "observedAt": time - 1000],
+            ],
+        ]
+        let encoded = String(decoding: try JSONSerialization.data(withJSONObject: readback), as: UTF8.self)
+        let linked = try restored.linkExistingTicket(appID: appID, workspaceID: "outbound", expected: pending, readback: encoded)
+        #expect(linked.id == original.id)
+        #expect(linked.reference == original.reference)
+        #expect(linked.title == number)
+        #expect(linked.pendingTicket == nil)
+        let reopenedStore = ManagedAppStore(directory: directory, engine: try engine())
+        let reopened = ManagedAppsModel(store: reopenedStore, preferences: preferences, makeEngine: engine, ticketTransport: nil)
+        reopened.openRecord(try #require(reopenedStore.apps.first?.records.first), in: "outbound")
+        #expect(reopened.form?.fields.first { $0.id == "sales" }?.value == "Juniper C-28")
+        var opened: URL?
+        try reopened.openLinkedTicket { opened = $0 }
+        #expect(opened?.lastPathComponent == path)
+    }
+
     private func fixture(at path: String) throws -> String {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         var package = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])

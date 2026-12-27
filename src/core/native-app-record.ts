@@ -16,6 +16,7 @@ import { prefilledContent } from "./source-record";
 import {
   readExistingTicketReadback,
   ticketLifetimeMs,
+  ticketLookupLifetimeMs,
   validateExistingTicketLink,
   type ExistingTicketLink,
 } from "./ticket-contract";
@@ -324,12 +325,15 @@ export function reviewNativeExistingTicket(
     profile?.target !== ticketFixtureTarget
   )
     throw Error("appRecordBinding");
-  if (record.ticketLink) throw Error("existingTicketAlreadyLinked");
-
   const readback = readExistingTicketReadback(readbackText);
+  const lookup = readback.lookup?.request;
+  const prior = record.ticketLink;
+  const syncing = !!lookup?.pathId;
+  if (prior && !syncing) throw Error("existingTicketAlreadyLinked");
   if (
     readback.observedAt > now ||
-    now - readback.observedAt >= ticketLifetimeMs
+    now - readback.observedAt >= ticketLifetimeMs ||
+    (lookup && now - lookup.issuedAt >= ticketLookupLifetimeMs)
   )
     throw Error("existingTicketStale");
   const value = (field: string | undefined) =>
@@ -339,8 +343,19 @@ export function reviewNativeExistingTicket(
   existingTicketFixtureURL(readback);
   if (
     readback.targetId !== profile.target ||
-    !serial ||
-    !readback.details.some((detail) => detail.serial === serial) ||
+    (lookup && lookup.caseId !== record.id) ||
+    (!lookup && !serial) ||
+    (serial && !readback.details.some((detail) => detail.serial === serial)) ||
+    (syncing &&
+      (!prior ||
+        prior.readback.pathId !== readback.pathId ||
+        prior.readback.ticketNumber !== readback.ticketNumber ||
+        prior.readback.targetId !== readback.targetId ||
+        readback.observedAt < prior.readback.observedAt ||
+        prior.detailIds.some(
+          ({ serial }) =>
+            !readback.details.some((detail) => detail.serial === serial),
+        ))) ||
     (readback.creation &&
       (readback.creation.binding.caseId !== record.id ||
         readback.creation.binding.serial !== serial)) ||
@@ -353,14 +368,53 @@ export function reviewNativeExistingTicket(
     readback,
     detailIds: readback.details.map(({ serial }) => ({
       serial,
-      id: makeDetailId(),
+      id:
+        prior?.detailIds.find((detail) => detail.serial === serial)?.id ??
+        makeDetailId(),
     })),
   });
+  let form = record.form;
+  if (lookup) {
+    const primary = serial
+      ? readback.details.find((detail) => detail.serial === serial)
+      : readback.details.length === 1
+        ? readback.details[0]
+        : undefined;
+    const state = parseSource(form);
+    const responses = new Map(state.responses);
+    const writeBlank = (
+      field: string | undefined,
+      answer: string | undefined,
+    ) => {
+      if (field && answer && !value(field)) responses.set(field, answer);
+    };
+    writeBlank(profile.serialField, primary?.serial);
+    const previousModel = prior?.readback.details.find(
+      (detail) => detail.serial === primary?.serial,
+    )?.salesModel;
+    if (
+      primary?.salesModel &&
+      previousModel &&
+      value(profile.salesModelField) === previousModel
+    )
+      responses.set(profile.salesModelField, primary.salesModel);
+    else writeBlank(profile.salesModelField, primary?.salesModel);
+    writeBlank(design?.titleField, readback.ticketNumber);
+    form = prefillSource(
+      form,
+      responses,
+      "form",
+      undefined,
+      state.verification,
+      undefined,
+      state.recordState,
+    );
+  }
   return {
     content: saveAppRecord(
       app,
       record.definition,
-      record.form,
+      form,
       record.id,
       record.reference,
       ticketLink,

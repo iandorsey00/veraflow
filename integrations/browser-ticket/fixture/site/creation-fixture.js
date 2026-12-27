@@ -48,24 +48,37 @@
   const search = byId("ticket-search");
   if (search) {
     const results = document.querySelector("[data-ticket-results]");
+    const existing = [
+      { number: "DEMO-TK-0147", id: "fixture-us-0147" },
+      { number: "DEMO-TK-0228", id: "fixture-ca-0228" },
+    ];
+    let pendingSearch;
+    const clear = () => {
+      clearTimeout(pendingSearch);
+      delete results.dataset.ticketSearchFor;
+      results.replaceChildren();
+    };
     const run = () => {
       const query = search.value.trim();
-      results.replaceChildren();
+      clear();
       if (!query) return;
-      for (const ticket of tickets.filter(
-        (item) => saved(item) && item.number.includes(query),
-      )) {
-        const item = document.createElement("li");
-        item.dataset.ticketResult = "";
-        const link = document.createElement("a");
-        link.href = base + ticket.id;
-        link.textContent = ticket.number;
-        item.append(link);
-        results.append(item);
-      }
+      pendingSearch = setTimeout(() => {
+        for (const ticket of [...existing, ...tickets.filter(saved)].filter(
+          (item) => item.number.includes(query),
+        )) {
+          const item = document.createElement("li");
+          item.dataset.ticketResult = "";
+          const link = document.createElement("a");
+          link.href = base + ticket.id;
+          link.textContent = ticket.number;
+          item.append(link);
+          results.append(item);
+        }
+        results.dataset.ticketSearchFor = query;
+      }, 300);
     };
     byId("search-tickets").addEventListener("click", run);
-    search.addEventListener("input", () => results.replaceChildren());
+    search.addEventListener("input", clear);
     search.addEventListener("keydown", (event) => {
       if (event.key === "Enter") run();
     });

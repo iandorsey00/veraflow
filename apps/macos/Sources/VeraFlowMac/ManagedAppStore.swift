@@ -136,6 +136,7 @@ struct ManagedAppRecord: Codable, Equatable, Identifiable {
     let drafts: [String: String]
     let updatedAt: Date
     var ticketLink: ManagedExistingTicketLink? = nil
+    var pendingTicket: ManagedPendingTicket? = nil
 }
 
 enum ManagedAppStoreError: LocalizedError, Equatable {
@@ -298,7 +299,8 @@ final class ManagedAppStore: ObservableObject {
                     id: saved.id, workspaceID: saved.workspaceID, portable: assigned.content,
                     reference: assigned.reference,
                     title: saved.ticketLink?.readback.ticketNumber ?? (saved.reference == nil ? assigned.reference ?? saved.title : saved.title),
-                    subtitle: saved.subtitle, drafts: saved.drafts, updatedAt: saved.updatedAt, ticketLink: saved.ticketLink
+                    subtitle: saved.subtitle, drafts: saved.drafts, updatedAt: saved.updatedAt,
+                    ticketLink: saved.ticketLink, pendingTicket: saved.pendingTicket
                 ))
             }
             apps[index] = entry
@@ -326,11 +328,11 @@ final class ManagedAppStore: ObservableObject {
     @discardableResult
     func addRecord(
         appID: String, workspaceID: String, portable: String, title: String,
-        subtitle: String? = nil, drafts: [String: String] = [:]
+        subtitle: String? = nil, drafts: [String: String] = [:], pendingTicket: ManagedPendingTicket? = nil
     ) throws -> ManagedAppRecord {
         try writeRecord(
             appID: appID, workspaceID: workspaceID, portable: portable, title: title,
-            subtitle: subtitle, drafts: drafts, mode: .insert
+            subtitle: subtitle, drafts: drafts, mode: .insert, pendingTicket: pendingTicket
         )
     }
 
@@ -363,6 +365,21 @@ final class ManagedAppStore: ObservableObject {
     }
 
     @discardableResult
+    func stageTicket(appID: String, expected: ManagedAppRecord, pending: ManagedPendingTicket) throws -> ManagedAppRecord {
+        try transact { apps, _ in
+            guard let app = apps.firstIndex(where: { $0.id == appID }),
+                  let index = apps[app].records.firstIndex(where: { $0.id == expected.id }),
+                  apps[app].records[index] == expected, expected.ticketLink == nil else {
+                throw ManagedAppStoreError.changed
+            }
+            var record = expected
+            record.pendingTicket = pending
+            apps[app].records[index] = record
+            return record
+        }
+    }
+
+    @discardableResult
     func linkExistingTicket(appID: String, workspaceID: String, expected: ManagedAppRecord, readback: String) throws -> ManagedAppRecord {
         try transact { apps, _ in
             guard let app = apps.firstIndex(where: { $0.id == appID }),
@@ -376,7 +393,10 @@ final class ManagedAppStore: ObservableObject {
             let envelope = try Self.recordEnvelope(portable, in: apps[app].manifest, workspaceID: workspaceID)
             guard envelope.id == expected.id, envelope.reference == expected.reference,
                   let link = envelope.ticketLink else { throw FormError.invalidReply }
-            try Self.checkTicketClaim(link, in: apps)
+            if let number = expected.pendingTicket?.accessNumber, number != link.readback.ticketNumber {
+                throw ManagedAppStoreError.invalidRecord
+            }
+            try Self.checkTicketClaim(link, in: apps, excluding: (appID, expected.id))
             let record = ManagedAppRecord(
                 id: expected.id, workspaceID: workspaceID, portable: portable, reference: expected.reference,
                 title: link.readback.ticketNumber, subtitle: expected.subtitle,
@@ -387,11 +407,12 @@ final class ManagedAppStore: ObservableObject {
         }
     }
 
-    private static func checkTicketClaim(_ link: ManagedExistingTicketLink, in apps: [ManagedAppEntry]) throws {
+    private static func checkTicketClaim(_ link: ManagedExistingTicketLink, in apps: [ManagedAppEntry], excluding excluded: (appID: String, recordID: String)? = nil) throws {
         let keys = Set(link.claimKeys)
         let duplicate = apps.contains { app in
             app.records.contains { record in
-                record.ticketLink.map { !keys.isDisjoint(with: $0.claimKeys) } ?? false
+                if let excluded, app.id == excluded.appID, record.id == excluded.recordID { return false }
+                return record.ticketLink.map { !keys.isDisjoint(with: $0.claimKeys) } ?? false
             }
         }
         if duplicate { throw ManagedAppStoreError.duplicateTicketLink }
@@ -401,7 +422,7 @@ final class ManagedAppStore: ObservableObject {
 
     private func writeRecord(
         appID: String, workspaceID: String, portable: String, title: String,
-        subtitle: String?, drafts: [String: String], mode: RecordWrite
+        subtitle: String?, drafts: [String: String], mode: RecordWrite, pendingTicket: ManagedPendingTicket? = nil
     ) throws -> ManagedAppRecord {
         let cached = apps.first(where: { $0.id == appID })
         return try transact(retryLock: mode != .update) { apps, allocator in
@@ -436,7 +457,8 @@ final class ManagedAppStore: ObservableObject {
                 id: envelope.id, workspaceID: workspaceID, portable: assignment.content,
                 reference: assignment.reference,
                 title: envelope.ticketLink?.readback.ticketNumber ?? (envelope.reference == nil ? assignment.reference ?? title : title),
-                subtitle: subtitle, drafts: drafts, updatedAt: Date(), ticketLink: envelope.ticketLink
+                subtitle: subtitle, drafts: drafts, updatedAt: Date(), ticketLink: envelope.ticketLink,
+                pendingTicket: index.flatMap { apps[app].records[$0].pendingTicket } ?? pendingTicket
             )
             if let index { apps[app].records[index] = record }
             else if mode == .insert { apps[app].records.append(record) }
@@ -558,8 +580,11 @@ final class ManagedAppStore: ObservableObject {
             result = try change(&entries, &allocator)
             if entries != previous.archive.apps || forceRotation {
                 // Older runtimes must stop before rewriting claims or creation evidence they cannot retain.
-                let linkVersion = entries.lazy.flatMap(\.records).compactMap(\.ticketLink)
-                    .map { $0.readback.creation == nil ? 4 : 5 }.max() ?? 3
+                let linkVersion = entries.lazy.flatMap(\.records).map { record -> Int in
+                    if record.pendingTicket != nil || record.ticketLink?.readback.lookup != nil { return 6 }
+                    if record.ticketLink?.readback.creation != nil { return 5 }
+                    return record.ticketLink == nil ? 3 : 4
+                }.max() ?? 3
                 let version = max(previous.archive.version, linkVersion)
                 try writeArchive(Archive(version: version, apps: entries, allocator: allocator, generation: UUID()), in: directory)
             }
@@ -581,7 +606,7 @@ final class ManagedAppStore: ObservableObject {
         do {
             let fileInfo = try Self.checkPrivateFile(descriptor)
             let archive = try JSONDecoder().decode(Archive.self, from: handle.readToEnd() ?? Data())
-            guard (1...5).contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
+            guard (1...6).contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
                 throw ManagedAppStoreError.unreadable
             }
             var ticketClaims = Set<String>()
@@ -596,10 +621,21 @@ final class ManagedAppStore: ObservableObject {
                 }
                 try Self.validateLedger(app, archiveVersion: archive.version)
                 for record in app.records {
+                    if let pending = record.pendingTicket {
+                        guard archive.version >= 6, record.ticketLink == nil,
+                              pending.accessNumber.map(Self.isAccessNumber) ?? true else {
+                            throw ManagedAppStoreError.unreadable
+                        }
+                    }
                     let saved = try Self.recordEnvelope(record.portable, in: app.manifest, workspaceID: record.workspaceID)
                     guard saved.id == record.id, saved.reference == record.reference,
                           saved.ticketLink == record.ticketLink else { throw ManagedAppStoreError.unreadable }
                     if let link = record.ticketLink {
+                        if let lookup = link.readback.lookup {
+                            guard archive.version >= 6, lookup.request.caseId == record.id else {
+                                throw ManagedAppStoreError.unreadable
+                            }
+                        }
                         if let creation = link.readback.creation {
                             guard archive.version >= 5, creation.binding.caseID == record.id else {
                                 throw ManagedAppStoreError.unreadable
@@ -621,6 +657,10 @@ final class ManagedAppStore: ObservableObject {
         } catch {
             throw ManagedAppStoreError.unreadable
         }
+    }
+
+    static func isAccessNumber(_ value: String) -> Bool {
+        value.utf8.count <= 64 && value.range(of: #"^[A-Z0-9]+(-[A-Z0-9]+)*$"#, options: .regularExpression) == value.startIndex..<value.endIndex
     }
 
     private static func validateLedger(_ app: ManagedAppEntry, archiveVersion: Int) throws {

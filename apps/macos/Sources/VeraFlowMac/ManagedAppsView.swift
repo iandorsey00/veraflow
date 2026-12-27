@@ -18,6 +18,8 @@ struct ManagedAppsView: View {
     @State private var search = ""
     @State private var verificationField: FormField?
     @State private var verificationValue = ""
+    @State private var ticketAccessNumber = ""
+    @State private var linkingExistingRecordID: String?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -38,7 +40,17 @@ struct ManagedAppsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WorkbenchStyle.canvas)
         }
-        .onChange(of: model.route) { _ in search = "" }
+        .onChange(of: model.route) { route in
+            search = ""
+            ticketAccessNumber = model.record?.pendingTicket?.accessNumber ?? ""
+            if case .record = route { return }
+            linkingExistingRecordID = nil
+        }
+        .task(id: model.ticketLookup?.request.requestId) {
+            if let request = model.ticketLookup?.request.requestId {
+                await model.monitorTicketLookup(request)
+            }
+        }
         .alert("VeraFlow", isPresented: Binding(
             get: { model.problem != nil },
             set: { if !$0 { model.problem = nil } }
@@ -273,6 +285,14 @@ struct ManagedAppsView: View {
                 card(primary, prominent: primary.kind == .create)
             }
             HStack {
+                if let workspace = model.ticketEntryWorkspace {
+                    Button {
+                        model.createRecord(in: workspace)
+                        linkingExistingRecordID = model.record?.id
+                    } label: {
+                        Label("Link Existing Ticket", systemImage: "link")
+                    }
+                }
                 Button {
                     model.chooseRecordToImport()
                 } label: {
@@ -416,21 +436,34 @@ struct ManagedAppsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Linked Ticket", systemImage: "link").font(.title3.weight(.semibold))
                     existingTicketDetails(link.readback)
-                    Button("Open Ticket") {
-                        do { try model.openLinkedTicket() }
-                        catch { model.problem = error.localizedDescription }
-                    }.buttonStyle(.borderedProminent)
+                    HStack {
+                        Button("Open Ticket") {
+                            do { try model.openLinkedTicket() }
+                            catch { model.problem = error.localizedDescription }
+                        }.buttonStyle(.borderedProminent)
+                        if model.ticketExchange.available {
+                            Button("Synchronize Ticket") {
+                                Task { await model.startTicketLookup(accessNumber: "", synchronize: true) }
+                            }
+                            .disabled(model.startingTicketLookup || model.ticketLookup != nil)
+                        }
+                    }
+                    if model.ticketLookup != nil { ticketLookupProgress }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .workbenchPanel()
             } else if design.ticketProfile != nil {
                 VStack(alignment: .leading, spacing: 12) {
                     if model.ticketExchange.available {
-                        ManagedTicketCard(exchange: model.ticketExchange, saved: model.canExportRecord,
+                        ManagedTicketCard(exchange: model.ticketExchange,
+                                          saved: model.canExportRecord && model.record?.pendingTicket == nil &&
+                                            model.ticketLookup == nil && !model.startingTicketLookup,
                                           offer: model.offerTicketDraft, confirm: model.confirmTicketModel)
+                        ticketLinkControls
+                    } else {
+                        Button("Import Ticket Readback…") { model.chooseExistingTicketReadback() }
+                            .disabled(!model.canLinkExistingTicket)
                     }
-                    Button("Link Ticket…") { model.chooseExistingTicketReadback() }
-                        .disabled(!model.canLinkExistingTicket)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .workbenchPanel()
@@ -458,6 +491,57 @@ struct ManagedAppsView: View {
             }
             if !form.outputs.isEmpty { outputSection(form) }
         }
+    }
+
+    private var ticketLookupProgress: some View {
+        HStack {
+            ProgressView().controlSize(.small)
+            Text("Waiting for the verified ticket in Chrome.").foregroundStyle(.secondary)
+            Spacer()
+            Button("Cancel Lookup") { Task { await model.cancelTicketLookup() } }
+        }
+    }
+
+    private var ticketLinkControls: some View {
+        let pending = model.record?.pendingTicket
+        let linkingExisting = linkingExistingRecordID == model.record?.id
+        let submitted = pending?.submitted == true || (!linkingExisting && pending == nil)
+        return VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            Text(linkingExisting ? "Link an existing ticket" : "Link your ticket")
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            if model.ticketLookup != nil {
+                ticketLookupProgress
+            } else {
+                Text(submitted
+                     ? "After you submit in Chrome, enter the Access number to verify and link the ticket."
+                     : "Enter the Access number, or select the already open ticket with the VeraFlow toolbar button.")
+                    .foregroundStyle(.secondary)
+                TextField("Access number", text: $ticketAccessNumber, prompt: Text("Enter the full Access number"))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 350)
+                HStack {
+                    Button("Link Ticket") {
+                        Task { await model.startTicketLookup(accessNumber: ticketAccessNumber, submitted: submitted) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(ticketAccessNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if pending?.submitted != true {
+                        Button("Use Open Ticket") {
+                            linkingExistingRecordID = model.record?.id
+                            Task { await model.startTicketLookup(accessNumber: "") }
+                        }
+                    }
+                    if submitted && pending == nil && !model.isPendingDraft {
+                        Button("Link Later") {
+                            Task { await model.startTicketLookup(accessNumber: "", submitted: true, waitForNumber: true) }
+                        }
+                    }
+                }
+            }
+        }
+        .disabled(model.ticketExchange.locked || model.startingTicketLookup)
     }
 
     private func existingTicketDetails(_ ticket: ManagedExistingTicketReadback) -> some View {

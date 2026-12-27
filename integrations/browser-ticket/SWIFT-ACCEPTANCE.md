@@ -1,6 +1,6 @@
 # VeraFlow for Mac and Chrome acceptance checklist
 
-Use VeraFlow for Mac **0.2.7 (build 9)**, the **0.1.8** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
+Use VeraFlow for Mac **0.2.8 (build 10)**, the **0.1.9** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
 
 **Keep ticket submission manual.** **Apply to Ticket** fills the fictional ticket and reads the Sales Model back to VeraFlow. Click **Submit fixture** yourself only in the new-ticket exercise.
 
@@ -27,7 +27,7 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
   ```
 
 - [ ] With Node.js 24 and Google Chrome installed, run `node Chrome/native/start-swift-review.mjs`. Leave the terminal running. The launcher opens VeraFlow and a dedicated Chrome profile, and registers a private temporary copy of the signed helper.
-- [ ] For a new Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.8**.
+- [ ] For a new Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.9**.
 - [ ] In VeraFlow, open **Service Desk Chrome Fixture.vfa**. Use **Import Record…** for the U.S. case, or reopen that case from **Open cases** if it’s already imported. In Chrome, select the fictional ticket tab, click the VeraFlow toolbar icon, and keep its side panel open.
 - [ ] If the connection is already paired, wait for **Connected to VeraFlow for Mac**. To pair a fresh profile, use **Disconnect Chrome** in VeraFlow only if it still holds the previous profile’s pairing. Choose **Get Pairing Code**, enter the code in Chrome, and click **Pair VeraFlow for Mac**. Wait for **Paired with VeraFlow for Mac**, then **Connected to VeraFlow for Mac**.
 
@@ -43,26 +43,20 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
 - [ ] In VeraFlow, open or import the Canadian case and confirm **Offer Case to Chrome** is enabled after the reload. Select it, review the draft in Chrome, and click **Apply to Ticket** once. Check that the province field remains disabled, Chrome assigns **Taylor.Example**, and VeraFlow receives **Juniper C-28**. Save the Sales Model and reopen the case to verify it.
 - [ ] Confirm that **Submit** was left untouched. The ticket remains open for manual review.
 
-## Read an existing fictional ticket
+## New support case
 
-- [ ] Open `http://127.0.0.1:4176/service-access/fixture-us-0147` in isolated Chrome. Click the VeraFlow toolbar icon. Confirm **DEMO-TK-0147**, URL identifier **fixture-us-0147**, ticket status **Open**, and the two product rows **DEMO-0147 / Juniper J-42** and **DEMO-0148 / Cedar Q-19**. Each row shows its own detail status.
-- [ ] Choose **Save reviewed readback** to download the observation. Chrome rechecks the selected ticket before export. The observation keeps the official ticket number, URL identifier, and per-product evidence separate.
-- [ ] Open `http://127.0.0.1:4176/service-access/fixture-ca-0228` in the same tab. Confirm the U.S. details clear. Click the toolbar icon again and verify **DEMO-TK-0228**, URL identifier **fixture-ca-0228**, ticket status **Closed**, and **DEMO-CA-0228 / Juniper C-28**. Click **Refresh ticket** to read the selected ticket again.
+- [ ] Start with an unlinked saved case. Use serial **DEMO-0147** for the U.S. or **DEMO-CA-0228** for Canada. Review **Apply to Ticket** in Chrome and save the Sales Model in VeraFlow. Manually click **Submit fixture**. Use **DEMO-TK-7401** for the U.S. or **DEMO-TK-7402** for Canada.
+- [ ] In **Link your ticket**, choose **Link Later** and quit VeraFlow. Reopen the saved case and enter the full Access number. Choose **Link Ticket**. Chrome opens the fictional list. Select it with the VeraFlow toolbar button if the panel is not already connected.
+- [ ] Search for the full Access number in the list. Wait for **Exact match verified**, then open that result in the same tab. If Chrome requires a new authorization, click the VeraFlow toolbar button on that detail. The case links after the Access number, URL identifier, and recorded serial agree. The case title shows the official number and the VeraFlow reference stays visible.
+- [ ] To exercise interruption, choose **Cancel Lookup** before opening the result, then quit VeraFlow. Reopen the case. Its Access number is saved. Choose **Link Ticket** again and repeat the search. The fixture creates each of its two ticket numbers once per isolated Chrome profile.
+- [ ] Search for a partial or mistyped number and wait for the list to settle. No link should appear. Open a different detail while the lookup is active. The original case must stay unlinked.
 
-## Link a fictional ticket to a Record
+## Link an existing ticket
 
-- [ ] Open the saved U.S. fixture case in its support Workspace. Choose **Link Ticket…** and select a fresh U.S. readback. Verify the two product rows in the review sheet and choose **Link Ticket**.
-- [ ] Close and reopen the case. Its heading shows **DEMO-TK-0147**, and its VeraFlow reference remains visible. Choose **Open Ticket** and confirm the existing U.S. detail page opens in the isolated Review Chrome profile.
-- [ ] In a second fictional case with serial **DEMO-0147**, review the U.S. readback. **Link Ticket** reports that the ticket is already linked, and the second case stays unlinked. The Canadian readback is rejected for a case with the U.S. serial. A readback dated 24 hours ago or older is rejected.
-
-## Link a newly created fictional ticket
-
-- [ ] Start with an unlinked fictional case. For Canada, use serial **DEMO-CA-0228** and expect **DEMO-TK-7402**. For the U.S., use **DEMO-0147** and expect **DEMO-TK-7401**. Use a separate saved fictional case if an earlier exercise already linked the case.
-- [ ] Open or reload the fictional new-ticket page in Review Chrome and select it with the VeraFlow toolbar icon. Choose **Offer Case to Chrome** in the case, then **Apply to Ticket** in Chrome. Confirm the Sales Model and wait for **Ready to watch for the creation notice**. Review the form and manually click **Submit fixture** within two minutes. Confirm Chrome captures the **Created ticket** notice and the form stays open.
-- [ ] Choose **Open fictional ticket list** in the same tab. Search for the full ticket number and click the VeraFlow toolbar icon. Use **Verify list match** if you searched after opening the panel. Confirm **Exact match verified**. A partial search or a missing result cannot advance.
-- [ ] Open the exact result in the same tab and click the VeraFlow toolbar icon again. Check **New ticket verified**, including the separate URL identifier and matching serial. Choose **Save reviewed readback**.
-- [ ] In the original case, choose **Link Ticket…**, select the downloaded readback, and confirm the link. Verify the official number is prominent and the VeraFlow reference is visible. Close and reopen the case, then use **Open Ticket** and check it opens the verified detail in Review Chrome.
-- If Chrome misses the notice, check the fictional ticket list before trying anything else. The fixture creates each of its two ticket numbers once per Review Chrome profile. A missed notice in this preview leaves the case unlinked.
+- [ ] From the App home choose **Link Existing Ticket**. Enter **DEMO-TK-0228** and use the same search and detail verification as above. Confirm VeraFlow has imported **DEMO-CA-0228**, **Juniper C-28**, and the ticket's product row.
+- [ ] From a separate case, choose **Use Open Ticket**. Open `http://127.0.0.1:4176/service-access/fixture-us-0147` in Review Chrome. Click the VeraFlow toolbar button on that ticket to authorize the capture. Confirm **DEMO-TK-0147** and both product rows appear on the case. If that ticket was already linked during a previous review, use an isolated test library for the success case or use it to test conflict rejection.
+- [ ] Try to add a second link to the same ticket from another case. VeraFlow should report a conflict and leave the second case unlinked.
+- [ ] Quit and reopen VeraFlow. Choose **Open Ticket** on a linked case and verify that it opens the same ticket in your isolated Review Chrome profile. Choose **Synchronize Ticket** and verify that the refreshed details appear on the same case, with its reference and ticket link intact.
 
 ## Reconnect or troubleshoot
 
