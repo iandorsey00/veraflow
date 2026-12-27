@@ -465,27 +465,23 @@ async function main(app) {
       targetId: "fixture-native-ticket-v1",
       ticketNumber: "DEMO-TK-0228",
       issuedAt: Date.now(),
+      reuseTab: true,
     };
+    await panel.close();
     await broker.call("publishLookup", { lookup });
-    await ticket.goto(new URL("/ticket-list.html", fixtureURL).href);
-    await ticket.bringToFront();
-    await expect(panel.locator("#existing-title")).toHaveText(
-      "Verify new ticket",
+    await expect(ticket).toHaveURL(
+      new URL("/ticket-list.html", fixtureURL).href,
     );
     await ticket
       .getByRole("searchbox", { name: "Ticket number" })
       .fill(lookup.ticketNumber);
     await ticket.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(panel.locator("#existing-message")).toContainText(
-      "Exact match verified",
-    );
     await ticket
       .getByRole("link", { name: lookup.ticketNumber, exact: true })
       .click();
     await expect(
       ticket.locator("main[data-veraflow-existing-ticket]"),
     ).toBeVisible();
-    await worker.evaluate(() => globalThis.captureFixtureTab());
     await expect
       .poll(
         async () =>

@@ -286,6 +286,33 @@ try {
   ).toBeVisible();
   await expect.poll(() => bridge.received?.pathId).toBe("fixture-ca-0228");
 
+  // Closing the side panel must not cancel an Access-number lookup. Open the
+  // exact row before a background poll has had a chance to verify its result.
+  bridge.lookup = null;
+  await ticket.goto(profile.url);
+  await expect(panel.locator("#connection")).toContainText(
+    "Connected to the fictional ticket fixture",
+  );
+  bridge.disconnectPanel();
+  bridge.holdListPoll = true;
+  bridge.received = null;
+  bridge.lookup = lookup(randomUUID(), originalNumber, undefined, true);
+  await expect(ticket).toHaveURL(origin + "/ticket-list.html");
+  await expect.poll(() => bridge.readyRequestID).toBe(bridge.lookup.requestId);
+  await expect
+    .poll(() =>
+      ticket.evaluate(() => Boolean(globalThis.veraflowTicketResultListener)),
+    )
+    .toBe(true);
+  await searchFor(originalNumber);
+  await ticket.getByRole("link", { name: originalNumber, exact: true }).click();
+  await expect.poll(() => bridge.received?.pathId).toBe(originalPath);
+  assert.equal(bridge.received.lookup.list.ticketNumber, originalNumber);
+  bridge.holdListPoll = false;
+  bridge.lookup = null;
+  await panel.reload();
+  await expect(panel.locator("#existing-number")).toHaveText(originalNumber);
+
   bridge.lookup = null;
   await ticket.goto(profile.url);
   await importPortableDraft(portableDraft);
@@ -382,25 +409,28 @@ async function installChromeHarness(panel, ticket) {
   const tab = { id: 1, active: true, windowId: 1, status: "complete" };
   const id = "fictional-extension";
   const panelURL = origin + "/fixture-sidepanel.html";
-  const portMessage = event();
+  let portMessage;
+  let portDisconnect;
   const session = {};
   let documentId = randomUUID();
   let operationPort;
 
-  await panel.exposeFunction("fixtureConnectPanel", () =>
+  await panel.exposeFunction("fixtureConnectPanel", () => {
+    portMessage = event();
+    portDisconnect = event();
     worker.onConnect.fire({
       name: "veraflow-ticket-panel",
       sender: { id, url: panelURL },
       onMessage: portMessage,
-      onDisconnect: event(),
+      onDisconnect: portDisconnect,
       postMessage: (message) =>
         void panel
           .evaluate((data) => globalThis.receiveFixturePort(data), message)
           .catch((error) => {
             if (!panel.isClosed()) throw error;
           }),
-    }),
-  );
+    });
+  });
   await panel.exposeFunction("fixturePanelMessage", (message) => {
     portMessage.fire(message);
   });
@@ -582,7 +612,17 @@ async function installChromeHarness(panel, ticket) {
               },
             )
           : undefined;
-        return [{ documentId: current, result }];
+        return [
+          {
+            documentId: current,
+            result:
+              bridge.holdListPoll &&
+              args?.length === 4 &&
+              args[0] === origin + "/ticket-list.html"
+                ? null
+                : result,
+          },
+        ];
       },
     },
   };
@@ -625,6 +665,7 @@ async function installChromeHarness(panel, ticket) {
     }),
   );
   await panel.goto(panelURL);
+  bridge.disconnectPanel = () => portDisconnect.fire();
   bridge.bind = async () => {
     await ticket.bringToFront();
     await scope.captureFixtureTab();

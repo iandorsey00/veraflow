@@ -36,6 +36,8 @@ const panels = new Set();
 const running = new Map();
 const bindingChanges = new Map();
 const fixtureReconnect = nativeEnabled && profile.kind === "fixture";
+const reviewLookup = {};
+const listRequests = new Map();
 
 let pollingNative = false;
 let pairingNative = false;
@@ -50,17 +52,34 @@ function nativeContext(armed, draft, operationId) {
 }
 
 async function pollNative() {
-  if (!nativeEnabled || !panels.size || pollingNative || pairingNative) return;
+  if (
+    !nativeEnabled ||
+    (!panels.size && !fixtureReconnect) ||
+    pollingNative ||
+    pairingNative
+  )
+    return;
   pollingNative = true;
   const generation = pairingGeneration;
   try {
+    const preferred = fixtureReconnect
+      ? await stored(nativeWindowKey)
+      : undefined;
+    const openPanels = [...panels];
+    if (
+      preferred !== undefined &&
+      !openPanels.some((panel) => panel.windowId === preferred)
+    ) {
+      reviewLookup.windowId = preferred;
+      openPanels.push(reviewLookup);
+    }
     const eligible = (
       await Promise.all(
-        [...panels].map(async (panel) => {
+        openPanels.map(async (panel) => {
           const form = await active(panel);
           return {
             panel,
-            binding: panel.fileMode ? null : form,
+            binding: panel === reviewLookup || panel.fileMode ? null : form,
             lookup:
               form ??
               (await active(panel, "list")) ??
@@ -69,15 +88,16 @@ async function pollNative() {
         }),
       )
     ).filter(({ binding, lookup }) => binding || lookup);
-    const preferred = fixtureReconnect
-      ? await stored(nativeWindowKey)
-      : undefined;
     const selected =
       preferred === undefined
         ? eligible.length === 1
           ? eligible[0]
           : undefined
         : eligible.find(({ panel }) => panel.windowId === preferred);
+    if (!selected && !panels.size) {
+      closeNative();
+      return;
+    }
     const initialized = await initializeNative();
     if (pairingNative || generation !== pairingGeneration) return;
     if (!initialized) {
@@ -166,7 +186,7 @@ async function stored(key) {
 }
 function send(panel, message) {
   try {
-    if (!panel.closed) panel.port.postMessage(message);
+    if (!panel.closed) panel.port?.postMessage(message);
   } catch {
     // The port can close between the state check and delivery.
   }
@@ -212,11 +232,11 @@ async function captureTab(tabId, windowId, resume = false) {
     try {
       const target = { tabId, frameIds: [0] };
       const [entry] = await chrome.scripting.executeScript(
-        list
+        list || (pathId && fixtureReconnect)
           ? {
               target,
               func: (url) => location.href === url && window === window.top,
-              args: [creationListURL],
+              args: [tab.url],
             }
           : pathId
             ? {
@@ -439,12 +459,14 @@ async function processLookup(panel, binding, rawRequest) {
   }
   if (view === "form") return;
   if (view === "list") {
+    listRequests.set(binding.tabId, { request, binding });
     const match =
       request.ticketNumber && !request.pathId
         ? await targeted(binding, readTicketCreationList, [
             creationListURL,
             request.ticketNumber,
             profile.existingTicketPath,
+            request.requestId,
           ]).catch(() => null)
         : null;
     if (!(await current())) return;
@@ -463,7 +485,7 @@ async function processLookup(panel, binding, rawRequest) {
       message: match
         ? `Exact match verified for ${match.ticketNumber}. Open the result in this tab.`
         : request.ticketNumber && !request.pathId
-          ? `Search for ${request.ticketNumber}. VeraFlow will continue when one exact result appears.`
+          ? `Search for ${request.ticketNumber}, then open the single exact result in this tab.`
           : "Open the ticket detail in this tab.",
     });
     return;
@@ -477,8 +499,9 @@ async function processLookup(panel, binding, rawRequest) {
   ) {
     send(panel, {
       type: "lookup-state",
-      message:
-        "This detail was not selected by the lookup. Return to the list and open the verified result.",
+      message: request.pathId
+        ? "This detail was not selected by the lookup. Open the linked ticket."
+        : `This detail was not selected by the lookup. Return to the list in this tab, search for ${request.ticketNumber}, and open the exact result.`,
     });
     return;
   }
@@ -500,6 +523,7 @@ async function processLookup(panel, binding, rawRequest) {
     return;
   }
   if (!request.ticketNumber && !(binding.capturedAt >= request.issuedAt)) {
+    if (panel === reviewLookup) return;
     const { requestId } = request;
     const { documentId } = binding;
     const { ticketNumber } = observed;
@@ -797,6 +821,48 @@ async function operate(panel, armed, action) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (
+    fixtureReconnect &&
+    sender.id === chrome.runtime.id &&
+    sender.frameId === 0 &&
+    sender.url === creationListURL &&
+    message?.type === "verified_ticket_result_click"
+  ) {
+    const pending = listRequests.get(sender.tab?.id);
+    if (
+      !pending ||
+      pending.binding.documentId !== sender.documentId ||
+      pending.request.requestId !== message.requestId
+    )
+      return false;
+    const { binding, request } = pending;
+    void changeBinding(binding.windowId, async () => {
+      if (
+        listRequests.get(binding.tabId)?.request.requestId !==
+          request.requestId ||
+        Date.now() - request.issuedAt >= ticketLookupLifetimeMs ||
+        (await active(binding, "list"))?.documentId !== binding.documentId
+      )
+        return null;
+      const match = await targeted(binding, readTicketCreationList, [
+        creationListURL,
+        request.ticketNumber,
+        profile.existingTicketPath,
+      ]);
+      if (!match || match.pathId !== message.pathId) return null;
+      const key = lookupKey(binding.tabId);
+      const prior = await stored(key);
+      await storage.set({
+        [key]: {
+          requestId: request.requestId,
+          list: { ...match, observedAt: Date.now() },
+          tabReady: prior?.requestId === request.requestId && prior.tabReady,
+        },
+      });
+      return match.pathId;
+    }).then(respond, () => respond(null));
+    return true;
+  }
+  if (
     sender.id !== chrome.runtime.id ||
     sender.frameId !== 0 ||
     sender.url !== profile.url ||
@@ -976,7 +1042,8 @@ chrome.runtime.onConnect.addListener((port) => {
     panel.closed = true;
     panels.delete(panel);
     disarm(panel);
-    if (!panels.size && nativeEnabled) closeNative();
+    if (!panels.size && nativeEnabled && !fixtureReconnect) closeNative();
+    else wakeNative();
   });
 });
 
@@ -986,10 +1053,12 @@ async function forgetTab(
   retainFixture = false,
   navigationURL,
 ) {
+  listRequests.delete(tabId);
   for (const panel of panels) {
     if (panel.armed?.binding.tabId === tabId) disarm(panel);
   }
   if (
+    (!retainFixture || navigationURL) &&
     navigationURL !== creationListURL &&
     !existingTicketId(profile, navigationURL)
   )
@@ -1018,6 +1087,14 @@ async function resumeFixture(tabId, windowId) {
   if (binding?.tabId !== tabId || binding.documentId) return false;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (tab?.status !== "complete" || !tab.active) return false;
+  if (
+    tab.url !== profile.url &&
+    tab.url !== creationListURL &&
+    !existingTicketId(profile, tab.url)
+  ) {
+    await forgetTab(tabId, windowId);
+    return false;
+  }
   await captureTab(tabId, windowId, true);
   return true;
 }
@@ -1034,8 +1111,9 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     void changeBinding(tab.windowId, async () => {
       const retain =
         fixtureReconnect &&
-        (url === profile.url || url === creationListURL || !!pathId);
+        (!url || url === profile.url || url === creationListURL || !!pathId);
       await forgetTab(tabId, tab.windowId, retain, url);
+      if (retain) await resumeFixture(tabId, tab.windowId);
     }).catch(() => {});
   }
   if (fixtureReconnect && change.status === "complete") {
