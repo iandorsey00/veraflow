@@ -301,6 +301,7 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
     targetId: readback.targetId,
     issuedAt: Date.now() - 2000,
     ticketNumber: created.ticketNumber,
+    reuseTab: true,
   };
   const manual = {
     ...created,
@@ -320,7 +321,16 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
   });
   assert.ok(manualLink.content, manualLink.error);
   const savedManual = JSON.parse(manualLink.content);
-  assert.deepEqual(savedManual.ticketLink.readback, manual);
+  const { reuseTab, ...savedRequest } = lookup;
+  assert.equal(reuseTab, true);
+  assert.deepEqual(
+    savedManual.ticketLink.readback,
+    {
+      ...manual,
+      lookup: { ...manual.lookup, request: savedRequest },
+    },
+    "The link keeps evidence while omitting the live tab-handoff flag",
+  );
   const invalidLookups = [
     { ...manual.lookup, list: undefined },
     {

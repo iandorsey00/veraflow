@@ -12,6 +12,7 @@ struct ManagedTicketLookupRequest: Codable, Equatable, Sendable {
     let issuedAt: UInt64
     let ticketNumber: String?
     let pathId: String?
+    var reuseTab: Bool? = nil
 }
 
 struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable, Sendable {

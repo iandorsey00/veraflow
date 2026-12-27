@@ -413,6 +413,36 @@ struct ManagedTicketExchangeTests {
         #expect(opened?.lastPathComponent == path)
     }
 
+    @Test func lookupReusesAnAcknowledgedTabAndOpensChromeOnlyAsFallback() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
+        let appPath = try #require(environment["VERAFLOW_MACOS_APP"])
+        let source = try fixture(at: appPath)
+        func engine() throws -> FormEngine { try FormEngine(engineURL: URL(fileURLWithPath: enginePath)) }
+        for ready in [true, false] {
+            let suite = "managed-ticket-tab-\(UUID().uuidString)"
+            let preferences = try #require(UserDefaults(suiteName: suite))
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+            defer {
+                preferences.removePersistentDomain(forName: suite)
+                try? FileManager.default.removeItem(at: directory)
+            }
+            let transport = TestTicketTransport(lookupTabReady: ready)
+            let store = ManagedAppStore(directory: directory, engine: try engine())
+            let model = ManagedAppsModel(store: store, preferences: preferences, makeEngine: engine,
+                                         ticketTransport: transport)
+            try model.install(source)
+            model.createRecord(in: "outbound")
+            var opened: [URL] = []
+            await model.startTicketLookup(accessNumber: "DEMO-TK-0147") { opened.append($0) }
+            #expect(model.ticketLookup?.request.reuseTab == true)
+            #expect(model.record?.pendingTicket?.accessNumber == "DEMO-TK-0147")
+            #expect(opened == (ready ? [] : [ManagedExistingTicketBrowser.fixtureListURL]))
+            await model.cancelTicketLookup()
+            #expect(model.record?.pendingTicket?.accessNumber == "DEMO-TK-0147")
+        }
+    }
+
     private func fixture(at path: String) throws -> String {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         var package = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -451,18 +481,25 @@ struct ManagedTicketExchangeTests {
 private actor TestTicketTransport: TicketBridgeTransport {
     private var draft: TicketBridgeDraft?
     private var observation: TicketBridgeObservation?
+    private var lookup: ManagedTicketLookupRequest?
+    private let lookupTabReady: Bool
+
+    init(lookupTabReady: Bool = false) { self.lookupTabReady = lookupTabReady }
 
     func status() async throws -> TicketBridgeView {
         TicketBridgeView(paired: true, connected: true, requestID: draft?.binding.requestID,
-                         observation: observation, status: observation == nil ? "available" : "received")
+                         observation: observation, status: observation == nil ? "available" : "received",
+                         lookup: lookup, lookupTabReady: lookup != nil && lookupTabReady)
     }
 
     func pair() async throws -> String { "123456abcdef" }
     func publish(_ draft: TicketBridgeDraft) async throws { self.draft = draft; observation = nil }
+    func publishLookup(_ lookup: ManagedTicketLookupRequest) async throws { self.lookup = lookup }
     func revoke(_ requestID: String) async throws {
         if draft?.binding.requestID == requestID { draft = nil; observation = nil }
+        if lookup?.requestId == requestID { lookup = nil }
     }
-    func unpair() async throws { draft = nil; observation = nil }
+    func unpair() async throws { draft = nil; observation = nil; lookup = nil }
     func offered() -> TicketBridgeDraft? { draft }
 
     func respond(with model: String, matching: Bool) {

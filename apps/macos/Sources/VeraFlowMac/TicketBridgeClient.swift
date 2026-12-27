@@ -52,9 +52,10 @@ struct TicketBridgeView: Codable, Equatable, Sendable {
     let status: String
     var lookup: ManagedTicketLookupRequest? = nil
     var linkedReadback: ManagedExistingTicketReadback? = nil
+    var lookupTabReady: Bool? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case paired, connected, requestID = "requestId", observation, status, lookup, linkedReadback
+        case paired, connected, requestID = "requestId", observation, status, lookup, linkedReadback, lookupTabReady
     }
 }
 

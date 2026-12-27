@@ -83,6 +83,8 @@ pub struct Lookup {
     pub ticket_number: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reuse_tab: Option<bool>,
 }
 
 impl Lookup {
@@ -93,6 +95,7 @@ impl Lookup {
             && self.issued_at <= now_ms()
             && now_ms().saturating_sub(self.issued_at) < 600_000
             && self.ticket_number.as_deref().is_none_or(access_number)
+            && (self.reuse_tab != Some(true) || self.ticket_number.is_some())
             && self
                 .path_id
                 .as_deref()
@@ -302,6 +305,11 @@ pub enum Command {
         document: String,
         readback: Box<serde_json::Value>,
     },
+    AcknowledgeLookupTab {
+        credential: String,
+        document: String,
+        request_id: String,
+    },
     Stop {
         credential: String,
         request_id: String,
@@ -319,6 +327,7 @@ impl Command {
             | Self::Check { credential, .. }
             | Self::Return { credential, .. }
             | Self::ReturnLookup { credential, .. }
+            | Self::AcknowledgeLookupTab { credential, .. }
             | Self::Stop { credential, .. } => Some(credential),
         }
     }
@@ -363,6 +372,7 @@ pub struct View {
     pub observation: Option<Observation>,
     pub lookup: Option<Lookup>,
     pub linked_readback: Option<serde_json::Value>,
+    pub lookup_tab_ready: bool,
     pub status: &'static str,
 }
 

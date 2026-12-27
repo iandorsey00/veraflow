@@ -56,12 +56,17 @@ async function pollNative() {
   try {
     const eligible = (
       await Promise.all(
-        [...panels].map(async (panel) => ({
-          panel,
-          binding: panel.fileMode ? null : await active(panel),
-          lookup:
-            (await active(panel, "list")) ?? (await active(panel, "detail")),
-        })),
+        [...panels].map(async (panel) => {
+          const form = await active(panel);
+          return {
+            panel,
+            binding: panel.fileMode ? null : form,
+            lookup:
+              form ??
+              (await active(panel, "list")) ??
+              (await active(panel, "detail")),
+          };
+        }),
       )
     ).filter(({ binding, lookup }) => binding || lookup);
     const preferred = fixtureReconnect
@@ -93,8 +98,11 @@ async function pollNative() {
         status === "bind_ticket_tab" &&
         panel === selected?.panel &&
         selected.lookup
-      )
-        status = "lookup_idle";
+      ) {
+        if (selected.lookup.creationList || selected.lookup.existingTicket)
+          status = "lookup_idle";
+        else if (panel.fileMode) status = "native_file_mode";
+      }
       if (
         ["connected", "draft_available", "bind_ticket_tab"].includes(status) &&
         panel !== selected?.panel
@@ -371,11 +379,65 @@ async function processLookup(panel, binding, rawRequest) {
     now - request.issuedAt >= ticketLookupLifetimeMs
   )
     return;
-  const view = binding.creationList ? "list" : "detail";
+  const view = binding.creationList
+    ? "list"
+    : binding.existingTicket
+      ? "detail"
+      : "form";
   const current = async () =>
     (await active(panel, view))?.documentId === binding.documentId;
   if (!(await current())) return;
   const key = lookupKey(binding.tabId);
+  const storedLookup = await stored(key);
+  const prior =
+    storedLookup?.requestId === request.requestId ? storedLookup : null;
+  if (request.reuseTab && fixtureReconnect && !prior?.tabReady) {
+    const destination = request.pathId
+      ? new URL(profile.existingTicketPath + request.pathId, profile.url).href
+      : creationListURL;
+    if (!destination || !(await current())) return;
+    const sourceURL =
+      binding.existingTicket?.url ?? binding.creationList ?? profile.url;
+    const navigate = destination !== sourceURL;
+    if (navigate) {
+      const scheduled = await targeted(
+        binding,
+        (source, target) => {
+          if (
+            window !== window.top ||
+            location.href !== source ||
+            new URL(target).origin !== location.origin
+          )
+            return false;
+          setTimeout(() => {
+            if (location.href === source) location.assign(target);
+          }, 0);
+          return true;
+        },
+        [sourceURL, destination],
+      ).catch(() => false);
+      if (!scheduled) return;
+    }
+    const answer = await nativeCall({
+      type: "acknowledgeLookupTab",
+      requestId: request.requestId,
+      document: binding.documentId,
+    });
+    if (answer.status === "lookup_tab_ready") {
+      await storage.set({
+        [key]: {
+          requestId: request.requestId,
+          list: prior?.list,
+          tabReady: true,
+        },
+      });
+      await chrome.windows
+        .update(binding.windowId, { focused: true })
+        .catch(() => {});
+    }
+    if (navigate || !(await current())) return;
+  }
+  if (view === "form") return;
   if (view === "list") {
     const match =
       request.ticketNumber && !request.pathId
@@ -387,7 +449,15 @@ async function processLookup(panel, binding, rawRequest) {
         : null;
     if (!(await current())) return;
     const list = match ? { ...match, observedAt: Date.now() } : null;
-    await storage.set({ [key]: { requestId: request.requestId, list } });
+    const route = await stored(key);
+    await storage.set({
+      [key]: {
+        requestId: request.requestId,
+        list,
+        tabReady:
+          route?.requestId === request.requestId && route.tabReady === true,
+      },
+    });
     send(panel, {
       type: "lookup-state",
       message: match
@@ -399,8 +469,7 @@ async function processLookup(panel, binding, rawRequest) {
     return;
   }
 
-  const prior = await stored(key);
-  const list = prior?.requestId === request.requestId ? prior.list : undefined;
+  const list = prior?.list;
   const { url, pathId } = binding.existingTicket;
   if (
     (request.pathId && request.pathId !== pathId) ||

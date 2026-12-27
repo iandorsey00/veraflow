@@ -378,6 +378,8 @@ export function reviewNativeExistingTicket(
     throw Error("existingTicketMismatch");
   if (!makeDetailId) return { ticketReadback: readback };
 
+  // Browser navigation is part of the live handoff, not part of the saved link.
+  if (readback.lookup) delete readback.lookup.request.reuseTab;
   const ticketLink = validateExistingTicketLink({
     readback,
     detailIds: readback.details.map(({ serial }) => ({

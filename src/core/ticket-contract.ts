@@ -121,6 +121,7 @@ export type TicketLookupRequest = {
   issuedAt: number;
   ticketNumber?: string;
   pathId?: string;
+  reuseTab?: boolean;
 };
 
 type TicketLookupEvidence = {
@@ -145,6 +146,7 @@ export function validateTicketLookupRequest(
     "issuedAt",
     "ticketNumber",
     "pathId",
+    "reuseTab",
   ]);
   if (
     !id(request.requestId) ||
@@ -154,7 +156,10 @@ export function validateTicketLookupRequest(
     (request.ticketNumber !== undefined &&
       !validAccessNumber(request.ticketNumber)) ||
     (request.pathId !== undefined &&
-      (!validPathId(request.pathId) || !request.ticketNumber))
+      (!validPathId(request.pathId) || !request.ticketNumber)) ||
+    (request.reuseTab !== undefined &&
+      (typeof request.reuseTab !== "boolean" ||
+        (request.reuseTab && !request.ticketNumber)))
   )
     throw Error(error);
   return request as TicketLookupRequest;
@@ -311,6 +316,7 @@ export type ExistingTicketLink = {
 export function validateExistingTicketLink(value: unknown): ExistingTicketLink {
   const link = exchangeObject(value, error, ["readback", "detailIds"]);
   const readback = validateExistingTicketReadback(link.readback);
+  if (readback.lookup?.request.reuseTab !== undefined) throw Error(error);
   const serials = new Set(readback.details.map(({ serial }) => serial));
   const ids = new Set<string>();
   if (!Array.isArray(link.detailIds) || link.detailIds.length !== serials.size)

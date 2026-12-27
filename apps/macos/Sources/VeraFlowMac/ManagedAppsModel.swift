@@ -543,18 +543,36 @@ final class ManagedAppsModel: ObservableObject {
                 requestId: UUID().uuidString.lowercased(), caseId: expected.id, targetId: profile.target,
                 issuedAt: UInt64(Date().timeIntervalSince1970 * 1000),
                 ticketNumber: syncTicket?.ticketNumber ?? (number.isEmpty ? nil : number),
-                pathId: syncTicket?.pathId
+                pathId: syncTicket?.pathId,
+                reuseTab: syncTicket != nil || !number.isEmpty ? true : nil
             )
             try await ticketTransport.publishLookup(request)
             ticketLookup = TicketLookup(request: request, appID: app.id, workspaceID: workspaceID, expected: expected, intent: intent)
-            if intent == .synchronize {
-                try openLinkedTicket(using: openInBrowser)
-            } else if request.ticketNumber != nil {
-                try openInBrowser(ManagedExistingTicketBrowser.fixtureListURL)
+            if request.reuseTab == true {
+                let handled = await waitForReviewTab(request, transport: ticketTransport)
+                guard !Task.isCancelled, ticketLookup?.request == request, !handled else { return }
+                if intent == .synchronize {
+                    try openLinkedTicket(using: openInBrowser)
+                } else {
+                    try openInBrowser(ManagedExistingTicketBrowser.fixtureListURL)
+                }
             }
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    private func waitForReviewTab(_ request: ManagedTicketLookupRequest, transport: any TicketBridgeTransport) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(2))
+        while !Task.isCancelled, clock.now < deadline, ticketLookup?.request == request {
+            if let view = try? await transport.status(), view.lookup == request,
+               view.lookupTabReady == true || view.linkedReadback != nil {
+                return true
+            }
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return false }
+        }
+        return false
     }
 
     func cancelTicketLookup() async {

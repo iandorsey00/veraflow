@@ -71,8 +71,16 @@ struct LookupOffer {
     request: Lookup,
     document: Option<(String, Instant)>,
     readback: Option<serde_json::Value>,
+    tab_ready: bool,
 }
 
+impl LookupOffer {
+    fn on_document(&self, document: &str) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|(id, seen)| id == document && seen.elapsed() < POLL_LIFETIME)
+    }
+}
 impl State {
     fn prune(&mut self) {
         if self
@@ -191,6 +199,24 @@ impl State {
                 _ => status("connected"),
             };
         }
+        if let Command::AcknowledgeLookupTab {
+            document,
+            request_id,
+            ..
+        } = &command
+        {
+            let Some(offer) = &mut self.lookup else {
+                return status("stale_request");
+            };
+            if offer.request.request_id != *request_id
+                || offer.request.reuse_tab != Some(true)
+                || !offer.on_document(document)
+            {
+                return status("stale_operation");
+            }
+            offer.tab_ready = true;
+            return status("lookup_tab_ready");
+        }
         if let Command::ReturnLookup {
             document, readback, ..
         } = command
@@ -198,12 +224,7 @@ impl State {
             let Some(offer) = &mut self.lookup else {
                 return status("stale_request");
             };
-            if !offer
-                .document
-                .as_ref()
-                .is_some_and(|(id, seen)| id == &document && seen.elapsed() < POLL_LIFETIME)
-                || !offer.request.matches(&readback)
-            {
+            if !offer.on_document(&document) || !offer.request.matches(&readback) {
                 return status("stale_operation");
             }
             if offer
@@ -341,6 +362,7 @@ impl Broker {
                 .lookup
                 .as_ref()
                 .and_then(|offer| offer.readback.clone()),
+            lookup_tab_ready: state.lookup.as_ref().is_some_and(|offer| offer.tab_ready),
             status: match offer {
                 None => "idle",
                 Some(offer) if offer.candidate.is_some() => "received",
@@ -367,6 +389,7 @@ impl Broker {
             request,
             document: None,
             readback: None,
+            tab_ready: false,
         });
         Ok(())
     }
@@ -512,12 +535,13 @@ mod tests {
         state.offer = None;
         let request = json!({
             "requestId": REQUEST, "caseId": binding["caseId"], "targetId": FIXTURE_TARGET,
-            "issuedAt": now_ms(), "ticketNumber": "DEMO-TK-7401"
+            "issuedAt": now_ms(), "ticketNumber": "DEMO-TK-7401", "reuseTab": true
         });
         state.lookup = Some(LookupOffer {
             request: serde_json::from_value(request.clone()).unwrap(),
             document: None,
             readback: None,
+            tab_ready: false,
         });
         let poll = |document| {
             json!({
@@ -545,6 +569,25 @@ mod tests {
             process(&mut state, poll(OTHER_DOCUMENT)).status,
             "lookup_available"
         );
+        let acknowledge = |document, request| {
+            json!({
+                "type": "acknowledgeLookupTab", "document": document, "requestId": request
+            })
+        };
+        assert_eq!(
+            process(&mut state, acknowledge(DOCUMENT, REQUEST)).status,
+            "stale_operation"
+        );
+        assert_eq!(
+            process(&mut state, acknowledge(OTHER_DOCUMENT, OPERATION)).status,
+            "stale_operation"
+        );
+        assert!(!state.lookup.as_ref().unwrap().tab_ready);
+        assert_eq!(
+            process(&mut state, acknowledge(OTHER_DOCUMENT, REQUEST)).status,
+            "lookup_tab_ready"
+        );
+        assert!(state.lookup.as_ref().unwrap().tab_ready);
         assert_eq!(
             process(&mut state, send(DOCUMENT, readback.clone())).status,
             "stale_operation"

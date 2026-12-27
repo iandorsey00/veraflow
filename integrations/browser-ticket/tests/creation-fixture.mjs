@@ -62,13 +62,14 @@ try {
     page.on("pageerror", (error) => pageErrors.push(error.message));
   const bridge = await installChromeHarness(panel, ticket);
   const { bind } = bridge;
-  const lookup = (caseId, ticketNumber, pathId) => ({
+  const lookup = (caseId, ticketNumber, pathId, reuseTab) => ({
     requestId: randomUUID(),
     caseId,
     ticketNumber,
     pathId,
     targetId: profile.id,
     issuedAt: Date.now(),
+    reuseTab,
   });
   const search = ticket.getByRole("searchbox", { name: "Ticket number" });
   const searchFor = async (number) => {
@@ -160,7 +161,7 @@ try {
       ticket.getByRole("link", { name: number, exact: true }),
     ).toBeVisible();
 
-    bridge.lookup = lookup(caseId, number);
+    bridge.lookup = lookup(caseId, number, undefined, usa ? undefined : true);
     bridge.received = null;
     if (usa) {
       await ticket.goto(`${origin}/service-access/${pathId}`);
@@ -172,6 +173,9 @@ try {
       ).toBeVisible();
       await expect(message).toContainText(`Search for ${number}`);
     } else {
+      await expect
+        .poll(() => bridge.readyRequestID)
+        .toBe(bridge.lookup.requestId);
       await expect(message).toContainText("Exact match verified");
     }
     await searchFor(number + "0");
@@ -265,9 +269,15 @@ try {
     ["DEMO-0147", "DEMO-0148"],
   );
 
-  bridge.lookup = lookup(randomUUID(), "DEMO-TK-0228");
+  bridge.lookup = null;
+  await ticket.goto(profile.url);
+  await expect(panel.locator("#connection")).toContainText(
+    "Connected to the fictional ticket fixture",
+  );
+  bridge.lookup = lookup(randomUUID(), "DEMO-TK-0228", undefined, true);
   bridge.received = null;
-  await ticket.goto(origin + "/ticket-list.html");
+  await expect(ticket).toHaveURL(origin + "/ticket-list.html");
+  await expect.poll(() => bridge.readyRequestID).toBe(bridge.lookup.requestId);
   await searchFor("DEMO-TK-0228");
   await expect(message).toContainText("Exact match verified");
   await ticket.getByRole("link", { name: "DEMO-TK-0228", exact: true }).click();
@@ -356,7 +366,13 @@ async function installChromeHarness(panel, ticket) {
       fire: (...args) => listeners.map((listener) => listener(...args)),
     };
   };
-  const bridge = { draft: null, sale: null, lookup: null, received: null };
+  const bridge = {
+    draft: null,
+    sale: null,
+    lookup: null,
+    received: null,
+    readyRequestID: null,
+  };
   const worker = {
     onConnect: event(),
     onMessage: event(),
@@ -485,6 +501,14 @@ async function installChromeHarness(panel, ticket) {
                 reply.status = command.document
                   ? "connected"
                   : "bind_ticket_tab";
+            } else if (
+              command.type === "acknowledgeLookupTab" &&
+              command.document === document &&
+              command.requestId === bridge.lookup?.requestId &&
+              bridge.lookup.reuseTab
+            ) {
+              bridge.readyRequestID = command.requestId;
+              reply.status = "lookup_tab_ready";
             } else if (["claim", "check"].includes(command.type)) {
               reply.status = "claimed";
             } else if (command.type === "return") {
@@ -506,6 +530,7 @@ async function installChromeHarness(panel, ticket) {
       },
     },
     permissions: { contains: async () => true },
+    windows: { update: async () => {} },
     action: { onClicked: event() },
     tabs: {
       get: async () => ({ ...tab, url: ticket.url() }),
