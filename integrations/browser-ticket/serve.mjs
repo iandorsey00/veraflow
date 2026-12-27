@@ -8,6 +8,16 @@ export function serveFixture(folder) {
     ["/ticket.html", ["ticket.html", "text/html"]],
     ["/ticket.css", ["ticket.css", "text/css"]],
     ["/ticket.js", ["ticket.js", "text/javascript"]],
+    ["/ticket-list.html", ["ticket-list.html", "text/html"]],
+    ["/creation-fixture.js", ["creation-fixture.js", "text/javascript"]],
+    [
+      "/service-access/fixture-created-k6p8d",
+      ["created-ticket.html", "text/html"],
+    ],
+    [
+      "/service-access/fixture-created-v3m2q",
+      ["created-ticket.html", "text/html"],
+    ],
     ["/service-access/fixture-us-0147", ["existing-us.html", "text/html"]],
     ["/service-access/fixture-ca-0228", ["existing-ca.html", "text/html"]],
   ]);

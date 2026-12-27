@@ -100,13 +100,24 @@ function showExistingTicket(result) {
   byId("existing-save").hidden = !snapshot;
   byId("existing-save").disabled = false;
   byId("existing-ticket").hidden = !existingTicket;
+  byId("existing-title").textContent = result?.list
+    ? "Verify new ticket"
+    : snapshot?.creation
+      ? "New ticket verified"
+      : "Existing ticket";
+  byId("existing-refresh").textContent = result?.list
+    ? "Verify list match"
+    : "Refresh ticket";
   byId("existing-summary").hidden = !snapshot;
   byId("existing-message").textContent = snapshot
     ? result.needsReview
       ? "The ticket changed since your review. Check these details before saving."
-      : "Read from the selected fictional ticket."
+      : snapshot.creation
+        ? "Success notice, exact list result and ticket detail verified. Save the readback and choose Link Ticket in the original VeraFlow case."
+        : "Read from the selected fictional ticket."
     : existingTicket
-      ? "Couldn’t verify the ticket details. Check the ticket and refresh."
+      ? (result.message ??
+        "Couldn’t verify the ticket details. Check the ticket and refresh.")
       : "";
   byId("existing-number").textContent = snapshot?.ticketNumber ?? "";
   byId("existing-path-id").textContent = snapshot?.pathId ?? "";
@@ -124,6 +135,10 @@ function showExistingTicket(result) {
     },
   );
   table.tBodies[0].replaceChildren(...rows);
+}
+function showCreation(message) {
+  byId("creation-message").textContent = message ?? "";
+  byId("creation-message").hidden = !message;
 }
 function updateControls() {
   draftFile.disabled = !connected || !!busy;
@@ -467,6 +482,7 @@ function onMessage(message) {
   switch (message.type) {
     case "state":
       showExistingTicket(message.existingTicket);
+      showCreation(message.creationMessage);
       connected = message.connected;
       connectedDraft = false;
       auth.checked = false;
@@ -482,6 +498,9 @@ function onMessage(message) {
             ? "Connected to the fictional ticket fixture."
             : "Connected to the approved test ticket."
           : "Open the configured test ticket and click the extension toolbar icon in that tab.";
+      break;
+    case "creation-state":
+      showCreation(message.message);
       break;
     case "status":
       armed = message.armed === true;

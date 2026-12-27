@@ -47,7 +47,9 @@ export function saveExistingTicketReadback(snapshot) {
   const reviewed = validateExistingTicketReadback(snapshot);
   downloadJSON(
     JSON.stringify(reviewed, null, 2) + "\n",
-    "veraflow-existing-ticket-readback.json",
+    reviewed.creation
+      ? `veraflow-created-ticket-${reviewed.ticketNumber.replace(/[^a-z0-9-]/giu, "-")}.json`
+      : "veraflow-existing-ticket-readback.json",
   );
 }
 

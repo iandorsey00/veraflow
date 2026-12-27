@@ -3,6 +3,7 @@
   "kind": "fixture",
   "url": "http://127.0.0.1:4176/ticket.html",
   "existingTicketPath": "/service-access/",
+  "creationListPath": "/ticket-list.html",
   "existingTicketLabels": {
     "ticketNumber": "Ticket ID",
     "status": "Status",

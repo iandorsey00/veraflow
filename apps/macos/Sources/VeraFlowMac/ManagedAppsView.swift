@@ -54,7 +54,8 @@ struct ManagedAppsView: View {
         }
         .sheet(item: $model.existingTicketReview) { review in
             VStack(alignment: .leading, spacing: 16) {
-                Text("Link Existing Ticket").font(.title2.weight(.semibold))
+                Text(review.readback.creation == nil ? "Link Existing Ticket" : "Link Newly Created Ticket")
+                    .font(.title2.weight(.semibold))
                 Text("Link \(review.readback.ticketNumber) to \(review.expected.reference ?? review.expected.title)?")
                 ScrollView { existingTicketDetails(review.readback) }
                     .frame(maxHeight: 240)
@@ -428,7 +429,7 @@ struct ManagedAppsView: View {
                         ManagedTicketCard(exchange: model.ticketExchange, saved: model.canExportRecord,
                                           offer: model.offerTicketDraft, confirm: model.confirmTicketModel)
                     }
-                    Button("Link Existing Ticket…") { model.chooseExistingTicketReadback() }
+                    Button("Link Ticket…") { model.chooseExistingTicketReadback() }
                         .disabled(!model.canLinkExistingTicket)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

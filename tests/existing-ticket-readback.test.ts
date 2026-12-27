@@ -207,4 +207,91 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
     records: [savedAgain],
   });
   assert.deepEqual(JSON.parse(upgraded.migratedRecords[0]).ticketLink, link);
+
+  const created = {
+    ...readback,
+    observationId: randomUUID(),
+    observedAt: Date.now(),
+    pathId: "fixture-created-k6p8d",
+    ticketNumber: "DEMO-TK-7401",
+  };
+  const evidence = {
+    binding: {
+      caseId: JSON.parse(record).id,
+      detailId: randomUUID(),
+      requestId: randomUUID(),
+      targetId: created.targetId,
+      serial: "DEMO-0147",
+      issuedAt: created.observedAt - 3000,
+    },
+    operationId: randomUUID(),
+    notice: {
+      ticketNumber: created.ticketNumber,
+      observedAt: created.observedAt - 2000,
+    },
+    list: {
+      ticketNumber: created.ticketNumber,
+      pathId: created.pathId,
+      observedAt: created.observedAt - 1000,
+    },
+  };
+  const createdReadback = { ...created, creation: evidence };
+  const newPayload = { ...payload, readback: JSON.stringify(createdReadback) };
+  assert.deepEqual(
+    send("review-existing-ticket", newPayload).ticketReadback,
+    createdReadback,
+  );
+  for (const readbackWithoutValidProof of [
+    created,
+    { ...createdReadback, creation: { ...evidence, notice: undefined } },
+    { ...createdReadback, creation: { ...evidence, list: undefined } },
+    { ...createdReadback, pathId: "fixture-created-v3m2q" },
+    {
+      ...createdReadback,
+      creation: {
+        ...evidence,
+        list: { ...evidence.list, ticketNumber: "DEMO-TK-74010" },
+      },
+    },
+    {
+      ...createdReadback,
+      creation: {
+        ...evidence,
+        notice: {
+          ...evidence.notice,
+          observedAt: evidence.binding.issuedAt - 1,
+        },
+      },
+    },
+  ]) {
+    assert.ok(
+      send("link-existing-ticket", {
+        ...newPayload,
+        readback: JSON.stringify(readbackWithoutValidProof),
+      }).error,
+    );
+  }
+  const other = { ...JSON.parse(record), id: randomUUID() };
+  assert.ok(
+    send("link-existing-ticket", {
+      ...newPayload,
+      record: JSON.stringify(other),
+    }).error,
+  );
+  const newLinked = send("link-existing-ticket", newPayload).content;
+  assert.deepEqual(JSON.parse(newLinked).ticketLink.readback, createdReadback);
+  assert.ok(
+    send("link-existing-ticket", { ...newPayload, record: newLinked }).error,
+  );
+  assert.equal(
+    bridge()("open-linked-ticket", { app, record: newLinked }).ticketURL,
+    "http://127.0.0.1:4176/service-access/fixture-created-k6p8d",
+  );
+  assert.ok(
+    bridge()("open-app-record", {
+      app,
+      workspace,
+      record: JSON.stringify({ ...JSON.parse(newLinked), id: other.id }),
+    }).error,
+  );
 });

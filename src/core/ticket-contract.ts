@@ -2,6 +2,8 @@ import { exchangeObject, readExchangeJSON } from "./exchange-json";
 
 export const ticketFileLimit = 128 * 1024;
 export const ticketLifetimeMs = 24 * 60 * 60 * 1000;
+export const ticketCreationWatchMs = 2 * 60 * 1000;
+export const ticketCreationReviewMs = 15 * 60 * 1000;
 export const ticketTextKeys = [
   "customerName",
   "customerPhone",
@@ -107,6 +109,14 @@ export type ExistingTicketReadback = {
   status: string;
   assignee: string;
   details: { serial: string; salesModel?: string; status: string }[];
+  creation?: TicketCreationEvidence;
+};
+
+export type TicketCreationEvidence = {
+  binding: TicketBinding;
+  operationId: string;
+  notice: { ticketNumber: string; observedAt: number };
+  list: { ticketNumber: string; pathId: string; observedAt: number };
 };
 
 const unknownFieldValue =
@@ -131,6 +141,7 @@ export function validateExistingTicketReadback(
     "status",
     "assignee",
     "details",
+    "creation",
   ]);
   const boundedText = (value: unknown) =>
     validTicketText(value, 128) && value === value.trim();
@@ -165,6 +176,40 @@ export function validateExistingTicketReadback(
     )
       throw Error(error);
     serials.add(detail.serial);
+  }
+  if (readback.creation !== undefined) {
+    const evidence = exchangeObject(readback.creation, error, [
+      "binding",
+      "operationId",
+      "notice",
+      "list",
+    ]);
+    const binding = readTicketBinding(evidence.binding);
+    const notice = exchangeObject(evidence.notice, error, [
+      "ticketNumber",
+      "observedAt",
+    ]);
+    const list = exchangeObject(evidence.list, error, [
+      "ticketNumber",
+      "pathId",
+      "observedAt",
+    ]);
+    if (
+      !id(evidence.operationId) ||
+      binding.targetId !== readback.targetId ||
+      !serials.has(binding.serial) ||
+      notice.ticketNumber !== readback.ticketNumber ||
+      list.ticketNumber !== readback.ticketNumber ||
+      list.pathId !== readback.pathId ||
+      !timestamp(notice.observedAt) ||
+      !timestamp(list.observedAt) ||
+      notice.observedAt < binding.issuedAt ||
+      notice.observedAt - binding.issuedAt >= ticketLifetimeMs ||
+      list.observedAt < notice.observedAt ||
+      readback.observedAt < list.observedAt ||
+      readback.observedAt - notice.observedAt >= ticketCreationReviewMs
+    )
+      throw Error(error);
   }
   return readback as ExistingTicketReadback;
 }

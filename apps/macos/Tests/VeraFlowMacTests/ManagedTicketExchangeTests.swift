@@ -248,6 +248,49 @@ struct ManagedTicketExchangeTests {
         #expect(reopened.record?.ticketLink == nil)
         let records = try #require(reloaded.apps.first?.records)
         #expect(records.filter { $0.ticketLink != nil }.map(\.id) == [original.id])
+
+        let candidate = try #require(reopened.record)
+        let time = Int(Date().timeIntervalSince1970 * 1000)
+        let number = "DEMO-TK-7401"
+        let path = "fixture-created-k6p8d"
+        var created = try #require(JSONSerialization.jsonObject(with: Data(ticket.utf8)) as? [String: Any])
+        created["observationId"] = UUID().uuidString.lowercased()
+        created["observedAt"] = time
+        created["ticketNumber"] = number
+        created["pathId"] = path
+        func packet() throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: created), as: UTF8.self)
+        }
+        #expect(throws: (any Error).self) { try reopened.reviewExistingTicket(packet()) }
+        created["creation"] = [
+            "binding": [
+                "caseId": candidate.id, "detailId": UUID().uuidString.lowercased(),
+                "requestId": UUID().uuidString.lowercased(), "targetId": TicketBridgeBinding.fixtureTarget,
+                "serial": "DEMO-0147", "issuedAt": time - 3000,
+            ],
+            "operationId": UUID().uuidString.lowercased(),
+            "notice": ["ticketNumber": number, "observedAt": time - 2000],
+            "list": ["ticketNumber": number, "pathId": path, "observedAt": time - 1000],
+        ] as [String: Any]
+        let createdReadback = try packet()
+        try create(reopened)
+        #expect(throws: (any Error).self) { try reopened.reviewExistingTicket(createdReadback) }
+        reopened.openRecord(candidate, in: "outbound")
+        try reopened.reviewExistingTicket(createdReadback)
+        let createdReview = try #require(reopened.existingTicketReview)
+        #expect(createdReview.readback.creation?.binding.caseID == candidate.id)
+        try reopened.confirmExistingTicket(createdReview)
+        let createdStore = ManagedAppStore(directory: directory, engine: try engine())
+        let createdModel = ManagedAppsModel(store: createdStore, preferences: preferences, makeEngine: engine, ticketTransport: nil)
+        let savedCreated = try #require(createdStore.apps.first?.records.first { $0.id == candidate.id })
+        createdModel.openRecord(savedCreated, in: "outbound")
+        #expect(createdModel.record?.title == number)
+        #expect(createdModel.record?.reference == candidate.reference)
+        #expect(createdModel.record?.ticketLink?.readback.creation == createdReview.readback.creation)
+        let upgradedArchive = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("store.json"))) as? [String: Any])
+        #expect(upgradedArchive["version"] as? Int == 5)
+        try createdModel.openLinkedTicket { opened = $0 }
+        #expect(opened?.absoluteString == "http://127.0.0.1:4176/service-access/\(path)")
     }
 
     private func fixture(at path: String) throws -> String {

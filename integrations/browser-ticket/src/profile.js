@@ -38,6 +38,10 @@ if (
         "salesModel",
         "detailStatus",
       ].every((key) => label(profile.existingTicketLabels?.[key])))) ||
+  (profile.creationListPath !== undefined &&
+    (!fixture ||
+      !profile.existingTicketPath ||
+      profile.creationListPath !== "/ticket-list.html")) ||
   !label(profile.dialogTitle) ||
   !Array.isArray(profile.identity) ||
   !profile.identity.length ||

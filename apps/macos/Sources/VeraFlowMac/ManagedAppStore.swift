@@ -557,11 +557,10 @@ final class ManagedAppStore: ObservableObject {
             var entries = previous.archive.apps
             result = try change(&entries, &allocator)
             if entries != previous.archive.apps || forceRotation {
-                // Older runtimes do not retain ticket claims when writing the archive.
-                let hasTicketLinks = entries.contains { app in
-                    app.records.contains { $0.ticketLink != nil }
-                }
-                let version = previous.archive.version == 4 || hasTicketLinks ? 4 : 3
+                // Older runtimes must stop before rewriting claims or creation evidence they cannot retain.
+                let linkVersion = entries.lazy.flatMap(\.records).compactMap(\.ticketLink)
+                    .map { $0.readback.creation == nil ? 4 : 5 }.max() ?? 3
+                let version = max(previous.archive.version, linkVersion)
                 try writeArchive(Archive(version: version, apps: entries, allocator: allocator, generation: UUID()), in: directory)
             }
             updated = entries
@@ -582,7 +581,7 @@ final class ManagedAppStore: ObservableObject {
         do {
             let fileInfo = try Self.checkPrivateFile(descriptor)
             let archive = try JSONDecoder().decode(Archive.self, from: handle.readToEnd() ?? Data())
-            guard [1, 2, 3, 4].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
+            guard (1...5).contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
                 throw ManagedAppStoreError.unreadable
             }
             var ticketClaims = Set<String>()
@@ -601,6 +600,11 @@ final class ManagedAppStore: ObservableObject {
                     guard saved.id == record.id, saved.reference == record.reference,
                           saved.ticketLink == record.ticketLink else { throw ManagedAppStoreError.unreadable }
                     if let link = record.ticketLink {
+                        if let creation = link.readback.creation {
+                            guard archive.version >= 5, creation.binding.caseID == record.id else {
+                                throw ManagedAppStoreError.unreadable
+                            }
+                        }
                         for key in link.claimKeys where !ticketClaims.insert(key).inserted {
                             throw ManagedAppStoreError.unreadable
                         }

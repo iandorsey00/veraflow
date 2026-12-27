@@ -440,7 +440,7 @@ final class ManagedAppsModel: ObservableObject {
     func chooseExistingTicketReadback() {
         guard canLinkExistingTicket else { return }
         let panel = NSOpenPanel()
-        panel.title = String(localized: "Review Existing Ticket")
+        panel.title = String(localized: "Review Ticket Link")
         panel.message = String(localized: "Choose the readback saved in the VeraFlow Chrome panel for this case.")
         panel.allowedContentTypes = [.json]
         panel.canChooseDirectories = false
@@ -475,7 +475,7 @@ final class ManagedAppsModel: ObservableObject {
                                                    expected: review.expected, readback: review.readbackText)
         let snapshot = try Self.open(app.source, linked.portable, review.workspaceID, using: engine)
         activate(snapshot, engine: engine, entry: linked, workspaceID: review.workspaceID)
-        notice = String(localized: "Existing ticket linked.")
+        notice = String(localized: "Ticket linked.")
     }
 
     func openLinkedTicket(using open: (URL) throws -> Void = ManagedExistingTicketBrowser.open) throws {

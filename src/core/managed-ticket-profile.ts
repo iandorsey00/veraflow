@@ -13,15 +13,21 @@ const fixtureTickets = new Map([
   ["fixture-us-0147", "DEMO-TK-0147"],
   ["fixture-ca-0228", "DEMO-TK-0228"],
 ]);
+const createdFixtureTickets = new Map([
+  ["fixture-created-k6p8d", "DEMO-TK-7401"],
+  ["fixture-created-v3m2q", "DEMO-TK-7402"],
+]);
 
 export function existingTicketFixtureURL({
   targetId,
   pathId,
   ticketNumber,
+  creation,
 }: ExistingTicketReadback) {
   if (
     targetId !== ticketFixtureTarget ||
-    fixtureTickets.get(pathId) !== ticketNumber
+    (creation ? createdFixtureTickets : fixtureTickets).get(pathId) !==
+      ticketNumber
   )
     throw Error("existingTicketMismatch");
   return `http://127.0.0.1:4176/service-access/${pathId}`;

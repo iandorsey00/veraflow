@@ -7,6 +7,7 @@
   </head>
   <body>
     <main>
+      <div id="ticket-notices" aria-live="polite"></div>
       <form role="dialog" aria-label="New support request" id="ticket">
         <h1>New support request</h1>
         <p>
@@ -16,7 +17,9 @@
         <div id="controls"></div>
         <button type="submit">Submit fixture</button>
       </form>
+      <p><a href="/ticket-list.html">Open fictional ticket list</a></p>
     </main>
     <script src="ticket.js"></script>
+    <script src="creation-fixture.js"></script>
   </body>
 </html>

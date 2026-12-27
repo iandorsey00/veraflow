@@ -668,6 +668,8 @@ export function readAppRecord(
   if (ticketLink) {
     existingTicketFixtureURL(ticketLink.readback);
     if (
+      (ticketLink.readback.creation &&
+        ticketLink.readback.creation.binding.caseId !== id) ||
       !app.experience?.workspaces.some(
         (workspace) =>
           workspace.ticketProfile?.target === ticketLink.readback.targetId &&

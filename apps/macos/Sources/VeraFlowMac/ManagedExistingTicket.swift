@@ -1,6 +1,24 @@
 import Foundation
 
 struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable {
+    struct Creation: Codable, Equatable {
+        struct Notice: Codable, Equatable {
+            let ticketNumber: String
+            let observedAt: UInt64
+        }
+
+        struct ListMatch: Codable, Equatable {
+            let ticketNumber: String
+            let pathId: String
+            let observedAt: UInt64
+        }
+
+        let binding: TicketBridgeBinding
+        let operationId: String
+        let notice: Notice
+        let list: ListMatch
+    }
+
     struct Detail: Codable, Equatable, Identifiable {
         let serial: String
         let salesModel: String?
@@ -19,6 +37,7 @@ struct ManagedExistingTicketReadback: Codable, Equatable, Identifiable {
     let status: String
     let assignee: String
     let details: [Detail]
+    let creation: Creation?
 
     var id: String { observationId }
 }

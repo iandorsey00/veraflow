@@ -341,6 +341,9 @@ export function reviewNativeExistingTicket(
     readback.targetId !== profile.target ||
     !serial ||
     !readback.details.some((detail) => detail.serial === serial) ||
+    (readback.creation &&
+      (readback.creation.binding.caseId !== record.id ||
+        readback.creation.binding.serial !== serial)) ||
     (officialNumber && officialNumber !== readback.ticketNumber)
   )
     throw Error("existingTicketMismatch");

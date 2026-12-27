@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fictional ticket detail</title>
+    <link rel="stylesheet" href="/ticket.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Fictional ticket detail</h1>
+      <p id="missing-ticket">This fictional ticket has not been created.</p>
+      <header data-ticket-header hidden>
+        <div><span>Ticket ID</span><span id="detail-ticket-number"></span></div>
+        <div><span>Status</span><span>Open</span></div>
+        <div><span>Assigned to</span><span id="detail-assignee"></span></div>
+      </header>
+      <table data-ticket-details="1" hidden>
+        <thead>
+          <tr>
+            <th>Serial number</th>
+            <th>Sales Model</th>
+            <th>Detail status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td id="detail-serial"></td>
+            <td id="detail-model"></td>
+            <td>Under review</td>
+          </tr>
+        </tbody>
+      </table>
+      <p><a href="/ticket-list.html">Return to fictional ticket list</a></p>
+    </main>
+    <script src="/creation-fixture.js"></script>
+  </body>
+</html>
