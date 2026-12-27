@@ -415,7 +415,9 @@ async function main(app) {
       panel.locator("#existing-products tbody tr:last-child td"),
     ).toHaveText(["DEMO-0148", "Cedar Q-19", "Awaiting details"]);
     await expect(apply).toHaveCount(0);
-    await expect(panel.locator("#native-connection")).toBeHidden();
+    await expect(panel.locator("#native-status")).toContainText(
+      "Connected to VeraFlow for Mac",
+    );
 
     await ticket
       .locator("[data-ticket-details] tbody tr:first-child td:nth-child(2)")

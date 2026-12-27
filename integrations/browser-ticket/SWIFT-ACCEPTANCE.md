@@ -1,6 +1,6 @@
 # VeraFlow for Mac and Chrome acceptance checklist
 
-Use VeraFlow for Mac **0.2.8 (build 10)**, the **0.1.9** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
+Use VeraFlow for Mac **0.2.8 (build 10)**, the **0.1.9 or later** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
 
 **Keep ticket submission manual.** **Apply to Ticket** fills the fictional ticket and reads the Sales Model back to VeraFlow. Click **Submit fixture** yourself only in the new-ticket exercise.
 
@@ -27,7 +27,7 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
   ```
 
 - [ ] With Node.js 24 and Google Chrome installed, run `node Chrome/native/start-swift-review.mjs`. Leave the terminal running. The launcher opens VeraFlow and a dedicated Chrome profile, and registers a private temporary copy of the signed helper.
-- [ ] For a new Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.9**.
+- [ ] For a new Chrome profile, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select `Chrome/Extension` from this bundle. Check that **VeraFlow Ticket Exchange (Native Dev)** shows version **0.1.9 or later**.
 - [ ] In VeraFlow, open **Service Desk Chrome Fixture.vfa**. Use **Import Record…** for the U.S. case, or reopen that case from **Open cases** if it’s already imported. In Chrome, select the fictional ticket tab, click the VeraFlow toolbar icon, and keep its side panel open.
 - [ ] If the connection is already paired, wait for **Connected to VeraFlow for Mac**. To pair a fresh profile, use **Disconnect Chrome** in VeraFlow only if it still holds the previous profile’s pairing. Choose **Get Pairing Code**, enter the code in Chrome, and click **Pair VeraFlow for Mac**. Wait for **Paired with VeraFlow for Mac**, then **Connected to VeraFlow for Mac**.
 
@@ -60,6 +60,7 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
 
 ## Reconnect or troubleshoot
 
+- If the case is waiting for a verified ticket and Chrome is displaying the correct detail, check the Chrome extension version and the side panel's VeraFlow for Mac connection status. Version **0.1.10** displays the connection status on the detail page and can synchronize while a portable draft is open in the same panel.
 - If **Offer Case to Chrome** is gray while VeraFlow shows **Disconnect Chrome**, you’re still paired. Reload the selected fictional ticket tab and wait for **Connected to VeraFlow for Mac**. If the connection still doesn’t return, click the VeraFlow toolbar icon on that tab. Use the toolbar icon to select a newly opened ticket tab.
 - If the panel says another ticket window was selected, click the toolbar icon on the ticket you want. If you imported a draft file, use **Use connected drafts** to switch back to VeraFlow’s live connection.
 - If Chrome shows **Connected to VeraFlow for Mac** and the button remains gray, open the imported fixture case rather than a new blank case. Its form header shows **Saved on this Mac** once VeraFlow has persisted the record.

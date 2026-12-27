@@ -59,10 +59,8 @@ async function pollNative() {
         [...panels].map(async (panel) => ({
           panel,
           binding: panel.fileMode ? null : await active(panel),
-          lookup: panel.fileMode
-            ? null
-            : ((await active(panel, "list")) ??
-              (await active(panel, "detail"))),
+          lookup:
+            (await active(panel, "list")) ?? (await active(panel, "detail")),
         })),
       )
     ).filter(({ binding, lookup }) => binding || lookup);
@@ -92,6 +90,12 @@ async function pollNative() {
     for (const panel of panels) {
       let status = response.status;
       if (
+        status === "bind_ticket_tab" &&
+        panel === selected?.panel &&
+        selected.lookup
+      )
+        status = "lookup_idle";
+      if (
         ["connected", "draft_available", "bind_ticket_tab"].includes(status) &&
         panel !== selected?.panel
       ) {
@@ -111,14 +115,14 @@ async function pollNative() {
       for (const panel of panels) if (panel.armed?.native) disarm(panel);
       return;
     }
-    if (!selected || selected.panel.closed || selected.panel.fileMode) return;
+    if (!selected || selected.panel.closed) return;
     if (selected.lookup && response.status === "lookup_available") {
       await changeBinding(selected.panel.windowId, () =>
         processLookup(selected.panel, selected.lookup, response.lookup),
       );
       return;
     }
-    if (!selected.binding) return;
+    if (!selected.binding || selected.panel.fileMode) return;
     const { panel, binding } = selected;
     if (running.has(binding.tabId)) return;
     if (response.status !== "draft_available") {
@@ -451,11 +455,26 @@ async function processLookup(panel, binding, rawRequest) {
     document: binding.documentId,
     readback,
   });
-  if (answer.status === "received")
+  if (answer.status === "received") {
     send(panel, {
       type: "lookup-state",
       message: `${readback.ticketNumber} verified and sent to VeraFlow.`,
     });
+  } else if (
+    isNativeTransportFailure(answer.status) ||
+    answer.status === "pairing_required"
+  ) {
+    send(panel, { type: "native-state", status: answer.status });
+  } else if (
+    answer.status === "stale_request" ||
+    answer.status === "stale_operation"
+  ) {
+    send(panel, {
+      type: "lookup-state",
+      message:
+        "VeraFlow could not accept this readback. Keep this ticket open and check the lookup in VeraFlow.",
+    });
+  }
 }
 
 function disarm(panel) {
@@ -759,10 +778,14 @@ async function onPanelMessage(panel, message) {
   if (message.type === "native-probe" && nativeEnabled) {
     const result = await checkNativeConnection();
     if (result.status === "native_probe_reachable") {
-      if (panel.fileMode) {
+      if (panel.fileMode && (await active(panel))) {
         result.diagnostic =
           "Choose Use connected drafts to leave file exchange.";
-      } else if (!(await active(panel))) {
+      } else if (
+        !(await active(panel)) &&
+        !(await active(panel, "list")) &&
+        !(await active(panel, "detail"))
+      ) {
         result.diagnostic =
           "Select the fictional ticket tab and click its VeraFlow toolbar icon to connect it.";
       } else {

@@ -76,6 +76,17 @@ try {
     await ticket.getByRole("button", { name: "Search", exact: true }).click();
   };
   const message = panel.locator("#existing-message");
+  const importPortableDraft = async (draft) => {
+    await panel.locator("#draft").setInputFiles({
+      name: "reviewed-draft.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(draft)),
+    });
+    await expect(panel.locator("#native-status")).toContainText(
+      "Choose Use connected drafts",
+    );
+  };
+  let portableDraft;
   for (const usa of [true, false]) {
     const serial = usa ? "DEMO-0147" : "DEMO-CA-0228";
     const number = usa ? "DEMO-TK-7401" : "DEMO-TK-7402";
@@ -110,6 +121,9 @@ try {
     bridge.sale = null;
     await ticket.goto(profile.url);
     await bind();
+    if (!usa)
+      await panel.getByRole("button", { name: "Use connected drafts" }).click();
+    await ticket.bringToFront();
     const apply = ticket.locator("[data-veraflow-ticket-apply]");
     await expect(apply).toBeVisible();
     await apply.click({ position: { x: 65, y: 49 } });
@@ -124,6 +138,7 @@ try {
       await ticket.evaluate(() => window.fixtureMetrics.trustedBlur),
       1,
     );
+    const offeredDraft = bridge.draft;
     bridge.draft = null;
     // Simulate the missing notification without changing the native form submission.
     await ticket.locator("#ticket-notices").evaluate((notice) => {
@@ -134,6 +149,12 @@ try {
       await ticket.evaluate(() => window.fixtureMetrics.submissions),
       1,
     );
+    if (usa) {
+      // Importing a portable draft leaves this panel in file-exchange mode.
+      // A later paired lookup must still be able to read the selected ticket.
+      portableDraft = offeredDraft;
+      await importPortableDraft(portableDraft);
+    }
 
     bridge.lookup = lookup(caseId, number);
     bridge.received = null;
@@ -250,6 +271,10 @@ try {
   await bind();
   await expect.poll(() => bridge.received?.pathId).toBe("fixture-ca-0228");
 
+  bridge.lookup = null;
+  await ticket.goto(profile.url);
+  await bind();
+  await importPortableDraft(portableDraft);
   bridge.lookup = lookup(existingCase, originalNumber, originalPath);
   bridge.received = null;
   await ticket.goto(origin + "/service-access/fixture-ca-0228");

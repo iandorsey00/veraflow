@@ -139,7 +139,7 @@ function showExistingTicket(result) {
 function updateControls() {
   draftFile.disabled = !connected || !!busy;
   byId("case").hidden = existingTicket || !draft;
-  byId("native-connection").hidden = existingTicket || !nativeEnabled;
+  byId("native-connection").hidden = !nativeEnabled;
   byId("file-fallback").hidden = existingTicket || !nativeEnabled;
   byId("file-draft-controls").hidden = existingTicket;
   byId("observed").hidden = existingTicket || !observation;
@@ -149,7 +149,7 @@ function updateControls() {
   byId("clear").hidden = nativeEnabled && !fileMode;
   auth.disabled = !connected || !draft || connectedDraft;
   byId("file-authorization").hidden = connectedDraft;
-  byId("native-use").hidden = !nativeEnabled || !fileMode;
+  byId("native-use").hidden = !nativeEnabled || !fileMode || existingTicket;
   byId("read").disabled = !armed || !!busy || !(connectedDraft || auth.checked);
   byId("save").hidden = !observation;
   for (const input of fields.querySelectorAll("input,textarea,select"))
@@ -445,6 +445,9 @@ function nativeStatus(status) {
       "Choose Use connected drafts to receive the case from VeraFlow.",
     native_other_ticket:
       "Another ticket window was selected. Click the VeraFlow toolbar icon in this ticket to select it.",
+    lookup_idle:
+      "Connected to VeraFlow for Mac. Start Link Ticket or Synchronize Ticket in the case.",
+    lookup_available: "VeraFlow for Mac is checking this ticket.",
     connected: "Connected to VeraFlow for Mac.",
     draft_available: "Reviewed draft received from VeraFlow for Mac.",
     desktop_unavailable:
