@@ -223,6 +223,8 @@ struct ManagedTicketExchangeTests {
         #expect(linked.id == original.id)
         #expect(linked.reference == original.reference)
         #expect(linked.title == "DEMO-TK-0147")
+        let archive = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("store.json"))) as? [String: Any])
+        #expect(archive["version"] as? Int == 4)
         #expect(details.map(\.serial) == ["DEMO-0147", "DEMO-0148"])
         #expect(Set(details.map(\.id)).count == 2)
 

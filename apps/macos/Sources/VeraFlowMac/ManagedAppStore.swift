@@ -557,7 +557,12 @@ final class ManagedAppStore: ObservableObject {
             var entries = previous.archive.apps
             result = try change(&entries, &allocator)
             if entries != previous.archive.apps || forceRotation {
-                try writeArchive(Archive(version: 3, apps: entries, allocator: allocator, generation: UUID()), in: directory)
+                // Older runtimes do not retain ticket claims when writing the archive.
+                let hasTicketLinks = entries.contains { app in
+                    app.records.contains { $0.ticketLink != nil }
+                }
+                let version = previous.archive.version == 4 || hasTicketLinks ? 4 : 3
+                try writeArchive(Archive(version: version, apps: entries, allocator: allocator, generation: UUID()), in: directory)
             }
             updated = entries
         }
@@ -577,7 +582,7 @@ final class ManagedAppStore: ObservableObject {
         do {
             let fileInfo = try Self.checkPrivateFile(descriptor)
             let archive = try JSONDecoder().decode(Archive.self, from: handle.readToEnd() ?? Data())
-            guard [1, 2, 3].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
+            guard [1, 2, 3, 4].contains(archive.version), Set(archive.apps.map(\.id)).count == archive.apps.count else {
                 throw ManagedAppStoreError.unreadable
             }
             var ticketClaims = Set<String>()
@@ -631,7 +636,7 @@ final class ManagedAppStore: ObservableObject {
     }
 
     private static func validateAllocator(_ archive: Archive) throws {
-        guard archive.version == 3 else {
+        guard archive.version >= 3 else {
             guard archive.allocator == nil, archive.generation == nil else { throw ManagedAppStoreError.unreadable }
             return
         }
