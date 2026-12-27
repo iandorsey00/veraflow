@@ -294,6 +294,7 @@ try {
     "Connected to the fictional ticket fixture",
   );
   bridge.disconnectPanel();
+  bridge.hideTabURL = true;
   bridge.holdListPoll = true;
   bridge.received = null;
   bridge.lookup = lookup(randomUUID(), originalNumber, undefined, true);
@@ -312,6 +313,7 @@ try {
   bridge.lookup = null;
   await panel.reload();
   await expect(panel.locator("#existing-number")).toHaveText(originalNumber);
+  bridge.hideTabURL = false;
 
   bridge.lookup = null;
   await ticket.goto(profile.url);
@@ -432,16 +434,18 @@ async function installChromeHarness(panel, ticket) {
     });
   });
   await panel.exposeFunction("fixturePanelMessage", (message) => {
-    portMessage.fire(message);
+    portMessage?.fire(message);
   });
   await panel.addInitScript(() => {
     chrome.windows = { getCurrent: async () => ({ id: 1 }) };
+    let connected;
     chrome.runtime = {
       getManifest: () => ({ permissions: ["nativeMessaging"] }),
       connect: () => {
-        void globalThis.fixtureConnectPanel();
+        connected = globalThis.fixtureConnectPanel();
         return {
-          postMessage: globalThis.fixturePanelMessage,
+          postMessage: (message) =>
+            void connected.then(() => globalThis.fixturePanelMessage(message)),
           onMessage: {
             addListener: (listener) => {
               globalThis.receiveFixturePort = listener;
@@ -563,7 +567,10 @@ async function installChromeHarness(panel, ticket) {
     windows: { update: async () => {} },
     action: { onClicked: event() },
     tabs: {
-      get: async () => ({ ...tab, url: ticket.url() }),
+      get: async () => ({
+        ...tab,
+        url: bridge.hideTabURL ? undefined : ticket.url(),
+      }),
       query: async () => [tab],
       connect: () => {
         operationPort = {
@@ -646,7 +653,14 @@ async function installChromeHarness(panel, ticket) {
     if (frame !== ticket.mainFrame()) return;
     documentId = randomUUID();
     tab.status = "loading";
-    worker.onUpdated.fire(tab.id, { status: "loading", url: frame.url() }, tab);
+    worker.onUpdated.fire(
+      tab.id,
+      {
+        status: "loading",
+        ...(bridge.hideTabURL ? {} : { url: frame.url() }),
+      },
+      tab,
+    );
   });
   ticket.on("load", () => {
     tab.status = "complete";

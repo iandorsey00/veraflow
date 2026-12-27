@@ -29,6 +29,13 @@ const lookupKey = (tabId) => `ticket-lookup-${tabId}`;
 const creationListURL =
   profile.creationListPath &&
   new URL(profile.creationListPath, profile.url).href;
+const existingTicketPrefix =
+  profile.existingTicketPath &&
+  new URL(profile.existingTicketPath, profile.url).href;
+const isFixtureURL = (url) =>
+  url === profile.url ||
+  url === creationListURL ||
+  Boolean(existingTicketId(profile, url));
 const isCreatedPath = (pathId) =>
   /^fixture-created-[a-z0-9]{5}$/u.test(pathId ?? "");
 const nativeWindowKey = "ticket-native-window";
@@ -124,7 +131,12 @@ async function pollNative() {
         else if (panel.fileMode) status = "native_file_mode";
       }
       if (
-        ["connected", "draft_available", "bind_ticket_tab"].includes(status) &&
+        [
+          "connected",
+          "draft_available",
+          "bind_ticket_tab",
+          "lookup_available",
+        ].includes(status) &&
         panel !== selected?.panel
       ) {
         status = panel.fileMode
@@ -147,6 +159,12 @@ async function pollNative() {
     if (selected.lookup && response.status === "lookup_available") {
       await changeBinding(selected.panel.windowId, () =>
         processLookup(selected.panel, selected.lookup, response.lookup),
+      ).catch(() =>
+        send(selected.panel, {
+          type: "lookup-state",
+          message:
+            "Chrome could not complete this lookup. Refresh this ticket tab and try the exact result again.",
+        }),
       );
       return;
     }
@@ -220,29 +238,48 @@ function changeBinding(windowId, action) {
 async function captureTab(tabId, windowId, resume = false) {
   const key = markerKey(windowId);
   const tab = await chrome.tabs.get(tabId).catch(() => null);
-  const pathId = existingTicketId(profile, tab?.url);
-  const list = creationListURL && tab?.url === creationListURL;
-  if (
-    !tab?.active ||
-    tab.windowId !== windowId ||
-    (tab.url !== profile.url && !pathId && !list)
-  ) {
+  if (!tab?.active || tab.windowId !== windowId) {
     if (!resume) await storage.remove(key);
   } else {
     try {
       const target = { tabId, frameIds: [0] };
+      let url = tab.url;
+      let probed;
+      if (fixtureReconnect && !url) {
+        // Chrome can omit tab URL metadata during a navigation. The existing
+        // activeTab grant still gates scripting, and only fixture URLs leave the page.
+        [probed] = await chrome.scripting.executeScript({
+          target,
+          func: (form, list, prefix) => {
+            if (window !== window.top) return null;
+            const href = location.href;
+            return href === form ||
+              href === list ||
+              (prefix &&
+                href.startsWith(prefix) &&
+                /^[a-z0-9][a-z0-9-]{0,79}$/u.test(href.slice(prefix.length)))
+              ? href
+              : null;
+          },
+          args: [profile.url, creationListURL, existingTicketPrefix],
+        });
+        url = probed?.result;
+      }
+      if (!url || !isFixtureURL(url)) throw Error("unavailable");
+      const pathId = existingTicketId(profile, url);
+      const list = url === creationListURL;
       const [entry] = await chrome.scripting.executeScript(
         list || (pathId && fixtureReconnect)
           ? {
               target,
               func: (url) => location.href === url && window === window.top,
-              args: [tab.url],
+              args: [url],
             }
           : pathId
             ? {
                 target,
                 func: readExistingTicket,
-                args: [tab.url, pathId, profile.existingTicketLabels],
+                args: [url, pathId, profile.existingTicketLabels],
               }
             : { target, files: ["page.js"] },
       );
@@ -252,10 +289,11 @@ async function captureTab(tabId, windowId, resume = false) {
         windowId,
         capturedAt: resume ? undefined : Date.now(),
       };
-      if (pathId) binding.existingTicket = { url: tab.url, pathId };
-      if (list) binding.creationList = tab.url;
+      if (pathId) binding.existingTicket = { url, pathId };
+      if (list) binding.creationList = url;
       if (
         !binding.documentId ||
+        (probed && probed.documentId !== binding.documentId) ||
         (pathId || list
           ? !entry.result
           : (await setup(binding, "probe"))?.status !== "available")
@@ -305,11 +343,19 @@ async function active(panel, view = "form") {
   )
     return;
   const tab = await chrome.tabs.get(binding.tabId).catch(() => null);
+  if (!tab?.active || tab.windowId !== binding.windowId) return;
+  const url =
+    binding.existingTicket?.url ?? binding.creationList ?? profile.url;
+  if (tab.url === url) return binding;
   if (
-    tab?.active &&
-    tab.url ===
-      (binding.existingTicket?.url ?? binding.creationList ?? profile.url) &&
-    tab.windowId === binding.windowId
+    fixtureReconnect &&
+    !tab.url &&
+    tab.status === "complete" &&
+    (await targeted(
+      binding,
+      (expected) => window === window.top && location.href === expected,
+      [url],
+    ).catch(() => false))
   )
     return binding;
 }
@@ -391,7 +437,17 @@ async function refresh(panel, exportId) {
 }
 
 async function processLookup(panel, binding, rawRequest) {
-  const request = validateTicketLookupRequest(rawRequest);
+  let request;
+  try {
+    request = validateTicketLookupRequest(rawRequest);
+  } catch {
+    send(panel, {
+      type: "lookup-state",
+      message:
+        "Chrome could not verify the lookup request from VeraFlow. Cancel the lookup and start it again from the case.",
+    });
+    return;
+  }
   const now = Date.now();
   if (
     request.targetId !== profile.id ||
@@ -447,7 +503,7 @@ async function processLookup(panel, binding, rawRequest) {
       await storage.set({
         [key]: {
           requestId: request.requestId,
-          list: prior?.list,
+          list: prior?.list ?? null,
           tabReady: true,
         },
       });
@@ -855,7 +911,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         [key]: {
           requestId: request.requestId,
           list: { ...match, observedAt: Date.now() },
-          tabReady: prior?.requestId === request.requestId && prior.tabReady,
+          tabReady:
+            prior?.requestId === request.requestId && prior.tabReady === true,
         },
       });
       return match.pathId;
@@ -1087,11 +1144,7 @@ async function resumeFixture(tabId, windowId) {
   if (binding?.tabId !== tabId || binding.documentId) return false;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (tab?.status !== "complete" || !tab.active) return false;
-  if (
-    tab.url !== profile.url &&
-    tab.url !== creationListURL &&
-    !existingTicketId(profile, tab.url)
-  ) {
+  if (tab.url && !isFixtureURL(tab.url)) {
     await forgetTab(tabId, windowId);
     return false;
   }
@@ -1106,12 +1159,9 @@ chrome.tabs.onRemoved.addListener((tabId, info) => {
 });
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   const url = change.url ?? tab.pendingUrl ?? tab.url;
-  const pathId = existingTicketId(profile, url);
   if (change.status === "loading" || change.url) {
     void changeBinding(tab.windowId, async () => {
-      const retain =
-        fixtureReconnect &&
-        (!url || url === profile.url || url === creationListURL || !!pathId);
+      const retain = fixtureReconnect && (!url || isFixtureURL(url));
       await forgetTab(tabId, tab.windowId, retain, url);
       if (retain) await resumeFixture(tabId, tab.windowId);
     }).catch(() => {});

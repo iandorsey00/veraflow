@@ -165,8 +165,11 @@ jobs:
         timeout-minutes: 6
         run: |
           npx playwright install chromium
-          node integrations/browser-ticket/tests/creation-fixture.mjs
           node integrations/browser-ticket/tests/swift-native-macos-acceptance.mjs 'apps/macos/.build/VeraFlow Swift.app'
+      - name: Rehearse fictional ticket creation and lookup recovery
+        if: "!cancelled() && github.ref_name == 'codex/managed-native-chrome'"
+        timeout-minutes: 4
+        run: node integrations/browser-ticket/tests/creation-fixture.mjs
       - name: Rehearse the Swift App through the bundled host
         if: github.ref_name == 'codex/managed-native-chrome'
         timeout-minutes: 4

@@ -1,8 +1,9 @@
 # VeraFlow Review acceptance
 
-Use **VeraFlow for Mac 0.2.12** and **Chrome extension 0.1.14** in your existing Review setup.
+Use **VeraFlow for Mac 0.2.12** and **Chrome extension 0.1.15** in your existing Review setup.
 
-1. Open your saved, unlinked fictional case. Enter `DEMO-TK-0147` under **Link your ticket** and click **Link Ticket**.
-2. Expect **This ticket is already linked to another VeraFlow Record** immediately in VeraFlow. The original case keeps its link.
+1. Select the fictional Review tab with the gray **V** beside Chrome’s address bar. In VeraFlow, open your saved, unlinked case and choose **Link Ticket** with Access number `DEMO-TK-0147`.
+2. On the fictional ticket list, open the exact result. If the list is filtered, search for the full Access number. Keep using that Chrome tab.
+3. Back in VeraFlow, expect **Linked Ticket** with `DEMO-TK-0147`, or the duplicate-link warning if another case already owns that ticket.
 
-For a ticket that is still unlinked, open its exact row in the Review list. A ticket already visible in the complete list can be opened directly. If VeraFlow opens a new Chrome tab, follow its prompt to select that tab once. Ticket submission stays manual.
+The same tab should stay connected from list to detail. Ticket submission stays manual.

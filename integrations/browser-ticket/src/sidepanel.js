@@ -515,6 +515,7 @@ function onMessage(message) {
     case "lookup-state":
       byId("existing-message").textContent = message.message;
       showLookupConfirmation(message.confirmation);
+      showNativeDiagnostic();
       break;
     case "status":
       armed = message.armed === true;
