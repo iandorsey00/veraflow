@@ -34,6 +34,7 @@ let pairingFeedback = "";
 let checkingNative = false;
 let existingTicket = false;
 let existingReadback;
+let lookupConfirmation;
 if (nativeEnabled) {
   byId("native-connection").hidden = false;
   byId("file-fallback").append(byId("file-draft-controls"), byId("save"));
@@ -68,7 +69,7 @@ const statusMessages = {
   readback_only:
     "Inspect the ticket, then use Read existing model to check it.",
   tab_changed:
-    "The active tab changed. Return to the test ticket and reconnect using the toolbar icon.",
+    "The active tab changed. Return to the selected ticket tab to resume.",
 };
 const showStatus = (code) => {
   byId("status").textContent =
@@ -94,6 +95,7 @@ function showResult(report, value, returned = false) {
     : "Compare the model with the ticket, then import the readback into the original VeraFlow case to confirm it.";
 }
 function showExistingTicket(result) {
+  showLookupConfirmation();
   existingTicket = Boolean(result);
   const snapshot = result?.snapshot;
   existingReadback = snapshot;
@@ -135,6 +137,10 @@ function showExistingTicket(result) {
     },
   );
   table.tBodies[0].replaceChildren(...rows);
+}
+function showLookupConfirmation(confirmation) {
+  lookupConfirmation = confirmation;
+  byId("confirm-ticket-lookup").hidden = !confirmation;
 }
 function updateControls() {
   draftFile.disabled = !connected || !!busy;
@@ -273,6 +279,14 @@ auth.addEventListener("change", () => {
 byId("read").onclick = () => send({ type: "readback" });
 byId("existing-refresh").onclick = () =>
   send({ type: "refresh-existing-ticket" });
+byId("confirm-ticket-lookup").onclick = (event) => {
+  if (!event.isTrusted) return;
+  if (
+    lookupConfirmation &&
+    send({ type: "confirm-ticket-lookup", ...lookupConfirmation })
+  )
+    showLookupConfirmation();
+};
 byId("existing-save").onclick = () => {
   if (
     existingReadback &&
@@ -458,6 +472,7 @@ function nativeStatus(status) {
     labels[status] ??
     pairingMessages[status] ??
     "Check the VeraFlow for Mac connection.";
+  if (status !== "lookup_available") showLookupConfirmation();
   if (pairingFeedback === "paired" && status === "pairing_required")
     pairingFeedback = "";
   updatePairing();
@@ -499,6 +514,7 @@ function onMessage(message) {
       break;
     case "lookup-state":
       byId("existing-message").textContent = message.message;
+      showLookupConfirmation(message.confirmation);
       break;
     case "status":
       armed = message.armed === true;

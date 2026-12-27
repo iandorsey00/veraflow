@@ -445,8 +445,6 @@ async function main(app) {
     await ticket.goto(
       new URL("/service-access/fixture-ca-0228", fixtureURL).href,
     );
-    await expect(panel.locator("#existing-ticket")).toBeHidden();
-    await worker.evaluate(() => globalThis.captureFixtureTab());
     await expect(panel.locator("#existing-number")).toHaveText("DEMO-TK-0228");
     await expect(panel.locator("#existing-path-id")).toHaveText(
       "fixture-ca-0228",
@@ -471,7 +469,9 @@ async function main(app) {
     await broker.call("publishLookup", { lookup });
     await ticket.goto(new URL("/ticket-list.html", fixtureURL).href);
     await ticket.bringToFront();
-    await worker.evaluate(() => globalThis.captureFixtureTab());
+    await expect(panel.locator("#existing-title")).toHaveText(
+      "Verify new ticket",
+    );
     await ticket
       .getByRole("searchbox", { name: "Ticket number" })
       .fill(lookup.ticketNumber);

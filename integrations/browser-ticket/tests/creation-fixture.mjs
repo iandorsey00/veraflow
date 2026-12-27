@@ -120,7 +120,7 @@ try {
     };
     bridge.sale = null;
     await ticket.goto(profile.url);
-    await bind();
+    if (usa) await bind();
     if (!usa)
       await panel.getByRole("button", { name: "Use connected drafts" }).click();
     await ticket.bringToFront();
@@ -149,6 +149,9 @@ try {
     await ticket.bringToFront();
     await ticket.getByRole("button", { name: "Submit fixture" }).click();
     await expect(ticket).toHaveURL(origin + "/ticket-list.html");
+    await expect(panel.locator("#existing-title")).toHaveText(
+      "Verify new ticket",
+    );
     await expect(ticket.locator("#ticket-list-notice")).toHaveText(
       `Created ticket ${number}.`,
     );
@@ -161,17 +164,14 @@ try {
     bridge.received = null;
     if (usa) {
       await ticket.goto(`${origin}/service-access/${pathId}`);
-      await bind();
       await expect(message).toContainText("Return to the list");
       assert.equal(bridge.received, null);
       await ticket.goto(origin + "/ticket-list.html");
       await expect(
         ticket.getByRole("link", { name: number, exact: true }),
       ).toBeVisible();
-      await bind();
       await expect(message).toContainText(`Search for ${number}`);
     } else {
-      await bind();
       await expect(message).toContainText("Exact match verified");
     }
     await searchFor(number + "0");
@@ -204,13 +204,11 @@ try {
       await expect(message).toContainText("Exact match verified");
       bridge.lookup = null;
       await ticket.goto(`${origin}/service-access/${pathId}`);
-      await bind();
       assert.equal(bridge.received, null);
       // A new attempt for the same saved Access number must verify the list again.
       bridge.lookup = lookup(caseId, number);
       await expect(message).toContainText("Return to the list");
       await ticket.goto(origin + "/ticket-list.html");
-      await bind();
       await searchFor(number);
       await expect(message).toContainText("Exact match verified");
     }
@@ -229,19 +227,16 @@ try {
         { times: 1 },
       );
       await ticket.goto(wrong);
-      await bind();
       await expect(message).toContainText(
         "The ticket identity could not be verified",
       );
       assert.equal(bridge.received, null);
       await ticket.goto(origin + "/ticket-list.html");
-      await bind();
       await searchFor(number);
       await expect(message).toContainText("Exact match verified");
     }
     await ticket.getByRole("link", { name: number, exact: true }).click();
     await expect(ticket.locator("#detail-ticket-number")).toHaveText(number);
-    await bind();
     await expect.poll(() => bridge.received?.ticketNumber).toBe(number);
     assert.equal(bridge.received.pathId, pathId);
     assert.equal(bridge.received.lookup.request.caseId, caseId);
@@ -259,7 +254,9 @@ try {
   bridge.lookup = lookup(existingCase);
   bridge.received = null;
   await ticket.goto(`${origin}/service-access/${originalPath}`);
-  await bind();
+  await expect(message).toContainText(`Confirm ${originalNumber}`);
+  assert.equal(bridge.received, null);
+  await panel.getByRole("button", { name: "Use This Ticket" }).click();
   await expect.poll(() => bridge.received?.ticketNumber).toBe(originalNumber);
   assert.equal(bridge.received.lookup.request.caseId, existingCase);
   assert.equal(bridge.received.lookup.list, undefined);
@@ -271,28 +268,23 @@ try {
   bridge.lookup = lookup(randomUUID(), "DEMO-TK-0228");
   bridge.received = null;
   await ticket.goto(origin + "/ticket-list.html");
-  await bind();
   await searchFor("DEMO-TK-0228");
   await expect(message).toContainText("Exact match verified");
   await ticket.getByRole("link", { name: "DEMO-TK-0228", exact: true }).click();
   await expect(
     ticket.locator("main[data-veraflow-existing-ticket]"),
   ).toBeVisible();
-  await bind();
   await expect.poll(() => bridge.received?.pathId).toBe("fixture-ca-0228");
 
   bridge.lookup = null;
   await ticket.goto(profile.url);
-  await bind();
   await importPortableDraft(portableDraft);
   bridge.lookup = lookup(existingCase, originalNumber, originalPath);
   bridge.received = null;
   await ticket.goto(origin + "/service-access/fixture-ca-0228");
-  await bind();
   await expect(message).toContainText("This detail was not selected");
   assert.equal(bridge.received, null);
   await ticket.goto(`${origin}/service-access/${originalPath}`);
-  await bind();
   await expect.poll(() => bridge.received?.pathId).toBe(originalPath);
   bridge.lookup = null;
   await ticket.goto(profile.url);
@@ -310,6 +302,39 @@ try {
   await expect(
     ticket.getByRole("link", { name: "DEMO-TK-7402", exact: true }),
   ).toHaveCount(1);
+  const outside = origin + "/outside-fixture";
+  await ticket.route(outside, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<title>Outside Review</title>",
+    }),
+  );
+  await ticket.goto(outside);
+  await expect(panel.locator("#existing-ticket")).toBeHidden();
+  await ticket.goto(`${origin}/service-access/${originalPath}`);
+  await expect(panel.locator("#connection")).toContainText("toolbar icon");
+  await expect(panel.locator("#existing-ticket")).toBeHidden();
+  await bind();
+  await expect(panel.locator("#existing-number")).toHaveText(originalNumber);
+  await ticket
+    .locator("[data-ticket-header] div")
+    .last()
+    .locator("span")
+    .last()
+    .evaluate((name) => {
+      name.textContent = "Reload.Example";
+    });
+  await panel.getByRole("button", { name: "Refresh ticket" }).click();
+  await expect(panel.locator("#existing-assignee")).toHaveText(
+    "Reload.Example",
+  );
+  await ticket.reload();
+  await expect(panel.locator("#existing-number")).toHaveText(originalNumber);
+  await expect(panel.locator("#existing-assignee")).toHaveText("Robin.Example");
+  bridge.switchTab(false);
+  await expect(panel.locator("#existing-ticket")).toBeHidden();
+  bridge.switchTab(true);
+  await expect(panel.locator("#existing-number")).toHaveText(originalNumber);
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpected, []);
   process.stdout.write(
@@ -332,8 +357,13 @@ async function installChromeHarness(panel, ticket) {
     };
   };
   const bridge = { draft: null, sale: null, lookup: null, received: null };
-  const worker = { onConnect: event(), onMessage: event(), onUpdated: event() };
-  const tab = { id: 1, active: true, windowId: 1 };
+  const worker = {
+    onConnect: event(),
+    onMessage: event(),
+    onUpdated: event(),
+    onActivated: event(),
+  };
+  const tab = { id: 1, active: true, windowId: 1, status: "complete" };
   const id = "fictional-extension";
   const panelURL = origin + "/fixture-sidepanel.html";
   const portMessage = event();
@@ -495,7 +525,7 @@ async function installChromeHarness(panel, ticket) {
       },
       onRemoved: event(),
       onUpdated: worker.onUpdated,
-      onActivated: event(),
+      onActivated: worker.onActivated,
     },
     storage: {
       local: {
@@ -550,8 +580,12 @@ async function installChromeHarness(panel, ticket) {
   ticket.on("framenavigated", (frame) => {
     if (frame !== ticket.mainFrame()) return;
     documentId = randomUUID();
+    tab.status = "loading";
     worker.onUpdated.fire(tab.id, { status: "loading", url: frame.url() }, tab);
-    // The next explicit capture runs through the worker's navigation queue.
+  });
+  ticket.on("load", () => {
+    tab.status = "complete";
+    worker.onUpdated.fire(tab.id, { status: "complete" }, tab);
   });
   await panel.route(panelURL, (route) =>
     route.fulfill({
@@ -569,6 +603,13 @@ async function installChromeHarness(panel, ticket) {
   bridge.bind = async () => {
     await ticket.bringToFront();
     await scope.captureFixtureTab();
+  };
+  bridge.switchTab = (active) => {
+    tab.active = active;
+    worker.onActivated.fire({
+      tabId: active ? tab.id : 2,
+      windowId: tab.windowId,
+    });
   };
   panel.on("close", () => timers.forEach(clearInterval));
   return bridge;

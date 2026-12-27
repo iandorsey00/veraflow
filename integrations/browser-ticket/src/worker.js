@@ -237,7 +237,7 @@ async function captureTab(tabId, windowId, resume = false) {
       if (fixtureReconnect && !resume) updates[nativeWindowKey] = windowId;
       await storage.set(updates);
     } catch {
-      if (!resume) await storage.remove(key);
+      await storage.remove(key);
     }
   }
   for (const panel of panels) {
@@ -287,6 +287,7 @@ async function active(panel, view = "form") {
 }
 
 async function refresh(panel, exportId) {
+  panel.lookupPrompt = undefined;
   const list = await active(panel, "list");
   if (list) {
     panel.ticketReadback = null;
@@ -401,14 +402,6 @@ async function processLookup(panel, binding, rawRequest) {
   const prior = await stored(key);
   const list = prior?.requestId === request.requestId ? prior.list : undefined;
   const { url, pathId } = binding.existingTicket;
-  if (!request.ticketNumber && !(binding.capturedAt >= request.issuedAt)) {
-    send(panel, {
-      type: "lookup-state",
-      message:
-        "Click the VeraFlow toolbar icon on the ticket you want to link.",
-    });
-    return;
-  }
   if (
     (request.pathId && request.pathId !== pathId) ||
     (request.ticketNumber && !request.pathId && list?.pathId !== pathId)
@@ -437,6 +430,26 @@ async function processLookup(panel, binding, rawRequest) {
     });
     return;
   }
+  if (!request.ticketNumber && !(binding.capturedAt >= request.issuedAt)) {
+    const { requestId } = request;
+    const { documentId } = binding;
+    const { ticketNumber } = observed;
+    const approved = panel.approvedLookup;
+    if (
+      approved?.requestId !== requestId ||
+      approved.documentId !== documentId ||
+      approved.ticketNumber !== ticketNumber
+    ) {
+      panel.lookupPrompt = { requestId, documentId, ticketNumber };
+      send(panel, {
+        type: "lookup-state",
+        message: `Confirm ${ticketNumber} is the ticket you want to link.`,
+        confirmation: panel.lookupPrompt,
+      });
+      return;
+    }
+  }
+  panel.lookupPrompt = undefined;
   const readback = validateExistingTicketReadback({
     ...observed,
     format: "veraflow-existing-ticket-readback",
@@ -803,6 +816,21 @@ async function onPanelMessage(panel, message) {
     disarm(panel);
     return wakeNative();
   }
+  if (message.type === "confirm-ticket-lookup" && nativeEnabled) {
+    return changeBinding(panel.windowId, async () => {
+      const prompt = panel.lookupPrompt;
+      if (
+        prompt &&
+        message.requestId === prompt.requestId &&
+        message.documentId === prompt.documentId &&
+        message.ticketNumber === prompt.ticketNumber &&
+        (await active(panel, "detail"))?.documentId === prompt.documentId
+      ) {
+        panel.approvedLookup = prompt;
+        panel.lookupPrompt = undefined;
+      }
+    }).finally(wakeNative);
+  }
   if (message.type === "snapshot") {
     if (panel.waiting?.id === message.operationId)
       panel.waiting.finish(message);
@@ -916,14 +944,13 @@ async function forgetTab(
   }
 }
 
-function resumeFixture(tabId, windowId) {
-  return changeBinding(windowId, async () => {
-    const binding = await stored(markerKey(windowId));
-    if (binding?.tabId !== tabId || binding.documentId) return;
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (tab?.status === "complete" && tab.active)
-      await captureTab(tabId, windowId, true);
-  });
+async function resumeFixture(tabId, windowId) {
+  const binding = await stored(markerKey(windowId));
+  if (binding?.tabId !== tabId || binding.documentId) return false;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab?.status !== "complete" || !tab.active) return false;
+  await captureTab(tabId, windowId, true);
+  return true;
 }
 
 chrome.tabs.onRemoved.addListener((tabId, info) => {
@@ -936,14 +963,16 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   const pathId = existingTicketId(profile, url);
   if (change.status === "loading" || change.url) {
     void changeBinding(tab.windowId, async () => {
-      const proof = pathId && (await stored(lookupKey(tabId)));
       const retain =
         fixtureReconnect &&
-        (url === profile.url || (!!pathId && proof?.list?.pathId === pathId));
+        (url === profile.url || url === creationListURL || !!pathId);
       await forgetTab(tabId, tab.windowId, retain, url);
     }).catch(() => {});
-  } else if (fixtureReconnect && change.status === "complete") {
-    void resumeFixture(tabId, tab.windowId).catch(() => {});
+  }
+  if (fixtureReconnect && change.status === "complete") {
+    void changeBinding(tab.windowId, () =>
+      resumeFixture(tabId, tab.windowId),
+    ).catch(() => {});
   }
 });
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
@@ -957,17 +986,12 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
       send(panel, { type: "status", status: "tab_changed", armed: false });
     }
   }
-  if (profile.existingTicketPath) {
-    void stored(markerKey(windowId))
-      .then((binding) => {
-        if (!binding?.existingTicket && !binding?.creationList) return;
-        return Promise.all(
-          [...panels]
-            .filter((panel) => panel.windowId === windowId)
-            .map(refresh),
-        );
-      })
-      .catch(() => {});
+  if (fixtureReconnect || profile.existingTicketPath) {
+    void changeBinding(windowId, async () => {
+      if (fixtureReconnect && (await resumeFixture(tabId, windowId))) return;
+      for (const panel of panels)
+        if (panel.windowId === windowId) await refresh(panel);
+      wakeNative();
+    }).catch(() => {});
   }
-  if (fixtureReconnect) void resumeFixture(tabId, windowId).catch(() => {});
 });
