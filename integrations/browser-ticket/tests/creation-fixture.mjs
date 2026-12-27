@@ -306,9 +306,11 @@ try {
     )
     .toBe(true);
   // The built-in ticket is already visible in the complete list.
+  bridge.reportOldURLDuringDetailLoad = true;
   await ticket.getByRole("link", { name: originalNumber, exact: true }).click();
   await expect.poll(() => bridge.received?.pathId).toBe(originalPath);
   assert.equal(bridge.received.lookup.list.ticketNumber, originalNumber);
+  bridge.reportOldURLDuringDetailLoad = false;
   bridge.holdListPoll = false;
   bridge.lookup = null;
   await panel.reload();
@@ -653,6 +655,19 @@ async function installChromeHarness(panel, ticket) {
     if (frame !== ticket.mainFrame()) return;
     documentId = randomUUID();
     tab.status = "loading";
+    if (
+      bridge.reportOldURLDuringDetailLoad &&
+      frame.url().startsWith(origin + "/service-access/")
+    ) {
+      worker.onUpdated.fire(
+        tab.id,
+        { status: "loading" },
+        {
+          ...tab,
+          url: profile.url,
+        },
+      );
+    }
     worker.onUpdated.fire(
       tab.id,
       {

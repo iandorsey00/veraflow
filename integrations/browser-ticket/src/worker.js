@@ -507,7 +507,7 @@ async function processLookup(panel, binding, rawRequest) {
           tabReady: true,
         },
       });
-      await chrome.windows
+      void chrome.windows
         .update(binding.windowId, { focused: true })
         .catch(() => {});
     }
@@ -1104,22 +1104,14 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-async function forgetTab(
-  tabId,
-  windowId,
-  retainFixture = false,
-  navigationURL,
-) {
+async function forgetTab(tabId, windowId, retainFixture = false) {
   listRequests.delete(tabId);
   for (const panel of panels) {
     if (panel.armed?.binding.tabId === tabId) disarm(panel);
   }
-  if (
-    (!retainFixture || navigationURL) &&
-    navigationURL !== creationListURL &&
-    !existingTicketId(profile, navigationURL)
-  )
-    await storage.remove(lookupKey(tabId));
+  // Loading notifications can still describe the previous page. Keep exact
+  // list evidence for this request while the selected tab stays in the fixture.
+  if (!retainFixture) await storage.remove(lookupKey(tabId));
   const key = markerKey(windowId);
   if ((await stored(key))?.tabId === tabId) {
     if (retainFixture) {
@@ -1162,7 +1154,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status === "loading" || change.url) {
     void changeBinding(tab.windowId, async () => {
       const retain = fixtureReconnect && (!url || isFixtureURL(url));
-      await forgetTab(tabId, tab.windowId, retain, url);
+      await forgetTab(tabId, tab.windowId, retain);
       if (retain) await resumeFixture(tabId, tab.windowId);
     }).catch(() => {});
   }
