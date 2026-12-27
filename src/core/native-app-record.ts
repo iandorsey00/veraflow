@@ -382,11 +382,17 @@ export function reviewNativeExistingTicket(
         : undefined;
     const state = parseSource(form);
     const responses = new Map(state.responses);
+    const verification = new Map(state.verification);
+    const writeObserved = (field: string, answer: string) => {
+      if (value(field) === answer) return;
+      responses.set(field, answer);
+      verification.delete(field);
+    };
     const writeBlank = (
       field: string | undefined,
       answer: string | undefined,
     ) => {
-      if (field && answer && !value(field)) responses.set(field, answer);
+      if (field && answer && !value(field)) writeObserved(field, answer);
     };
     writeBlank(profile.serialField, primary?.serial);
     const previousModel = prior?.readback.details.find(
@@ -397,7 +403,7 @@ export function reviewNativeExistingTicket(
       previousModel &&
       value(profile.salesModelField) === previousModel
     )
-      responses.set(profile.salesModelField, primary.salesModel);
+      writeObserved(profile.salesModelField, primary.salesModel);
     else writeBlank(profile.salesModelField, primary?.salesModel);
     writeBlank(design?.titleField, readback.ticketNumber);
     form = prefillSource(
@@ -405,7 +411,7 @@ export function reviewNativeExistingTicket(
       responses,
       "form",
       undefined,
-      state.verification,
+      verification,
       undefined,
       state.recordState,
     );

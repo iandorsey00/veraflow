@@ -380,6 +380,10 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
     observationId: randomUUID(),
     status: "Closed",
     observedAt: Date.now(),
+    details: [
+      { ...manual.details[0], salesModel: "Juniper J-42B" },
+      ...manual.details.slice(1),
+    ],
     lookup: {
       request: { ...lookup, pathId: manual.pathId, requestId: randomUUID() },
     },
@@ -393,6 +397,16 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
   assert.deepEqual(
     JSON.parse(synced).ticketLink.detailIds,
     savedManual.ticketLink.detailIds,
+  );
+  const reopenedSync = bridge()("open-app-record", {
+    app,
+    workspace,
+    record: synced,
+  });
+  assert.equal(
+    reopenedSync.form.fields.find(({ id }: { id: string }) => id === "sales")
+      .value,
+    "Juniper J-42B",
   );
   assert.equal(
     bridge()("open-linked-ticket", { app, record: synced }).ticketURL,
