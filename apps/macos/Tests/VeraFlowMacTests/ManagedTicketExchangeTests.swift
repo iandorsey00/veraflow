@@ -340,15 +340,16 @@ struct ManagedTicketExchangeTests {
         try createdModel.openLinkedTicket { opened = $0 }
         #expect(opened?.lastPathComponent == path)
 
+        let unaffected = try #require(recovered.apps.first?.records).filter { $0.id != candidate.id }
         createdModel.openRecord(removedAgain, in: "outbound")
         createdModel.removeRecord(originalAgain)
         #expect(createdModel.record?.id == candidate.id)
         createdModel.removeRecord(removedAgain)
         #expect(createdModel.route == .workspace("outbound"))
         try recovered.reload()
-        #expect(recovered.apps.first?.records == [originalAgain])
+        #expect(recovered.apps.first?.records == unaffected)
         try create(createdModel)
-        #expect(createdModel.record?.reference != candidate.reference)
+        #expect(createdModel.record?.id != candidate.id)
     }
 
     @Test func retainsPendingAccessNumberAcrossReopenAndLinksVerifiedLookup() throws {
