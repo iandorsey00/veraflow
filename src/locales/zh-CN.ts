@@ -18,6 +18,7 @@ export const zh: Record<keyof typeof en, string> = {
   appRecordBinding: "App 记录与此 App 修订版或记录定义不匹配。",
   invalidTicketExchange: "请选择有效的 VeraFlow 工单回读文件。",
   existingTicketAlreadyLinked: "此 VeraFlow 记录已关联工单。",
+  existingTicketSameTarget: "请输入其他工单编号以更改关联。",
   existingTicketStale:
     "工单回读已过期。请在 Review Chrome 中刷新工单并保存新的回读。",
   existingTicketMismatch: "工单标识或产品序列号与此 VeraFlow 案例不匹配。",

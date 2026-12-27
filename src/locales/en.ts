@@ -26,6 +26,8 @@ export const en = {
   invalidTicketExchange: "Choose a valid VeraFlow ticket readback file.",
   existingTicketAlreadyLinked:
     "This VeraFlow Record already has a linked ticket.",
+  existingTicketSameTarget:
+    "Enter a different Access number to change this link.",
   existingTicketStale:
     "This ticket readback is stale. Refresh the ticket in Review Chrome and save a new readback.",
   existingTicketMismatch:

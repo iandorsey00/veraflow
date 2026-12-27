@@ -310,7 +310,10 @@ export function reviewNativeExistingTicket(
   readbackText: string,
   digest: Digest,
   clone: typeof structuredClone,
-  makeDetailId?: () => string,
+  {
+    makeDetailId,
+    replace = false,
+  }: { makeDetailId?: () => string; replace?: boolean } = {},
   now = Date.now(),
 ) {
   const app = readAppPackageWithDigest(appText, digest);
@@ -329,7 +332,16 @@ export function reviewNativeExistingTicket(
   const lookup = readback.lookup?.request;
   const prior = record.ticketLink;
   const syncing = !!lookup?.pathId;
-  if (prior && !syncing) throw Error("existingTicketAlreadyLinked");
+  if (prior && !syncing && !replace) throw Error("existingTicketAlreadyLinked");
+  if (replace) {
+    if (!prior || !lookup?.ticketNumber || syncing)
+      throw Error("existingTicketMismatch");
+    if (
+      prior.readback.ticketNumber === readback.ticketNumber ||
+      prior.readback.pathId === readback.pathId
+    )
+      throw Error("existingTicketSameTarget");
+  }
   if (
     readback.observedAt > now ||
     now - readback.observedAt >= ticketLifetimeMs ||
@@ -359,7 +371,9 @@ export function reviewNativeExistingTicket(
     (readback.creation &&
       (readback.creation.binding.caseId !== record.id ||
         readback.creation.binding.serial !== serial)) ||
-    (officialNumber && officialNumber !== readback.ticketNumber)
+    (officialNumber &&
+      officialNumber !== readback.ticketNumber &&
+      !(replace && officialNumber === prior?.readback.ticketNumber))
   )
     throw Error("existingTicketMismatch");
   if (!makeDetailId) return { ticketReadback: readback };
@@ -369,7 +383,8 @@ export function reviewNativeExistingTicket(
     detailIds: readback.details.map(({ serial }) => ({
       serial,
       id:
-        prior?.detailIds.find((detail) => detail.serial === serial)?.id ??
+        (syncing &&
+          prior?.detailIds.find((detail) => detail.serial === serial)?.id) ||
         makeDetailId(),
     })),
   });
@@ -405,7 +420,13 @@ export function reviewNativeExistingTicket(
     )
       writeObserved(profile.salesModelField, primary.salesModel);
     else writeBlank(profile.salesModelField, primary?.salesModel);
-    writeBlank(design?.titleField, readback.ticketNumber);
+    if (
+      replace &&
+      design?.titleField &&
+      officialNumber === prior?.readback.ticketNumber
+    )
+      writeObserved(design.titleField, readback.ticketNumber);
+    else writeBlank(design?.titleField, readback.ticketNumber);
     form = prefillSource(
       form,
       responses,
@@ -425,6 +446,60 @@ export function reviewNativeExistingTicket(
       record.reference,
       ticketLink,
     ).text,
+  };
+}
+
+export function unlinkNativeExistingTicket(
+  appText: string,
+  recordText: string,
+  workspaceId: string,
+  digest: Digest,
+  clone: typeof structuredClone,
+) {
+  const app = readAppPackageWithDigest(appText, digest);
+  const record = readAppRecord(app, recordText, clone);
+  const workspace = appWorkspace(app, workspaceId);
+  const design = app.experience?.workspaces.find(
+    ({ id }) => id === workspaceId,
+  );
+  const linked = record.ticketLink?.readback;
+  if (
+    workspace.record !== record.definition ||
+    !linked ||
+    design?.ticketProfile?.target !== linked.targetId
+  )
+    throw Error("appRecordBinding");
+  const field = design.titleField;
+  let title = record.session.fields
+    .find(({ name }) => name === field)
+    ?.value?.trim();
+  let form = record.form;
+  if (field && title === linked.ticketNumber) {
+    const state = parseSource(form);
+    const responses = new Map(state.responses);
+    const verification = new Map(state.verification);
+    responses.set(field, null);
+    verification.delete(field);
+    form = prefillSource(
+      form,
+      responses,
+      "form",
+      undefined,
+      verification,
+      undefined,
+      state.recordState,
+    );
+    title = undefined;
+  }
+  return {
+    content: saveAppRecord(
+      app,
+      record.definition,
+      form,
+      record.id,
+      record.reference,
+    ).text,
+    recordTitle: title || record.reference || record.session.template.name,
   };
 }
 

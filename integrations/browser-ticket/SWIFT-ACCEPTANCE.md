@@ -1,6 +1,6 @@
 # VeraFlow for Mac and Chrome acceptance checklist
 
-Use VeraFlow for Mac **0.2.9 (build 11)**, the **0.1.10** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
+Use VeraFlow for Mac **0.2.10 (build 12)**, the **0.1.10** VeraFlow Ticket Exchange extension, and **Service Desk Chrome Fixture.vfa** release **0.2.4**. This kit uses an isolated Chrome profile and fictional tickets served at `http://127.0.0.1:4176/ticket.html`.
 
 **Keep ticket submission manual.** **Apply to Ticket** fills the fictional ticket and reads the Sales Model back to VeraFlow. Click **Submit fixture** yourself only in the new-ticket exercise.
 
@@ -56,8 +56,14 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
 
 - [ ] From the App home choose **Link Existing Ticket**. Enter **DEMO-TK-0228** and use the same search and detail verification as above. Confirm VeraFlow has imported **DEMO-CA-0228**, **Juniper C-28**, and the ticket's product row.
 - [ ] From a separate case, choose **Use Open Ticket**. Open `http://127.0.0.1:4176/service-access/fixture-us-0147` in Review Chrome. Click the VeraFlow toolbar button on that ticket to authorize the capture. Confirm **DEMO-TK-0147** and both product rows appear on the case. If that ticket was already linked during a previous review, use an isolated test library for the success case or use it to test conflict rejection.
-- [ ] Try to add a second link to the same ticket from another case. VeraFlow should report a conflict and leave the second case unlinked.
+- [ ] Leave **DEMO-TK-0147** linked to its first VeraFlow case. Open a second, saved, unlinked case with serial **DEMO-0147**. Choose **Use Open Ticket** and click the VeraFlow toolbar icon on **DEMO-TK-0147** again. VeraFlow should say the ticket is already linked to another Record. Check that the first case still owns the link and the second remains unlinked.
 - [ ] Quit and reopen VeraFlow. Choose **Open Ticket** on a linked case and verify that it opens the same ticket in your isolated Review Chrome profile. Choose **Synchronize Ticket** and verify that the refreshed details appear on the same case, with its reference and ticket link intact.
+
+## Correct an existing link
+
+- [ ] Start with **DEMO-TK-0147** linked to a saved U.S. case. Its fictional replacement **DEMO-TK-7401** must exist in Review Chrome and be free of other links. Choose **Manage Link → Change Ticket Link…**, enter **DEMO-TK-7401**, and choose **Verify Replacement**.
+- [ ] Cancel the first lookup and confirm the case still opens **DEMO-TK-0147**. Retry, search for the replacement, and open its exact match. The case switches to **DEMO-TK-7401** after verification, with its original VeraFlow reference and local notes. Reopen the case and verify **Open Ticket** opens the replacement.
+- [ ] Choose **Manage Link → Unlink Ticket…** and confirm. Reopen the case and check that its reference, notes, and product fields are still available. The fictional ticket is still reachable in Review Chrome, and the case can be linked again.
 
 ## Reconnect or troubleshoot
 

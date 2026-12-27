@@ -21,6 +21,9 @@ struct ManagedAppsView: View {
     @State private var ticketAccessNumber = ""
     @State private var linkingExistingRecordID: String?
     @State private var confirmResumeTicketPreparation = false
+    @State private var showChangeTicketLink = false
+    @State private var replacementAccessNumber = ""
+    @State private var confirmUnlinkTicket = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -70,6 +73,31 @@ struct ManagedAppsView: View {
             LibraryDefaultsSheet(editor: editor) { values in
                 model.saveLibraryDefaults(values, editor: editor)
             }
+        }
+        .sheet(isPresented: $showChangeTicketLink) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Change Ticket Link").font(.title2.weight(.semibold))
+                Text("The current ticket stays linked until VeraFlow verifies the replacement in Chrome.")
+                    .foregroundStyle(.secondary)
+                TextField("Replacement Access number", text: $replacementAccessNumber,
+                          prompt: Text("Enter the full Access number"))
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { showChangeTicketLink = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Verify Replacement") {
+                        let number = replacementAccessNumber
+                        showChangeTicketLink = false
+                        Task { await model.startTicketLookup(accessNumber: number, intent: .replace) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(replacementAccessNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(26)
+            .frame(width: 450, alignment: .leading)
         }
         .sheet(item: $model.existingTicketReview) { review in
             VStack(alignment: .leading, spacing: 16) {
@@ -450,10 +478,28 @@ struct ManagedAppsView: View {
                         }.buttonStyle(.borderedProminent)
                         if model.ticketExchange.available {
                             Button("Synchronize Ticket") {
-                                Task { await model.startTicketLookup(accessNumber: "", synchronize: true) }
+                                Task { await model.startTicketLookup(accessNumber: "", intent: .synchronize) }
                             }
-                            .disabled(model.startingTicketLookup || model.ticketLookup != nil)
+                            .disabled(!model.canChangeTicketLink)
                         }
+                        if design.ticketProfile != nil {
+                            Menu("Manage Link") {
+                                if model.ticketExchange.available {
+                                    Button("Change Ticket Link…") {
+                                        replacementAccessNumber = ""
+                                        showChangeTicketLink = true
+                                    }
+                                }
+                                Button("Unlink Ticket…", role: .destructive) { confirmUnlinkTicket = true }
+                            }
+                            .disabled(!model.canChangeTicketLink)
+                        }
+                    }
+                    .confirmationDialog("Unlink this ticket?", isPresented: $confirmUnlinkTicket, titleVisibility: .visible) {
+                        Button("Unlink Ticket", role: .destructive) { model.unlinkTicket() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("This removes the connection to (link.readback.ticketNumber) from this case. The VeraFlow case and the ticket in Chrome stay available.")
                     }
                     if model.ticketLookup != nil { ticketLookupProgress }
                 }

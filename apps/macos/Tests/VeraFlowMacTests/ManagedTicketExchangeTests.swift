@@ -291,6 +291,45 @@ struct ManagedTicketExchangeTests {
         #expect(upgradedArchive["version"] as? Int == 5)
         try createdModel.openLinkedTicket { opened = $0 }
         #expect(opened?.absoluteString == "http://127.0.0.1:4176/service-access/\(path)")
+
+        let appID = try #require(createdModel.appID)
+        let originalLink = try #require(createdStore.apps.first?.records.first { $0.id == original.id })
+        created.removeValue(forKey: "creation")
+        created["observationId"] = UUID().uuidString.lowercased()
+        created["lookup"] = [
+            "request": [
+                "caseId": original.id, "requestId": UUID().uuidString.lowercased(),
+                "targetId": TicketBridgeBinding.fixtureTarget, "issuedAt": time - 3000,
+                "ticketNumber": number,
+            ],
+            "list": ["ticketNumber": number, "pathId": path, "observedAt": time - 1000],
+        ] as [String: Any]
+        let replacement = try packet()
+        #expect(throws: ManagedAppStoreError.duplicateTicketLink) {
+            try createdStore.linkExistingTicket(appID: appID, workspaceID: "outbound", expected: originalLink,
+                                                readback: replacement, replacing: true)
+        }
+        try createdStore.reload()
+        #expect(createdStore.apps.first?.records.first { $0.id == original.id } == originalLink)
+        createdModel.unlinkTicket()
+        #expect(createdModel.record?.id == candidate.id)
+        #expect(createdModel.record?.reference == candidate.reference)
+        #expect(createdModel.record?.ticketLink == nil)
+        #expect(createdModel.form?.fields.first { $0.id == "serial" }?.value == "DEMO-0147")
+        let replaced = try createdStore.linkExistingTicket(appID: appID, workspaceID: "outbound", expected: originalLink,
+                                                          readback: replacement, replacing: true)
+        #expect(replaced.id == original.id)
+        #expect(replaced.reference == original.reference)
+        #expect(replaced.title == number)
+        let recovered = ManagedAppStore(directory: directory, engine: try engine())
+        let originalAgain = try #require(recovered.apps.first?.records.first { $0.id == original.id })
+        let removedAgain = try #require(recovered.apps.first?.records.first { $0.id == candidate.id })
+        #expect(originalAgain.ticketLink?.readback.pathId == path)
+        #expect(removedAgain.ticketLink == nil)
+        createdModel.openRecord(originalAgain, in: "outbound")
+        #expect(createdModel.form?.fields.first { $0.id == "sales" }?.value == "Reviewed locally")
+        try createdModel.openLinkedTicket { opened = $0 }
+        #expect(opened?.lastPathComponent == path)
     }
 
     @Test func retainsPendingAccessNumberAcrossReopenAndLinksVerifiedLookup() throws {

@@ -47,6 +47,7 @@ import {
   openNativeAppRecord,
   openNativeLinkedTicket,
   reviewNativeExistingTicket,
+  unlinkNativeExistingTicket,
   updateManagedApp,
 } from "./core/native-app-record";
 import { en } from "./locales/en";
@@ -84,13 +85,22 @@ type Request =
   | { action: "create-app-record"; app: string; workspace: string }
   | { action: "inspect-app-record"; app: string; record: string }
   | {
-      action: "review-existing-ticket" | "link-existing-ticket";
+      action:
+        | "review-existing-ticket"
+        | "link-existing-ticket"
+        | "replace-existing-ticket";
       app: string;
       record: string;
       workspace: string;
       readback: string;
     }
   | { action: "open-linked-ticket"; app: string; record: string }
+  | {
+      action: "unlink-existing-ticket";
+      app: string;
+      record: string;
+      workspace: string;
+    }
   | {
       action: "open-app-record";
       app: string;
@@ -362,11 +372,12 @@ export function createBridge(
     }
     if (
       request.action === "review-existing-ticket" ||
-      request.action === "link-existing-ticket"
+      request.action === "link-existing-ticket" ||
+      request.action === "replace-existing-ticket"
     ) {
       if (
         !digest ||
-        (request.action === "link-existing-ticket" && !makeAppRecordId)
+        (request.action !== "review-existing-ticket" && !makeAppRecordId)
       )
         throw Error("appRecordBinding");
       return reviewNativeExistingTicket(
@@ -376,7 +387,23 @@ export function createBridge(
         request.readback,
         digest,
         cloneJSON,
-        request.action === "link-existing-ticket" ? makeAppRecordId : undefined,
+        {
+          makeDetailId:
+            request.action === "review-existing-ticket"
+              ? undefined
+              : makeAppRecordId,
+          replace: request.action === "replace-existing-ticket",
+        },
+      );
+    }
+    if (request.action === "unlink-existing-ticket") {
+      if (!digest) throw Error("appRecordBinding");
+      return unlinkNativeExistingTicket(
+        request.app,
+        request.record,
+        request.workspace,
+        digest,
+        cloneJSON,
       );
     }
     if (request.action === "open-linked-ticket") {

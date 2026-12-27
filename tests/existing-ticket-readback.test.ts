@@ -419,4 +419,86 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
       readback: JSON.stringify({ ...sync, pathId: "fixture-created-v3m2q" }),
     }).error,
   );
+
+  const replacement = {
+    ...manual,
+    observationId: randomUUID(),
+    lookup: {
+      ...manual.lookup,
+      request: { ...lookup, caseId: JSON.parse(bootstrapped).id },
+    },
+  };
+  const replacementInput = {
+    ...payload,
+    record: bootstrapped,
+    readback: JSON.stringify(replacement),
+  };
+  assert.ok(send("link-existing-ticket", replacementInput).error);
+  assert.ok(
+    send("replace-existing-ticket", {
+      ...replacementInput,
+      readback: JSON.stringify({
+        ...replacement,
+        lookup: { request: replacement.lookup.request },
+      }),
+    }).error,
+  );
+  assert.ok(
+    send("replace-existing-ticket", {
+      ...replacementInput,
+      readback: JSON.stringify({
+        ...replacement,
+        details: [{ ...readback.details[0], serial: "DEMO-CA-0228" }],
+      }),
+    }).error,
+  );
+
+  const replaced = send("replace-existing-ticket", replacementInput);
+  assert.ok(replaced.content, replaced.error);
+  const previousCase = JSON.parse(bootstrapped);
+  const replacedCase = JSON.parse(replaced.content);
+  assert.equal(replacedCase.id, previousCase.id);
+  assert.equal(replacedCase.reference, previousCase.reference);
+  assert.equal(
+    replacedCase.ticketLink.readback.ticketNumber,
+    manual.ticketNumber,
+  );
+  assert.notEqual(
+    replacedCase.ticketLink.detailIds[0].id,
+    previousCase.ticketLink.detailIds[0].id,
+  );
+  assert.ok(
+    send("replace-existing-ticket", {
+      ...replacementInput,
+      record: replaced.content,
+    }).error,
+  );
+
+  const unlinked = send("unlink-existing-ticket", {
+    app,
+    workspace,
+    record: replaced.content,
+  });
+  assert.ok(unlinked.content, unlinked.error);
+  assert.equal(JSON.parse(unlinked.content).id, previousCase.id);
+  assert.equal(JSON.parse(unlinked.content).reference, previousCase.reference);
+  assert.equal(JSON.parse(unlinked.content).ticketLink, undefined);
+  assert.ok(
+    bridge()("open-linked-ticket", { app, record: unlinked.content }).error,
+  );
+  const reopenedUnlinked = bridge()("open-app-record", {
+    app,
+    workspace,
+    record: unlinked.content,
+  });
+  assert.deepEqual(
+    Object.fromEntries(
+      reopenedUnlinked.form.fields
+        .filter(({ id }: { id: string }) =>
+          ["serial", "sales", "ticket"].includes(id),
+        )
+        .map(({ id, value }: { id: string; value: string }) => [id, value]),
+    ),
+    { serial: "DEMO-0147", sales: "Juniper J-42", ticket: null },
+  );
 });

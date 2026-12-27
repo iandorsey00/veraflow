@@ -385,12 +385,12 @@ final class ManagedAppStore: ObservableObject {
     }
 
     @discardableResult
-    func linkExistingTicket(appID: String, workspaceID: String, expected: ManagedAppRecord, readback: String) throws -> ManagedAppRecord {
+    func linkExistingTicket(appID: String, workspaceID: String, expected: ManagedAppRecord, readback: String, replacing: Bool = false) throws -> ManagedAppRecord {
         try transact { apps, _ in
             guard let app = apps.firstIndex(where: { $0.id == appID }),
                   let index = apps[app].records.firstIndex(where: { $0.id == expected.id }),
                   apps[app].records[index] == expected else { throw ManagedAppStoreError.changed }
-            let reply = try bridge().request("link-existing-ticket", [
+            let reply = try bridge().request(replacing ? "replace-existing-ticket" : "link-existing-ticket", [
                 "app": apps[app].source, "record": expected.portable, "workspace": workspaceID,
                 "readback": readback,
             ])
@@ -406,6 +406,30 @@ final class ManagedAppStore: ObservableObject {
                 id: expected.id, workspaceID: workspaceID, portable: portable, reference: expected.reference,
                 title: link.readback.ticketNumber, subtitle: expected.subtitle,
                 drafts: expected.drafts, updatedAt: Date(), ticketLink: link
+            )
+            apps[app].records[index] = record
+            return record
+        }
+    }
+
+    @discardableResult
+    func unlinkExistingTicket(appID: String, workspaceID: String, expected: ManagedAppRecord) throws -> ManagedAppRecord {
+        try transact { apps, _ in
+            guard let app = apps.firstIndex(where: { $0.id == appID }),
+                  let index = apps[app].records.firstIndex(where: { $0.id == expected.id }),
+                  apps[app].records[index] == expected, expected.ticketLink != nil else {
+                throw ManagedAppStoreError.changed
+            }
+            let reply = try bridge().request("unlink-existing-ticket", [
+                "app": apps[app].source, "record": expected.portable, "workspace": workspaceID,
+            ])
+            guard let portable = reply.content, let title = reply.recordTitle else { throw FormError.invalidReply }
+            let envelope = try Self.recordEnvelope(portable, in: apps[app].manifest, workspaceID: workspaceID)
+            guard envelope.id == expected.id, envelope.reference == expected.reference,
+                  envelope.ticketLink == nil else { throw FormError.invalidReply }
+            let record = ManagedAppRecord(
+                id: expected.id, workspaceID: workspaceID, portable: portable, reference: expected.reference,
+                title: title, subtitle: expected.subtitle, drafts: expected.drafts, updatedAt: Date()
             )
             apps[app].records[index] = record
             return record

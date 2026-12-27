@@ -166,6 +166,7 @@ struct EngineReply: Decodable {
     let migratedRecords: [String]?
     let ticketReadback: ManagedExistingTicketReadback?
     let ticketURL: URL?
+    let recordTitle: String?
     let migration: DesktopMigration?
     let changed: Bool?
     let matched: Bool?
