@@ -140,21 +140,22 @@ try {
     );
     const offeredDraft = bridge.draft;
     bridge.draft = null;
-    // Simulate the missing notification without changing the native form submission.
-    await ticket.locator("#ticket-notices").evaluate((notice) => {
-      notice.hidden = true;
-    });
-    await ticket.getByRole("button", { name: "Submit fixture" }).click();
-    assert.equal(
-      await ticket.evaluate(() => window.fixtureMetrics.submissions),
-      1,
-    );
     if (usa) {
       // Importing a portable draft leaves this panel in file-exchange mode.
       // A later paired lookup must still be able to read the selected ticket.
       portableDraft = offeredDraft;
       await importPortableDraft(portableDraft);
     }
+    await ticket.bringToFront();
+    await ticket.getByRole("button", { name: "Submit fixture" }).click();
+    await expect(ticket).toHaveURL(origin + "/ticket-list.html");
+    await expect(ticket.locator("#ticket-list-notice")).toHaveText(
+      `Created ticket ${number}.`,
+    );
+    await expect(search).toHaveValue(number);
+    await expect(
+      ticket.getByRole("link", { name: number, exact: true }),
+    ).toBeVisible();
 
     bridge.lookup = lookup(caseId, number);
     bridge.received = null;
@@ -163,14 +164,23 @@ try {
       await bind();
       await expect(message).toContainText("Return to the list");
       assert.equal(bridge.received, null);
+      await ticket.goto(origin + "/ticket-list.html");
+      await expect(
+        ticket.getByRole("link", { name: number, exact: true }),
+      ).toBeVisible();
+      await bind();
+      await expect(message).toContainText(`Search for ${number}`);
+    } else {
+      await bind();
+      await expect(message).toContainText("Exact match verified");
     }
-    await ticket.goto(origin + "/ticket-list.html");
-    await bind();
-    await expect(message).toContainText(`Search for ${number}`);
     await searchFor(number + "0");
     await expect(ticket.locator("[data-ticket-results]")).toHaveAttribute(
       "data-ticket-search-for",
       number + "0",
+    );
+    await expect(ticket.locator("#ticket-search-status")).toHaveText(
+      "No fictional tickets match that number.",
     );
     assert.equal(bridge.received, null);
     await searchFor(number.slice(0, -1));
@@ -284,6 +294,22 @@ try {
   await ticket.goto(`${origin}/service-access/${originalPath}`);
   await bind();
   await expect.poll(() => bridge.received?.pathId).toBe(originalPath);
+  bridge.lookup = null;
+  await ticket.goto(profile.url);
+  await ticket.getByRole("button", { name: "Submit fixture" }).click();
+  await expect(ticket).toHaveURL(profile.url);
+  await expect(ticket.locator("#ticket-notices")).toHaveText(
+    "Enter a fictional serial number before submitting.",
+  );
+  await ticket.locator("#serial").fill("DEMO-CA-0228");
+  await ticket.getByRole("button", { name: "Submit fixture" }).click();
+  await expect(ticket).toHaveURL(origin + "/ticket-list.html");
+  await expect(ticket.locator("#ticket-list-notice")).toHaveText(
+    "Ticket DEMO-TK-7402 already exists. No duplicate was created.",
+  );
+  await expect(
+    ticket.getByRole("link", { name: "DEMO-TK-7402", exact: true }),
+  ).toHaveCount(1);
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpected, []);
   process.stdout.write(

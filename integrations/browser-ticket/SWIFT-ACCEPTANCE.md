@@ -45,7 +45,7 @@ Quit VeraFlow for Mac and the isolated Review Chrome with Command-Q before updat
 
 ## New support case
 
-- [ ] Start with an unlinked saved case. Use serial **DEMO-0147** for the U.S. or **DEMO-CA-0228** for Canada. Review **Apply to Ticket** in Chrome and save the Sales Model in VeraFlow. Manually click **Submit fixture**. Use **DEMO-TK-7401** for the U.S. or **DEMO-TK-7402** for Canada.
+- [ ] Start with an unlinked saved case. Use serial **DEMO-0147** for the U.S. or **DEMO-CA-0228** for Canada. Review **Apply to Ticket** in Chrome and save the Sales Model in VeraFlow. Manually click **Submit fixture**. The ticket list opens in the same tab and shows **DEMO-TK-7401** for the U.S. or **DEMO-TK-7402** for Canada. Copy the Access number shown on the list.
 - [ ] In **Link your ticket**, choose **Link Later** and quit VeraFlow. Reopen the saved case and enter the full Access number. Choose **Link Ticket**. Chrome opens the fictional list. Select it with the VeraFlow toolbar button if the panel is not already connected.
 - [ ] Search for the full Access number in the list. Wait for **Exact match verified**, then open that result in the same tab. If Chrome requires a new authorization, click the VeraFlow toolbar button on that detail. The case links after the Access number, URL identifier, and recorded serial agree. The case title shows the official number and the VeraFlow reference stays visible.
 - [ ] To exercise interruption, choose **Cancel Lookup** before opening the result, then quit VeraFlow. Reopen the case. Its Access number is saved. Choose **Link Ticket** again and repeat the search. The fixture creates each of its two ticket numbers once per isolated Chrome profile.

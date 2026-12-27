@@ -8,9 +8,11 @@
   <body>
     <main data-ticket-list>
       <h1>Fictional ticket list</h1>
+      <p id="ticket-list-notice" role="status"></p>
       <label for="ticket-search">Ticket number</label>
       <input id="ticket-search" type="search" />
       <button id="search-tickets" type="button">Search</button>
+      <p id="ticket-search-status" role="status"></p>
       <ul data-ticket-results aria-live="polite"></ul>
       <a href="/ticket.html">Return to new support request</a>
     </main>
