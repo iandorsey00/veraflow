@@ -62,14 +62,15 @@ export function readTicketCreationList(
     );
   }
   const [list, extra] = document.querySelectorAll("main[data-ticket-list]");
-  if (
-    !list ||
-    extra ||
-    list.querySelector("#ticket-search")?.value !== expectedNumber
-  )
-    return null;
+  if (!list || extra) return null;
+  const query = list.querySelector("#ticket-search")?.value.trim();
   const [results, another] = list.querySelectorAll("ul[data-ticket-results]");
-  if (!results || another || results.dataset.ticketSearchFor !== expectedNumber)
+  if (
+    !results ||
+    another ||
+    (query !== "" && query !== expectedNumber) ||
+    results.dataset.ticketSearchFor !== query
+  )
     return null;
   const visible = (element) =>
     element.checkVisibility({

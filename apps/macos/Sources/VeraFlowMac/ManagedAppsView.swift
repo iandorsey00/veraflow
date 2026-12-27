@@ -548,7 +548,10 @@ struct ManagedAppsView: View {
     private var ticketLookupProgress: some View {
         HStack {
             ProgressView().controlSize(.small)
-            Text("Waiting for the verified ticket in Chrome.").foregroundStyle(.secondary)
+            Text(model.ticketLookupNeedsTabSelection
+                 ? "In the Chrome tab VeraFlow opened, click the VeraFlow toolbar icon to connect that tab."
+                 : "Waiting for the verified ticket in Chrome.")
+                .foregroundStyle(.secondary)
             Spacer()
             Button("Cancel Lookup") { Task { await model.cancelTicketLookup() } }
         }

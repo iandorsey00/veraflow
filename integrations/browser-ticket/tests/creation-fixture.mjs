@@ -171,7 +171,7 @@ try {
       await expect(
         ticket.getByRole("link", { name: number, exact: true }),
       ).toBeVisible();
-      await expect(message).toContainText(`Search for ${number}`);
+      await expect(message).toContainText("Exact match verified");
     } else {
       await expect
         .poll(() => bridge.readyRequestID)
@@ -304,7 +304,7 @@ try {
       ticket.evaluate(() => Boolean(globalThis.veraflowTicketResultListener)),
     )
     .toBe(true);
-  await searchFor(originalNumber);
+  // The built-in ticket is already visible in the complete list.
   await ticket.getByRole("link", { name: originalNumber, exact: true }).click();
   await expect.poll(() => bridge.received?.pathId).toBe(originalPath);
   assert.equal(bridge.received.lookup.list.ticketNumber, originalNumber);

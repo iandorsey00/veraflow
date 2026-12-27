@@ -168,7 +168,7 @@ struct ManagedTicketExchangeTests {
         }
     }
 
-    @Test func linksReviewedFictionalTicketAndRejectsStaleWrongAndDuplicateReadbacks() throws {
+    @Test func linksReviewedFictionalTicketAndRejectsStaleWrongAndDuplicateReadbacks() async throws {
         let environment = ProcessInfo.processInfo.environment
         let enginePath = try #require(environment["VERAFLOW_MACOS_ENGINE"])
         let appPath = try #require(environment["VERAFLOW_MACOS_APP"])
@@ -229,7 +229,8 @@ struct ManagedTicketExchangeTests {
         #expect(Set(details.map(\.id)).count == 2)
 
         let reloaded = ManagedAppStore(directory: directory, engine: try engine())
-        let reopened = ManagedAppsModel(store: reloaded, preferences: preferences, makeEngine: engine, ticketTransport: nil)
+        let transport = TestTicketTransport()
+        let reopened = ManagedAppsModel(store: reloaded, preferences: preferences, makeEngine: engine, ticketTransport: transport)
         let savedApp = try #require(reloaded.apps.first)
         let savedRecord = try #require(savedApp.records.first)
         reopened.openRecord(savedRecord, in: "outbound")
@@ -242,6 +243,14 @@ struct ManagedTicketExchangeTests {
         #expect(reopened.record?.ticketLink?.detailIds == details)
 
         try create(reopened)
+        let prior = try #require(reopened.record)
+        var openedDuplicate = false
+        await reopened.startTicketLookup(accessNumber: "DEMO-TK-0147") { _ in openedDuplicate = true }
+        #expect(!openedDuplicate)
+        #expect(reopened.ticketLookup == nil)
+        #expect(try await transport.status().lookup == nil)
+        #expect(reopened.record == prior)
+        #expect(reopened.problem == ManagedAppStoreError.duplicateTicketLink.errorDescription)
         try reopened.reviewExistingTicket(readback())
         let duplicate = try #require(reopened.existingTicketReview)
         #expect(throws: ManagedAppStoreError.duplicateTicketLink) { try reopened.confirmExistingTicket(duplicate) }
@@ -438,7 +447,9 @@ struct ManagedTicketExchangeTests {
             #expect(model.ticketLookup?.request.reuseTab == true)
             #expect(model.record?.pendingTicket?.accessNumber == "DEMO-TK-0147")
             #expect(opened == (ready ? [] : [ManagedExistingTicketBrowser.fixtureListURL]))
+            #expect(model.ticketLookupNeedsTabSelection == !ready)
             await model.cancelTicketLookup()
+            #expect(!model.ticketLookupNeedsTabSelection)
             #expect(model.record?.pendingTicket?.accessNumber == "DEMO-TK-0147")
         }
     }

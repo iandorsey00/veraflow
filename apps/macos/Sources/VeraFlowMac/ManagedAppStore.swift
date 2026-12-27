@@ -436,8 +436,16 @@ final class ManagedAppStore: ObservableObject {
         }
     }
 
+    func checkTicketNumberAvailable(_ number: String, target: String, appID: String, recordID: String) throws {
+        try reload()
+        try Self.checkTicketClaims(["\(target)/number/\(number)"], in: apps, excluding: (appID, recordID))
+    }
+
     private static func checkTicketClaim(_ link: ManagedExistingTicketLink, in apps: [ManagedAppEntry], excluding excluded: (appID: String, recordID: String)? = nil) throws {
-        let keys = Set(link.claimKeys)
+        try checkTicketClaims(Set(link.claimKeys), in: apps, excluding: excluded)
+    }
+
+    private static func checkTicketClaims(_ keys: Set<String>, in apps: [ManagedAppEntry], excluding excluded: (appID: String, recordID: String)?) throws {
         let duplicate = apps.contains { app in
             app.records.contains { record in
                 if let excluded, app.id == excluded.appID, record.id == excluded.recordID { return false }

@@ -64,6 +64,7 @@ final class ManagedAppsModel: ObservableObject {
     @Published var defaultsEditor: DefaultsEditor?
     @Published var existingTicketReview: ExistingTicketReview?
     @Published private(set) var ticketLookup: TicketLookup?
+    @Published private(set) var ticketLookupNeedsTabSelection = false
     @Published private(set) var startingTicketLookup = false
 
     private let store: ManagedAppStore
@@ -519,6 +520,9 @@ final class ManagedAppsModel: ObservableObject {
                     throw FormError.message(String(localized: "Enter a different Access number to change this link."))
                 }
             }
+            if intent != .synchronize, !number.isEmpty, !waitForNumber {
+                try store.checkTicketNumberAvailable(number, target: profile.target, appID: app.id, recordID: current.id)
+            }
             let expected: ManagedAppRecord
             if intent != .link {
                 expected = current
@@ -556,8 +560,10 @@ final class ManagedAppsModel: ObservableObject {
                 } else {
                     try openInBrowser(ManagedExistingTicketBrowser.fixtureListURL)
                 }
+                ticketLookupNeedsTabSelection = true
             }
         } catch {
+            if ticketLookup != nil { await cancelTicketLookup() }
             problem = error.localizedDescription
         }
     }
@@ -580,6 +586,7 @@ final class ManagedAppsModel: ObservableObject {
         startingTicketLookup = true
         defer { startingTicketLookup = false }
         ticketLookup = nil
+        ticketLookupNeedsTabSelection = false
         do { try await ticketTransport.revoke(lookup.request.requestId) }
         catch { problem = error.localizedDescription }
     }
@@ -592,6 +599,9 @@ final class ManagedAppsModel: ObservableObject {
                 guard !Task.isCancelled, ticketLookup?.request == lookup.request else { return }
                 guard view.lookup == lookup.request else {
                     throw FormError.message(String(localized: "The Chrome lookup expired. Your case is saved. Start the link again when ready."))
+                }
+                if view.lookupTabReady == true, ticketLookupNeedsTabSelection {
+                    ticketLookupNeedsTabSelection = false
                 }
                 if let readback = view.linkedReadback {
                     guard readback.lookup?.request == lookup.request, let app, app.id == lookup.appID else {

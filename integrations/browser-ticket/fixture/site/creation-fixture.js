@@ -93,7 +93,8 @@
         item.append(link);
         results.append(item);
       }
-      if (query) results.dataset.ticketSearchFor = query;
+      // An empty marker means the complete, unfiltered fixture list rendered.
+      results.dataset.ticketSearchFor = query;
       if (!matches.length)
         resultStatus.textContent = "No fictional tickets match that number.";
     };
