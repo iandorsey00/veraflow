@@ -20,4 +20,6 @@ With the Review Chrome window focused, press Command-Q to finish the session. Ru
 node "$HOME/Library/Application Support/VeraFlow Review/VeraFlow-Review.mjs" --update "$HOME/Downloads/VeraFlow-NEW-ACCEPTANCE.zip"
 ```
 
-The updater verifies the bundle before changing files. It retains the registered unpacked extension path and isolated Chrome profile, including the extension's pairing. If Chrome still shows the previous extension version after the update, use **Reload** on the existing extension in `chrome://extensions`. Chrome still requires a toolbar click to select a ticket tab. Use the installed workspace's `ACCEPTANCE.md` for the fictional cases. Submission stays manual.
+**After a Chrome extension update, reload the extension once.** In Review Chrome, open `chrome://extensions` and click **Reload** on the existing **VeraFlow Ticket Exchange (Native Dev)** card. Confirm that it shows the version listed in `ACCEPTANCE.md`. Return to the fictional ticket tab and select it with the gray **V** beside the address bar.
+
+The updater verifies the bundle and keeps the isolated Chrome profile and pairing. Use the installed workspace's `ACCEPTANCE.md` for the fictional cases. Submission stays manual.
