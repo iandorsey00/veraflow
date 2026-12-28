@@ -2,6 +2,10 @@
 
 [English](README.md) · 简体中文
 
+[下载 VeraFlow 0.37.0](https://github.com/iandorsey00/veraflow/releases/tag/native-v0.37.0)（Windows 或 Mac）。在「表单与文件」中打开表单或继续编辑应用记录。自动化操作请参阅[命令行工作流指南](docs/workflow-automation.zh-CN.md)。
+
+![Windows 版 VeraFlow 的表单与文件页面，可打开表单、应用记录和最近使用的表单](docs/images/native-forms.png)
+
 [引导式填写](docs/guided-entry.zh-CN.md)说明如何使用双语答复清单手动填写外部表单。
 
 [工作流工作室](docs/workflow-studio.zh-CN.md)介绍如何为普通表单逐步添加可选的收集和自动化。

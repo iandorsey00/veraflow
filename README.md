@@ -2,6 +2,10 @@
 
 English · [简体中文](README.zh-CN.md)
 
+[Download VeraFlow 0.37.0](https://github.com/iandorsey00/veraflow/releases/tag/native-v0.37.0) for Windows or Mac. Use **Forms & files** to open a form or continue an App Record. For automation, see the [CLI workflow guide](docs/workflow-automation.md).
+
+![VeraFlow for Windows showing Forms & files with actions for forms, App Records and recent forms](docs/images/native-forms.png)
+
 [Guided Entry](docs/guided-entry.md) shows how to use a bilingual answer sheet to fill an external form manually.
 
 [Workflow Studio](docs/workflow-studio.md) covers authoring a regular form and adding optional collection and automation.
@@ -32,8 +36,6 @@ VeraFlow is a local desktop app for collecting information, checking it in one f
 | A checked working record                          | Prepare named outputs. Copy or paste text sections, save text or record JSON, or use the CSV tools to append a row.                                          |
 
 JSON is an exchange format for the record. When you fill a form directly, VeraFlow holds the working values in memory. JSON5 is supported for incoming flat records and in the header of a `.veraflow` or `.vf` file. Record exports and candidate files use strict JSON. [Import and output guide](docs/veraflow-language-reference.md#working-records-and-external-converters)
-
-![VeraFlow showing a dispatch form with sample values on the left and the generated note on the right](docs/images/veraflow-form-preview.png)
 
 Try the [Dispatch note example](examples/source/dispatch-note.veraflow) to see the live preview. Try [Shipment follow-up](examples/source/shipment-steps.veraflow) to see how Steps carry verified values across several outputs.
 
