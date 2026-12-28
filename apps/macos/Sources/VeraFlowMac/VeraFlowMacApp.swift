@@ -30,7 +30,7 @@ struct VeraFlowMacApp: App {
                             Button {
                                 showingFiles = false
                             } label: {
-                                Label("Apps", systemImage: "chevron.backward")
+                                Label(managed.app?.manifest.experience.name ?? "Apps", systemImage: "chevron.backward")
                             }
                             .buttonStyle(.borderless)
                             Spacer()

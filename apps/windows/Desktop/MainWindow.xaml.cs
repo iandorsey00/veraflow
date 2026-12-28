@@ -62,6 +62,7 @@ public partial class MainWindow : Window
             settings = new();
             loadError = error.Message;
         }
+        FilePalette.Apply(Resources);
         Translate();
         UpdateRecentButtons();
         UpdateDesktopImportMenu();
@@ -123,13 +124,17 @@ public partial class MainWindow : Window
         ClearRecentsMenu.Header = T("Clear recent forms…", "清除最近打开的表单…");
         HelpMenu.Header = T("_Help", "帮助");
         AboutMenu.Header = T("_About VeraFlow…", "关于核流…");
-        OpenWelcome.Content = OpenButton.Content = T("Open Form…", "打开表单…");
-        OpenAppRecordWelcome.Content = T("Open App Record…", "打开 App 记录…");
-        NewAppRecordWelcome.Content = T("New App Record…", "新建 App 记录…");
+        OpenButton.Content = T("Open Form…", "打开表单…");
         OpenRecentButton.Content = OpenRecentWelcome.Content = T("Open Recent", "打开最近使用的表单");
-        WelcomeTitle.Text = T("Open a form", "打开表单");
-        WelcomeHelp.Text = T("Open a form or App Record, or return to a recent form.", "打开表单或 App 记录，或返回最近使用的表单。");
-        NewWelcome.Content = T("New Form…", "新建表单…");
+        WelcomeTitle.Text = T("Forms & files", "表单与文件");
+        WelcomeHelp.Text = T("Open a file, start something new, or drop a file here.", "打开文件、新建项目或将文件拖到此处。");
+        FormsHeading.Text = T("Forms", "表单");
+        RecordsHeading.Text = T("App Records", "应用记录");
+        RecentHeading.Text = T("Recent forms", "最近使用的表单");
+        FileTile(OpenWelcome, "\uE8E5", T("Open Form", "打开表单"), T("Fill out an existing form", "填写已有表单"));
+        FileTile(NewWelcome, "\uE710", T("New Form", "新建表单"), T("Design a form from scratch", "从头设计表单"));
+        FileTile(OpenAppRecordWelcome, "\uE8B7", T("Open App Record", "打开应用记录"), T("Continue a saved record", "继续处理已保存的记录"));
+        FileTile(NewAppRecordWelcome, "\uE8A5", T("New App Record", "新建应用记录"), T("Choose an App to start a record", "选择应用以创建记录"));
         ExtractButton.Content = T("Extract from source…", "从来源提取…");
         SaveButton.Content = T("Save Copy…", "保存副本…");
         AutomationProperties.SetName(OutputPicker, T("Output", "输出"));
@@ -330,6 +335,7 @@ public partial class MainWindow : Window
             _ => WpfThemeMode.System
         };
         if (ApplicationTheme != mode) ApplicationTheme = mode;
+        FilePalette.Apply(Resources, mode == WpfThemeMode.System ? null : mode == WpfThemeMode.Dark);
         SystemThemeMenu.IsChecked = mode == WpfThemeMode.System;
         LightThemeMenu.IsChecked = mode == WpfThemeMode.Light;
         DarkThemeMenu.IsChecked = mode == WpfThemeMode.Dark;
@@ -592,10 +598,61 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
+    internal bool HasDraft => HasPendingEdits();
+    internal void ConfigureReturn(Window owner, string app)
+    {
+        if (Owner != owner || string.IsNullOrWhiteSpace(app)) return;
+        ReturnLabel.Text = T("Back to ", "返回") + app;
+        AutomationProperties.SetName(ReturnButton, ReturnLabel.Text);
+        ReturnBar.Visibility = Visibility.Visible;
+    }
+    private void ReturnToApp(object sender, RoutedEventArgs e)
+    {
+        if (Owner is not { } owner) return;
+        Hide();
+        if (owner.WindowState == WindowState.Minimized) owner.WindowState = WindowState.Normal;
+        owner.Activate();
+    }
+    private void FileTile(Button button, string glyph, string title, string detail)
+    {
+        var line = new DockPanel();
+        var icon = new TextBlock { Text = glyph, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            FontSize = 19, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        icon.SetResourceReference(ForegroundProperty, "Blue");
+        var badge = new Border { Child = icon, Width = 40, Height = 40, CornerRadius = new CornerRadius(11),
+            Margin = new Thickness(0,0,14,0), VerticalAlignment = VerticalAlignment.Center };
+        badge.SetResourceReference(BackgroundProperty, "Tint");
+        line.Children.Add(badge);
+        var labels = new StackPanel();
+        labels.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, FontSize = 16, FontWeight = FontWeights.SemiBold });
+        var hint = new TextBlock { Text = detail, FontSize = 13, Margin = new Thickness(0,3,0,0), TextTrimming = TextTrimming.CharacterEllipsis };
+        hint.SetResourceReference(ForegroundProperty, "Muted");
+        labels.Children.Add(hint);
+        line.Children.Add(labels);
+        button.Content = line;
+        AutomationProperties.SetName(button, title);
+        AutomationProperties.SetHelpText(button, detail);
+    }
     private void UpdateRecentButtons()
     {
         OpenRecentButton.IsEnabled = OpenRecentWelcome.IsEnabled = settings.Recent.Count > 0;
         ClearRecentsMenu.IsEnabled = settings.Recent.Count > 0;
+        RecentRows.Children.Clear();
+        if (settings.Recent.Count == 0)
+        {
+            var empty = new TextBlock { Text = T("Forms you open will appear here.", "打开的表单将显示在这里。"),
+                Margin = new Thickness(0,6,0,0), TextWrapping = TextWrapping.Wrap };
+            empty.SetResourceReference(ForegroundProperty, "Muted");
+            RecentRows.Children.Add(empty);
+        }
+        foreach (var recent in settings.Recent.Take(5))
+        {
+            var row = new Button { Style = (Style)FindResource("Tile"), ToolTip = recent.Path,
+                Padding = new Thickness(14,10,14,10), Margin = new Thickness(0,0,0,7) };
+            FileTile(row, "\uE81C", recent.DisplayName, recent.Path);
+            row.Click += (_, _) => OpenPath(recent.Path);
+            RecentRows.Children.Add(row);
+        }
     }
 
     private void SaveSettings()
@@ -1302,6 +1359,7 @@ public partial class MainWindow : Window
 
     private void OnResize(object sender, SizeChangedEventArgs e)
     {
+        if (FileGroups != null) FileGroups.Columns = e.NewSize.Width < 740 ? 1 : 2;
         if (ReviewPreviewHost is not null && form is not null &&
             (e.PreviousSize.Width >= SideBySideWidth) != (e.NewSize.Width >= SideBySideWidth))
             Run(RenderReviewPreview);
@@ -1406,6 +1464,13 @@ public partial class MainWindow : Window
         var recent = settings.Recent.Single();
         if (recent.DisplayName != "Troubleshooting demo" || new RecentForm(source).ReadLocalTitle(engine) != recent.DisplayName)
             throw new InvalidOperationException("Recent forms should use their declared titles.");
+        CloseForm();
+        UpdateLayout();
+        if (ReturnBar.Visibility != Visibility.Collapsed || RecentRows.Children.Count != 1 ||
+            RecentRows.Children[0] is not Button recentTile || AutomationProperties.GetName(recentTile) != recent.DisplayName)
+            throw new InvalidOperationException("Standalone forms must show the recent tile without an App return link.");
+        recentTile.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (form == null) throw new InvalidOperationException("Recent tile failed to open the form.");
         CloseForm();
         UpdateLayout();
         OpenRecentWelcome.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

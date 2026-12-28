@@ -54,20 +54,41 @@
   <StatusBar DockPanel.Dock="Bottom">
    <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
   </StatusBar>
-   <Grid Margin="24,18,24,0">
-    <Grid x:Name="Welcome">
-     <StackPanel MaxWidth="530" VerticalAlignment="Center" HorizontalAlignment="Left">
-      <TextBlock x:Name="WelcomeTitle" Text="Open a form" Style="{StaticResource PageTitle}"/>
-      <TextBlock x:Name="WelcomeHelp" Text="Open a VeraFlow file or return to a recent form." Style="{StaticResource Caption}" Margin="0,7,0,16"/>
-      <WrapPanel>
-       <Button x:Name="OpenWelcome" Click="OpenClick" Margin="0,0,8,6">Open Form…</Button>
-       <Button x:Name="OpenAppRecordWelcome" Click="OpenAppRecordClick" Margin="0,0,8,6">Open App Record…</Button>
-       <Button x:Name="NewAppRecordWelcome" Click="NewAppRecordClick" Margin="0,0,8,6">New App Record…</Button>
-       <Button x:Name="OpenRecentWelcome" Click="OpenRecentClick" Margin="0,0,8,6">Open Recent</Button>
-       <Button x:Name="NewWelcome" Click="NewClick" Margin="0,0,0,6">New Form…</Button>
-      </WrapPanel>
+   <Border x:Name="ReturnBar" Visibility="Collapsed" DockPanel.Dock="Top" Padding="20,6"
+           BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+    <Button x:Name="ReturnButton" Click="ReturnToApp" HorizontalAlignment="Left" Padding="10,6"
+            Style="{StaticResource Tile}">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Blue}" Margin="0,0,9,0" VerticalAlignment="Center"/>
+      <TextBlock x:Name="ReturnLabel" FontSize="14" FontWeight="SemiBold"/>
      </StackPanel>
-    </Grid>
+    </Button>
+   </Border>
+   <Grid Margin="24,18,24,0">
+    <ScrollViewer x:Name="Welcome" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{DynamicResource Ink}">
+     <StackPanel MaxWidth="1040" Margin="4,5,14,24">
+      <TextBlock x:Name="WelcomeTitle" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="WelcomeHelp" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,22"/>
+      <UniformGrid x:Name="FileGroups" Columns="2" Margin="-7,0">
+       <StackPanel Margin="7,0,7,16">
+        <TextBlock x:Name="FormsHeading" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <Button x:Name="OpenWelcome" Click="OpenClick" Style="{StaticResource Tile}" Margin="0,0,0,9"/>
+        <Button x:Name="NewWelcome" Click="NewClick" Style="{StaticResource Tile}"/>
+       </StackPanel>
+       <StackPanel Margin="7,0,7,16">
+        <TextBlock x:Name="RecordsHeading" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <Button x:Name="OpenAppRecordWelcome" Click="OpenAppRecordClick" Style="{StaticResource Tile}" Margin="0,0,0,9"/>
+        <Button x:Name="NewAppRecordWelcome" Click="NewAppRecordClick" Style="{StaticResource Tile}"/>
+       </StackPanel>
+      </UniformGrid>
+      <DockPanel Margin="0,6,0,10">
+       <Button x:Name="OpenRecentWelcome" Click="OpenRecentClick" DockPanel.Dock="Right" Padding="12,6"/>
+       <TextBlock x:Name="RecentHeading" FontSize="18" VerticalAlignment="Center" FontWeight="SemiBold"/>
+      </DockPanel>
+      <StackPanel x:Name="RecentRows"/>
+     </StackPanel>
+    </ScrollViewer>
     <DockPanel x:Name="Workspace" Visibility="Collapsed">
      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,13">
       <TextBlock x:Name="FormTitle" Style="{StaticResource PageTitle}"/>

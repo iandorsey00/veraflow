@@ -45,12 +45,11 @@ JSON 是记录交换格式。直接填写表单时，工作记录保存在内存
 
 ## 安装
 
-从 [最新桌面预览版发布页](https://github.com/iandorsey00/veraflow/releases/tag/v0.35.0) 下载适合你的安装包。使用发布页上的 `SHA256SUMS.txt` 核对下载文件。桌面版可独立运行。可选的工作流后台进程和命令行需在源码目录中使用 Node.js 24。
+[下载 VeraFlow 0.37.0](https://github.com/iandorsey00/veraflow/releases/tag/native-v0.37.0)。请核对 SHA256SUMS.txt。Mac 版需要 macOS 13 或更高版本，使用临时签名，尚未公证。Windows x64 版未签名，请完整解压后运行 VeraFlow.Windows.exe。命令行工具需要 Node.js 24。
 
-- **macOS 12 或更新版本**：Apple 芯片选 `macos-arm64.zip`，Intel 芯片选 `macos-x64.zip`。解压后将 VeraFlow.app 移到「应用程序」。预览版使用临时签名（ad hoc）封存应用包，尚无 Developer ID 签名和 Apple 公证。确认下载来源及校验值后，如 macOS 要求授权，请先尝试打开应用，再前往「系统设置 → 隐私与安全性 → 仍要打开」。跨应用采集和粘贴需要「辅助功能」权限。[Apple 的打开应用指南](https://support.apple.com/zh-cn/102445)
-- **Windows**：运行 `windows-x64-setup.exe`。Windows 可能提示发布者未知。如果系统缺少 WebView2，安装程序可能会安装它。
+## 旧版 Desktop 已停止发布
 
-在 **设置 → 语言** 选择 **简体中文**，然后点击 **保存设置**。应用可从设置或托盘菜单检查更新。
+0.36 是旧版 Desktop 的最后一个预览版。请先备份资料库，验证导入和输出后再移除旧版。以下内容为旧版参考。
 
 ## 打开表单或文件夹
 

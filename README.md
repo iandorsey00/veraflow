@@ -51,12 +51,15 @@ Use the [Destination builder](docs/destination-builder.md) to select controls, m
 
 ## Install
 
-Get the [latest desktop preview](https://github.com/iandorsey00/veraflow/releases/tag/v0.35.0) for macOS Apple Silicon (`macos-arm64.zip`), macOS Intel (`macos-x64.zip`), or Windows x64 (`windows-x64-setup.exe`). Compare downloads with the release’s `SHA256SUMS.txt`. The Desktop installer runs independently. The optional workflow worker and CLI run from a source checkout using Node.js 24.
+[Download VeraFlow 0.37.0](https://github.com/iandorsey00/veraflow/releases/tag/native-v0.37.0) and check the archive against SHA256SUMS.txt.
 
-- **macOS 12+**: Extract the ZIP and move VeraFlow.app to Applications. This preview uses ad hoc signing to seal the bundle. Developer ID signing and Apple notarization are pending. After confirming the download's checksum and source, you may need to open VeraFlow once and approve it with **System Settings → Privacy & Security → Open Anyway**. Give VeraFlow Accessibility permission for cross-app capture and paste. [Apple’s app-opening guidance](https://support.apple.com/en-us/102445)
-- **Windows**: Run the installer. Windows may show an unrecognized-publisher warning, and the installer may install WebView2 if needed.
+- [Mac](apps/macos/README.md) · macOS 13 or later. Extract the archive for your processor. The app is ad hoc signed and has no Apple notarization.
+- [Windows](apps/windows/README.md) · Extract the full unsigned x64 ZIP and run VeraFlow.Windows.exe.
+- [CLI](docs/cli.md) · Use Node.js 24 in the source checkout. Run `npm ci` and `node scripts/veraflow --help`.
 
-If an update is available, **Update app…** appears in the menu-bar or tray menu. You can also check from Settings. Back up [your local library](#local-data-and-rollback) before upgrading.
+## Retired Desktop edition
+
+VeraFlow Desktop 0.36 was the final cross-platform Desktop preview. Existing downloads remain available for migration. Keep your existing installation and [back up the library](#local-data-and-rollback) until you have verified imports and outputs. Native apps have separate storage and feature sets. The following Desktop reference describes the retired edition.
 
 ## Open a form or folder
 

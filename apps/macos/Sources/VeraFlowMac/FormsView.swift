@@ -65,27 +65,60 @@ struct FormsView: View {
         }
     }
 
-    private var welcome: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 235)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Forms")
-                        .font(.system(size: 32, weight: .semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Open a VeraFlow form to review its fields and prepare answers.")
-                        .foregroundStyle(.secondary)
-                    Button("Open Form…", action: model.chooseForm)
-                        .buttonStyle(.borderedProminent)
-                    Button("Open App Record…", action: model.chooseAppRecord)
-                    Button("New App Record…", action: model.chooseNewAppRecord)
+    private func fileAction(_ title: String, _ detail: String, icon: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title2).foregroundStyle(Color.accentColor)
+                    .frame(width: 42, height: 42)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(28)
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(16)
+            .background(paneBackground, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.secondary.opacity(0.2)))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+
+    private var welcome: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Forms & files").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                Text("Open a form or continue work on a record.").foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12)], spacing: 12) {
+                    fileAction("Open Form", "Fill out an existing form", icon: "doc.text", action: model.chooseForm)
+                    fileAction("Open App Record", "Continue a saved record", icon: "folder", action: model.chooseAppRecord)
+                    fileAction("New App Record", "Choose an App to start a record", icon: "plus", action: model.chooseNewAppRecord)
+                }
+                HStack {
+                    Text("Recent forms").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if !model.recent.isEmpty {
+                        Button("Clear Recent Forms", action: model.clearRecent).buttonStyle(.borderless)
+                    }
+                }.padding(.top, 12)
+                if model.recent.isEmpty {
+                    Text("Forms you open will appear here.").foregroundStyle(.secondary)
+                }
+                ForEach(model.recent, id: \.self) { file in
+                    fileAction(model.recentTitle(for: file), file.deletingLastPathComponent().path, icon: "clock") {
+                        model.open(file)
+                    }.help(file.path)
+                }
+            }
+            .frame(maxWidth: 980, alignment: .leading)
+            .padding(30)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var sidebar: some View {

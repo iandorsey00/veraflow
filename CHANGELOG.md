@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0
+
+- Switch native distribution to Mac and Windows, with a redesigned Forms & files home, recent forms and App Record actions.
+- Retire the Desktop preview from active distribution. Preserve existing downloads for migration.
+
 ## 0.36.0
 
 - Add reusable `.vfsp` profiles for pasted tables and repeated text records, with local mappings saved separately for each form. Choose a record and review candidates before applying them.
