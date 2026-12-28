@@ -32,7 +32,7 @@ Keep [VeraFlow Desktop](https://github.com/iandorsey00/veraflow/releases/tag/v0.
 
 1. Run the packaged CLI from a folder outside the repository. Check `--version` and render the dispatch example, then repeat with a saved copy of one of your own forms.
 2. Open a known form in the native app, review the record, and verify that copying the output and reopening a prefilled copy work. Compare the CLI render with the app output using the same saved answers.
-3. On the ThinkPad, test the recurring MAXHUB source profile and its field mapping in the native app. On the Mac, check the forms and output workflows you use. Keep any real ticket data on the device.
+3. On Windows, test the fictional service desk source profile and its field mapping in the native app. On the Mac, check the forms and output workflows you use. Keep any real ticket data on the device.
 4. Record which specialized workflows still use Desktop, including PDF or saved templates. Confirm the app and data migration path on both devices before retiring Desktop.
 
 ## Build from source

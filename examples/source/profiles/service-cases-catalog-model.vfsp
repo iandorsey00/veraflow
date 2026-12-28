@@ -1,0 +1,16 @@
+{
+  "format": "veraflow-source-profile",
+  "version": 1,
+  "id": "example.service-cases.catalog-model",
+  "name": "Service cases (catalog model)",
+  "source": {
+    "kind": "html-table",
+    "sectionHeading": "Service Cases",
+    "requiredHeaders": ["Device Serial", "Catalog Model"],
+    "recordKeyColumn": "Case Ref"
+  },
+  "fields": {
+    "serial_number": { "column": "Device Serial" },
+    "catalog_model": { "column": "Catalog Model" }
+  }
+}

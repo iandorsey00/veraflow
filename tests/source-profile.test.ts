@@ -10,26 +10,35 @@ const fixture = (name: string) =>
     new URL(`../examples/source/profiles/${name}`, import.meta.url),
     "utf8",
   );
-const tableText = fixture("maxhub-access-order-detail.vfsp");
+const tableText = fixture("service-cases-device-model.vfsp");
 const textProfile = readSourceProfile(fixture("device-summary.vfsp"));
 const tableProfile = readSourceProfile(tableText);
 const sample = fixture("device-summary-demo.txt");
 
 test("profile import validates strict JSON, versions, fields and references", () => {
-  assert.equal(tableProfile.id, "maxhub.access-order-detail");
+  assert.equal(tableProfile.id, "example.service-cases.device-model");
   assert.equal(textProfile.source.kind, "text-records");
   for (const text of [
     tableText.replace('"version": 1', '"version": 1, "version": 1'),
     tableText.replace(
-      '"column": "Symptom"',
-      '"column": "Symptom", "column": "SN"',
+      '"column": "Reported Fault"',
+      '"column": "Reported Fault", "column": "Device Serial"',
     ),
-    tableText.replace('"column": "Symptom"', '"column": "Sales Model"'),
-    tableText.replace('"Symptom"]', '"Symptom", " sn "]'),
-    tableText.replace('"column": "Symptom"', '"match": "Symptom"'),
     tableText.replace(
-      '"column": "Symptom"',
-      '"column": "Symptom", "script": "bad"',
+      '"column": "Reported Fault"',
+      '"column": "Catalog Model"',
+    ),
+    tableText.replace(
+      '"Reported Fault"]',
+      '"Reported Fault", " device serial "]',
+    ),
+    tableText.replace(
+      '"column": "Reported Fault"',
+      '"match": "Reported Fault"',
+    ),
+    tableText.replace(
+      '"column": "Reported Fault"',
+      '"column": "Reported Fault", "script": "bad"',
     ),
     tableText.replace('"emptyValues": ["—"]', '"emptyValues": "—"'),
     tableText.replace('"emptyValues": ["—"]', '"emptyValues": [42]'),
@@ -104,13 +113,13 @@ test("headerless records with missing or wrapped lines cannot shift values", () 
 test("TSV preserves cell position, string identifiers and line evidence", () => {
   const text = [
     "Whole page",
-    "  Access   Details (2) ",
-    "Detail #\t sn \tSales Model\tPRODUCT  MODEL\tSymptom",
-    "DEMO-01\t000123\tSALES-A\tMODEL A\tScreen flickers.",
-    "DEMO-02\t\tSALES-B\tMODEL B\tRemote drops.",
+    "  Service   Cases (2) ",
+    "Case Ref\t device serial \tCatalog Model\tHARDWARE  MODEL\tReported Fault",
+    "DEMO-01\t000123\tCATALOG-A\tMODEL A\tScreen flickers.",
+    "DEMO-02\t\tCATALOG-B\tMODEL B\tRemote drops.",
   ].join("\r\n");
   const preview = previewProfile(tableProfile, { text });
-  assert.equal(preview.section, "Access   Details (2)");
+  assert.equal(preview.section, "Service   Cases (2)");
   assert.equal(preview.method, "tsv");
   const [first, second] = preview.records;
   assert.equal(first.key, "DEMO-01");
@@ -118,36 +127,36 @@ test("TSV preserves cell position, string identifiers and line evidence", () => 
     quote: "000123",
     line: 4,
   });
-  assert.deepEqual(second.cells.get("product_model"), {
+  assert.deepEqual(second.cells.get("device_model"), {
     quote: "MODEL B",
     line: 5,
   });
   assert.equal(second.cells.get("serial_number"), undefined);
   const shortRow = previewProfile(tableProfile, {
-    text: text.replace("\t\tSALES-B", "\tSALES-B"),
+    text: text.replace("\t\tCATALOG-B", "\tCATALOG-B"),
   });
   assert.equal(shortRow.records[1].issue, "profileRowWidth");
   assert.equal(shortRow.records[1].cells.size, 0);
 
   const duplicate = previewProfile(tableProfile, {
-    text: "Detail #\tSN\tSN\tProduct Model\tSymptom\nDEMO\t0001\t0002\tP\tflickers",
+    text: "Case Ref\tDevice Serial\tDevice Serial\tHardware Model\tReported Fault\nDEMO\t0001\t0002\tP\tflickers",
   });
   assert.equal(duplicate.issue, "profileAmbiguousColumns");
   assert.equal(duplicate.records[0].cells.get("serial_number"), undefined);
-  assert.equal(duplicate.records[0].cells.get("product_model")?.quote, "P");
+  assert.equal(duplicate.records[0].cells.get("device_model")?.quote, "P");
 });
 
 test("table placeholders are exact, trimmed and scoped to one field", () => {
   const text = [
-    "Detail #\tSN\tSales Model\tProduct Model\tSymptom",
-    "DEMO-01\t000123\tSALES-A\t\t — ",
-    "DEMO-02\t000124\tSALES-B\t—\tDisplay — no power",
+    "Case Ref\tDevice Serial\tCatalog Model\tHardware Model\tReported Fault",
+    "DEMO-01\t000123\tCATALOG-A\t\t — ",
+    "DEMO-02\t000124\tCATALOG-B\t—\tDisplay — no power",
   ].join("\n");
   const [first, second] = previewProfile(tableProfile, { text }).records;
   assert.equal(first.cells.get("serial_number")?.quote, "000123");
-  assert.equal(first.cells.get("product_model"), undefined);
+  assert.equal(first.cells.get("device_model"), undefined);
   assert.equal(first.cells.get("issue"), undefined);
-  assert.equal(second.cells.get("product_model")?.quote, "—");
+  assert.equal(second.cells.get("device_model")?.quote, "—");
   assert.equal(second.cells.get("issue")?.quote, "Display — no power");
   const original = readSourceProfile(
     tableText.replace(', "emptyValues": ["—"]', ""),
@@ -158,30 +167,30 @@ test("table placeholders are exact, trimmed and scoped to one field", () => {
   );
 });
 
-test("MAXHUB Sales Model is selectable as a distinct source profile", () => {
-  const sales = readSourceProfile(
-    fixture("maxhub-access-order-detail-sales-model.vfsp"),
+test("a separate profile selects the catalog model and leaves issue unresolved", () => {
+  const catalogProfile = readSourceProfile(
+    fixture("service-cases-catalog-model.vfsp"),
   );
-  assert.notEqual(sales.id, tableProfile.id);
+  assert.notEqual(catalogProfile.id, tableProfile.id);
   const text = [
-    "Access Details (2)",
-    "Detail #\tSN\tSales Model\tProduct Model\tSymptom",
-    "DEMO-01\t001234\tSALES-01\tPRODUCT-01\tScreen flickers.",
-    "DEMO-02\t001235\tSALES-02\t\tThis symptom must be left out.",
+    "Service Cases (2)",
+    "Case Ref\tDevice Serial\tCatalog Model\tHardware Model\tReported Fault",
+    "DEMO-01\t001234\tCATALOG-01\tDEVICE-01\tScreen flickers.",
+    "DEMO-02\t001235\tCATALOG-02\t\tPower indicator blinks.",
   ].join("\n");
-  const [first, second] = previewProfile(sales, { text }).records;
-  assert.equal(first.cells.get("sales_model")?.quote, "SALES-01");
-  assert.equal(second.cells.get("sales_model")?.quote, "SALES-02");
+  const [first, second] = previewProfile(catalogProfile, { text }).records;
+  assert.equal(first.cells.get("catalog_model")?.quote, "CATALOG-01");
+  assert.equal(second.cells.get("catalog_model")?.quote, "CATALOG-02");
   assert.equal(second.cells.get("serial_number")?.quote, "001235");
   assert.equal(first.cells.get("issue"), undefined);
   assert.equal(second.cells.get("issue"), undefined);
-  const [product] = previewProfile(tableProfile, { text }).records;
-  assert.equal(product.cells.get("product_model")?.quote, "PRODUCT-01");
+  const [device] = previewProfile(tableProfile, { text }).records;
+  assert.equal(device.cells.get("device_model")?.quote, "DEVICE-01");
 });
 
 test("wrapped plain text does not invent column associations", () => {
   const text =
-    "Access Details (1)\nDetail #  SN  Sales Model  Product Model  Symptom\n\nDEMO-01\nDEMO VALUE A\nDEMO VALUE B";
+    "Service Cases (1)\nCase Ref  Device Serial  Catalog Model  Hardware Model  Reported Fault\n\nDEMO-01\nDEMO VALUE A\nDEMO VALUE B";
   assert.deepEqual(previewProfile(tableProfile, { text }), {
     issue: "profileNoStructure",
     records: [],
