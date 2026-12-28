@@ -1,6 +1,10 @@
 # Release and rollback
 
-Public release workflows also attach `VeraFlow_VSCode.vsix` and include it in `SHA256SUMS.txt`. The updater feed continues to reference the desktop packages.
+VeraFlow 0.37.0 uses native Mac and Windows packages. Verify each package against SHA256SUMS.txt before extracting. Preserve your old installation and library until you verify your files. Keep the CLI at the same source tag and use Node.js 24 with npm ci. Workflow automation remains available in the CLI.
+
+## Desktop archive
+
+The older procedures below are retained for historical reference. The retired Desktop publisher is archived and its last updater feed is unchanged.
 
 ## 0.36.0 source-profiles acceptance
 
