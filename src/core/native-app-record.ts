@@ -376,6 +376,42 @@ export function reviewNativeExistingTicket(
       !(replace && officialNumber === prior?.readback.ticketNumber))
   )
     throw Error("existingTicketMismatch");
+  if (syncing && prior?.readback.notes) {
+    if (!readback.notes) {
+      readback.notes = prior.readback.notes;
+    } else if (
+      prior.readback.notes.some(
+        (saved) =>
+          !readback.notes?.some(
+            (note) =>
+              note.id === saved.id &&
+              note.createdAt === saved.createdAt &&
+              note.body === saved.body,
+          ),
+      )
+    ) {
+      throw Error("existingTicketMismatch");
+    }
+  }
+  if (syncing && prior?.readback.emails) {
+    if (!readback.emails) {
+      readback.emails = prior.readback.emails;
+    } else if (
+      prior.readback.emails.some(
+        (saved) =>
+          !readback.emails?.some(
+            (email) =>
+              email.id === saved.id &&
+              email.to === saved.to &&
+              email.subject === saved.subject &&
+              email.body === saved.body &&
+              email.sentAt === saved.sentAt,
+          ),
+      )
+    ) {
+      throw Error("existingTicketMismatch");
+    }
+  }
   if (!makeDetailId) return { ticketReadback: readback };
 
   // Browser navigation is part of the live handoff, not part of the saved link.

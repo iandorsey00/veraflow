@@ -1,4 +1,5 @@
 {
+  "serialBlurDelayMs": 500,
   "id": "fixture-ticket-v1",
   "kind": "fixture",
   "url": "http://127.0.0.1:4174/ticket.html",

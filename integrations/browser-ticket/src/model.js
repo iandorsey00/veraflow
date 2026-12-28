@@ -6,7 +6,9 @@ export async function operateTicketModel(req, root, canContinue) {
   "use strict";
   const schema = "veraflow.ticket-model-readback-pilot/1",
     PLAN = "__veraflow_ticket_model_pilot_plan_047";
-  const delayMs = 500;
+  const delayMs = req?.profile?.serialBlurDelayMs ?? 500;
+  if (![500, 1000, 1500, 2000, 3000, 5000].includes(delayMs))
+    throw Error("invalid_serial_delay");
   const phase = ["preview", "apply", "readback"].includes(req?.phase)
     ? req.phase
     : "preview";
@@ -17,9 +19,7 @@ export async function operateTicketModel(req, root, canContinue) {
     focusCycleEnabled: false,
     focusCycleMaxDepartures: 0,
     focusStrategy: "live_draft_then_trusted_in_page_apply_single_departure",
-    focusDelayMs: [500, 1000, 1500, 2000, 3000, 5000].includes(delayMs)
-      ? delayMs
-      : null,
+    focusDelayMs: delayMs,
     testTarget:
       req?.target === "fixture"
         ? "fixture"

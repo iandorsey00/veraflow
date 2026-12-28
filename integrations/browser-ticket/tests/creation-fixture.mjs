@@ -75,6 +75,10 @@ try {
   const searchFor = async (number) => {
     await search.fill(number);
     await ticket.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(ticket.locator("[data-ticket-results]")).toHaveAttribute(
+      "data-ticket-search-for",
+      number,
+    );
   };
   const message = panel.locator("#existing-message");
   const importPortableDraft = async (draft) => {
@@ -219,6 +223,7 @@ try {
     }
     // Render a conflicting visible number before the worker reads the detail.
     if (usa) {
+      await expect.poll(bridge.hasListProof).toBe(true);
       const wrong = `${origin}/service-access/${pathId}`;
       await ticket.route(
         origin + "/creation-fixture.js",
@@ -253,6 +258,189 @@ try {
     bridge.lookup = null;
   }
 
+  const linkedFresh = bridge.received;
+  assert.equal(linkedFresh.ticketNumber, "DEMO-TK-7403");
+  const serialEditor = ticket.locator(".ticket-serial-editor");
+  const additionalSerial = serialEditor.getByRole("textbox", {
+    name: "Serial number",
+  });
+  const addSerial = serialEditor.getByRole("button", { name: "Add serial" });
+  const serialStatus = serialEditor.getByRole("status");
+  const productRows = ticket.locator("[data-ticket-details] tbody tr");
+  await serialEditor.locator("summary").click();
+  await additionalSerial.fill("DEMO-UNKNOWN");
+  await addSerial.click();
+  await expect(serialStatus).toHaveText(
+    "Enter a serial number from this fictional fixture.",
+  );
+  await additionalSerial.fill("DEMO-0316");
+  await addSerial.click();
+  await expect(serialStatus).toHaveText("DEMO-0316 is already on this ticket.");
+  await additionalSerial.fill("demo-0148");
+  await expect(serialEditor.locator(".ticket-serial-model")).toHaveText(
+    "Sales Model · Cedar Q-19",
+  );
+  await serialEditor.locator("form").dispatchEvent("submit");
+  await expect(productRows).toHaveCount(1);
+  await addSerial.click();
+  await expect(serialStatus).toHaveText("Added DEMO-0148 · Cedar Q-19");
+  await expect(productRows).toHaveCount(2);
+  await ticket.reload();
+  await expect(productRows).toHaveCount(2);
+  await serialEditor.locator("summary").click();
+  await additionalSerial.fill("DEMO-0148");
+  await addSerial.click();
+  await expect(serialStatus).toHaveText("DEMO-0148 is already on this ticket.");
+  await expect(productRows).toHaveCount(2);
+
+  const noteBody = "Fictional follow-up complete.\nBoth Sales Models verified.";
+  const noteEditor = ticket.locator(".ticket-note-editor");
+  const noteInput = noteEditor.getByRole("textbox", {
+    name: "Note",
+    exact: true,
+  });
+  const saveNote = noteEditor.getByRole("button", { name: "Save note" });
+  const noteRows = noteEditor.locator("[data-ticket-note]");
+  await noteEditor.locator("summary").click();
+  await noteInput.fill("  ");
+  await saveNote.click();
+  await expect(noteEditor.getByRole("status")).toHaveText(
+    "Enter a note of up to 500 characters.",
+  );
+  await noteInput.fill(noteBody);
+  await noteEditor.locator("form").dispatchEvent("submit");
+  await expect(noteRows).toHaveCount(0);
+  await saveNote.click();
+  await expect(noteEditor.getByRole("status")).toHaveText("Note saved.");
+  await expect(noteRows).toHaveCount(1);
+  const savedNote = {
+    id: await noteRows.getAttribute("data-ticket-note"),
+    body: noteBody,
+    createdAt: Number(await noteRows.getAttribute("data-created-at")),
+  };
+  await ticket.reload();
+  await expect(noteRows).toHaveAttribute("data-ticket-note", savedNote.id);
+  assert.equal(await noteRows.textContent(), noteBody);
+
+  const email = {
+    to: "customer@example.test",
+    subject: "Fictional follow-up",
+    body: "We verified both fictional Sales Models.\nThank you.",
+  };
+  const emailEditor = ticket.locator(".ticket-email-editor");
+  const emailRows = emailEditor.locator("[data-ticket-email]");
+  const to = emailEditor.getByRole("textbox", { name: "To", exact: true });
+  const sendEmail = emailEditor.getByRole("button", { name: "Send email" });
+  await emailEditor.locator("summary").click();
+  await emailEditor
+    .getByRole("textbox", { name: "Subject" })
+    .fill(email.subject);
+  await emailEditor.getByRole("textbox", { name: "Message" }).fill(email.body);
+  await to.fill("recipient@public.invalid");
+  await sendEmail.click();
+  await expect(emailEditor.getByRole("status")).toHaveText(
+    "Use a fictional address ending in .example or .test.",
+  );
+  await to.fill(email.to);
+  await sendEmail.evaluate((button) => {
+    button.click();
+    button.form.requestSubmit(button);
+  });
+  await expect(emailRows).toHaveCount(0);
+  await sendEmail.click();
+  await expect(emailEditor.getByRole("status")).toHaveText(
+    "Fictional email sent to this ticket.",
+  );
+  await expect(emailRows).toHaveCount(1);
+  const savedEmail = {
+    ...email,
+    id: await emailRows.getAttribute("data-ticket-email"),
+    sentAt: Number(await emailRows.getAttribute("data-sent-at")),
+  };
+  await ticket.reload();
+  await expect(emailRows).toHaveAttribute("data-ticket-email", savedEmail.id);
+  assert.equal(
+    await emailRows.locator("[data-ticket-email-body]").textContent(),
+    email.body,
+  );
+
+  bridge.received = null;
+  bridge.lookup = lookup(
+    linkedFresh.lookup.request.caseId,
+    linkedFresh.ticketNumber,
+    linkedFresh.pathId,
+    true,
+  );
+  await expect.poll(() => bridge.received?.ticketNumber).toBe("DEMO-TK-7403");
+  assert.equal(bridge.received.pathId, linkedFresh.pathId);
+  assert.deepEqual(bridge.received.notes, [savedNote]);
+  assert.deepEqual(bridge.received.emails, [savedEmail]);
+  assert.deepEqual(
+    bridge.received.details.map(({ serial, salesModel }) => [
+      serial,
+      salesModel,
+    ]),
+    [
+      ["DEMO-0316", "Juniper J-42"],
+      ["DEMO-0148", "Cedar Q-19"],
+    ],
+  );
+  const openReadback = bridge.received;
+  assert.equal(openReadback.status, "Open");
+  bridge.lookup = null;
+
+  const ticketStatus = ticket.locator("[data-ticket-status]");
+  const closeEditor = ticket.locator(".ticket-close-editor");
+  const closeTicket = closeEditor.getByRole("button", {
+    name: "Close ticket",
+    exact: true,
+  });
+  const secondTicketTab = await context.newPage();
+  try {
+    await secondTicketTab.goto(ticket.url());
+    await expect(secondTicketTab.locator("[data-ticket-status]")).toHaveText(
+      "Open",
+    );
+    await closeEditor.locator("summary").click();
+    await closeTicket.evaluate((button) => button.click());
+    await expect(ticketStatus).toHaveText("Open");
+    await closeTicket.click();
+    await expect(ticketStatus).toHaveText("Closed");
+    await expect(closeEditor.getByRole("status")).toHaveText(
+      "Fictional ticket closed.",
+    );
+    await expect(secondTicketTab.locator("[data-ticket-status]")).toHaveText(
+      "Closed",
+    );
+    await expect(
+      secondTicketTab.getByText("Add Ticket Email", { exact: true }),
+    ).toBeHidden();
+  } finally {
+    await secondTicketTab.close();
+  }
+  await ticket.reload();
+  await expect(ticketStatus).toHaveText("Closed");
+  await expect(closeTicket).toBeHidden();
+  await expect(productRows).toHaveCount(2);
+  await expect(noteRows).toBeVisible();
+  await expect(emailRows).toBeVisible();
+
+  bridge.received = null;
+  bridge.lookup = lookup(
+    openReadback.lookup.request.caseId,
+    openReadback.ticketNumber,
+    openReadback.pathId,
+    true,
+  );
+  await expect.poll(() => bridge.received?.status).toBe("Closed");
+  assert.equal(bridge.received.ticketNumber, "DEMO-TK-7403");
+  assert.equal(bridge.received.pathId, openReadback.pathId);
+  assert.equal(bridge.received.assignee, openReadback.assignee);
+  assert.deepEqual(bridge.received.details, openReadback.details);
+  assert.deepEqual(bridge.received.notes, openReadback.notes);
+  assert.deepEqual(bridge.received.emails, openReadback.emails);
+  bridge.lookup = null;
+
   const originalPath = "fixture-us-0147";
   const originalNumber = "DEMO-TK-0147";
   const existingCase = randomUUID();
@@ -263,8 +451,11 @@ try {
   assert.equal(bridge.received, null);
   await panel.getByRole("button", { name: "Use This Ticket" }).click();
   await expect.poll(() => bridge.received?.ticketNumber).toBe(originalNumber);
+  assert.equal(bridge.received.status, "Open");
   assert.equal(bridge.received.lookup.request.caseId, existingCase);
   assert.equal(bridge.received.lookup.list, undefined);
+  assert.deepEqual(bridge.received.notes, []);
+  assert.deepEqual(bridge.received.emails, []);
   assert.deepEqual(
     bridge.received.details.map((row) => row.serial),
     ["DEMO-0147", "DEMO-0148"],
@@ -285,6 +476,7 @@ try {
   await expect(
     ticket.locator("main[data-veraflow-existing-ticket]"),
   ).toBeVisible();
+  await expect(ticket.locator(".ticket-serial-editor")).toHaveCount(0);
   await expect.poll(() => bridge.received?.pathId).toBe("fixture-ca-0228");
 
   // Closing the side panel must not cancel an Access-number lookup. Open the
@@ -380,7 +572,7 @@ try {
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(unexpected, []);
   process.stdout.write(
-    "PASS: Manual U.S. and Canadian submission, Access-number search, interruption, existing-ticket capture and synchronization.\n",
+    "PASS: Manual U.S. and Canadian submission, Access-number search, interruption, and synchronization of the manually closed DEMO-TK-7403 with its product rows, note, and fictional email.\n",
   );
 } finally {
   await context?.browser()?.close();
@@ -417,6 +609,14 @@ async function installChromeHarness(panel, ticket) {
   let portMessage;
   let portDisconnect;
   const session = {};
+  bridge.hasListProof = () => {
+    const evidence = session[`ticket-lookup-${tab.id}`];
+    return (
+      !!evidence?.list &&
+      evidence.requestId === bridge.lookup?.requestId &&
+      evidence.list.ticketNumber === bridge.lookup?.ticketNumber
+    );
+  };
   let documentId = randomUUID();
   let operationPort;
 

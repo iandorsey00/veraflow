@@ -99,6 +99,15 @@ export type TicketObservation = {
   salesModel: string;
 };
 
+type TicketNote = { id: string; body: string; createdAt: number };
+type TicketEmail = {
+  id: string;
+  to: string;
+  subject: string;
+  body: string;
+  sentAt: number;
+};
+
 export type ExistingTicketReadback = {
   format: "veraflow-existing-ticket-readback";
   version: 1;
@@ -110,6 +119,8 @@ export type ExistingTicketReadback = {
   status: string;
   assignee: string;
   details: { serial: string; salesModel?: string; status: string }[];
+  notes?: TicketNote[];
+  emails?: TicketEmail[];
   creation?: TicketCreationEvidence;
   lookup?: TicketLookupEvidence;
 };
@@ -194,6 +205,8 @@ export function validateExistingTicketReadback(
     "status",
     "assignee",
     "details",
+    "notes",
+    "emails",
     "creation",
     "lookup",
   ]);
@@ -229,6 +242,54 @@ export function validateExistingTicketReadback(
     )
       throw Error(error);
     serials.add(detail.serial);
+  }
+  if (readback.notes !== undefined) {
+    if (!Array.isArray(readback.notes) || readback.notes.length > 20)
+      throw Error(error);
+    const noteIds = new Set<string>();
+    for (const entry of readback.notes) {
+      const note = exchangeObject(entry, error, ["id", "body", "createdAt"]);
+      if (
+        !id(note.id) ||
+        noteIds.has(note.id) ||
+        !validTicketText(note.body, 500, true) ||
+        note.body !== note.body.trim() ||
+        !timestamp(note.createdAt) ||
+        note.createdAt > readback.observedAt
+      )
+        throw Error(error);
+      noteIds.add(note.id);
+    }
+  }
+  if (readback.emails !== undefined) {
+    if (!Array.isArray(readback.emails) || readback.emails.length > 10)
+      throw Error(error);
+    const emailIds = new Set<string>();
+    for (const entry of readback.emails) {
+      const email = exchangeObject(entry, error, [
+        "id",
+        "to",
+        "subject",
+        "body",
+        "sentAt",
+      ]);
+      if (
+        !id(email.id) ||
+        emailIds.has(email.id) ||
+        !validTicketText(email.to, 128) ||
+        !/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/iu.test(
+          email.to,
+        ) ||
+        !validTicketText(email.subject, 160) ||
+        email.subject !== email.subject.trim() ||
+        !validTicketText(email.body, 1000, true) ||
+        email.body !== email.body.trim() ||
+        !timestamp(email.sentAt) ||
+        email.sentAt > readback.observedAt
+      )
+        throw Error(error);
+      emailIds.add(email.id);
+    }
   }
   if (readback.creation !== undefined) {
     const evidence = exchangeObject(readback.creation, error, [

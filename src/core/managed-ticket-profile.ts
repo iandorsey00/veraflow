@@ -16,6 +16,7 @@ const fixtureTickets = new Map([
 const createdFixtureTickets = new Map([
   ["fixture-created-k6p8d", "DEMO-TK-7401"],
   ["fixture-created-v3m2q", "DEMO-TK-7402"],
+  ["fixture-created-n7h5q", "DEMO-TK-7403"],
 ]);
 
 export function existingTicketFixtureURL({

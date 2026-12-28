@@ -1,3 +1,4 @@
+import { installDiscovery } from "./discovery.js";
 import {
   isNativeTransportFailure,
   nativeEnabled,
@@ -622,3 +623,4 @@ async function connect() {
   send({ type: "connect", windowId: window.id });
 }
 void connect().catch(() => showStatus("control_not_authorized"));
+if (byId("discovery")) installDiscovery(byId("discovery"), profile.url);

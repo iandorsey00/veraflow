@@ -317,6 +317,8 @@ try {
     status: "Open",
     assignee: "Robin.Example",
     details: rows,
+    notes: [],
+    emails: [],
   });
   await page.locator("[data-ticket-details] tr").evaluateAll((rows) => {
     for (const row of rows) row.prepend(row.cells[1]);

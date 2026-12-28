@@ -92,7 +92,7 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
           target: "fixture-native-ticket-v1",
           serialField: "serial",
           salesModelField: "sales",
-          serials: ["DEMO-0147", "DEMO-CA-0228"],
+          serials: ["DEMO-0147", "DEMO-CA-0228", "DEMO-0316"],
           writes: [],
         },
       },
@@ -510,5 +510,179 @@ test("the Mac bridge reviews a matching ticket, persists detail IDs, and reopens
         .map(({ id, value }: { id: string; value: string }) => [id, value]),
     ),
     { serial: "DEMO-0147", sales: "Juniper J-42", ticket: null },
+  );
+
+  const fresh = bridge();
+  assert.ok(fresh("create-app-record", { app, workspace }).form);
+  assert.ok(fresh("edit", { field: "serial", value: "DEMO-0316" }).changed);
+  const freshRecord = fresh("save").content;
+  const freshPath = "fixture-created-n7h5q";
+  const freshNumber = "DEMO-TK-7403";
+  const observedAt = Date.now();
+  const freshReadback = {
+    ...readback,
+    pathId: freshPath,
+    ticketNumber: freshNumber,
+    observationId: randomUUID(),
+    observedAt,
+    details: [{ ...readback.details[0], serial: "DEMO-0316" }],
+    lookup: {
+      request: {
+        ...lookup,
+        caseId: JSON.parse(freshRecord).id,
+        requestId: randomUUID(),
+        issuedAt: observedAt - 2000,
+        ticketNumber: freshNumber,
+      },
+      list: {
+        ticketNumber: freshNumber,
+        pathId: freshPath,
+        observedAt: observedAt - 1000,
+      },
+    },
+  };
+  const linkFresh = (readback: unknown) =>
+    fresh("link-existing-ticket", {
+      app,
+      workspace,
+      record: freshRecord,
+      readback: JSON.stringify(readback),
+    });
+  const result = linkFresh(freshReadback);
+  assert.ok(result.content, result.error);
+  assert.equal(JSON.parse(result.content).id, JSON.parse(freshRecord).id);
+  assert.equal(
+    bridge()("open-linked-ticket", { app, record: result.content }).ticketURL,
+    "http://127.0.0.1:4176/service-access/fixture-created-n7h5q",
+  );
+  const refreshed = {
+    ...freshReadback,
+    observationId: randomUUID(),
+    observedAt: Date.now(),
+    status: "Closed",
+    notes: [
+      {
+        id: randomUUID(),
+        body: "Fictional follow-up complete.\nBoth Sales Models verified.",
+        createdAt: observedAt,
+      },
+    ],
+    emails: [
+      {
+        id: randomUUID(),
+        to: "customer@example.test",
+        subject: "Fictional follow-up",
+        body: "We verified both fictional Sales Models.\nThank you.",
+        sentAt: observedAt,
+      },
+    ],
+    details: [
+      ...freshReadback.details,
+      {
+        serial: "DEMO-0148",
+        salesModel: "Cedar Q-19",
+        status: "Awaiting details",
+      },
+    ],
+    lookup: {
+      request: {
+        ...freshReadback.lookup.request,
+        requestId: randomUUID(),
+        pathId: freshPath,
+      },
+    },
+  };
+  const updated = fresh("link-existing-ticket", {
+    app,
+    workspace,
+    record: result.content,
+    readback: JSON.stringify(refreshed),
+  });
+  assert.ok(updated.content, updated.error);
+  const savedUpdate = JSON.parse(updated.content);
+  assert.equal(savedUpdate.id, JSON.parse(freshRecord).id);
+  assert.deepEqual(savedUpdate.ticketLink.readback.details, refreshed.details);
+  assert.deepEqual(savedUpdate.ticketLink.readback.notes, refreshed.notes);
+  assert.deepEqual(
+    savedUpdate.ticketLink.detailIds[0],
+    JSON.parse(result.content).ticketLink.detailIds[0],
+  );
+  const reopenedUpdate = bridge();
+  assert.ok(
+    reopenedUpdate("open-app-record", {
+      app,
+      workspace,
+      record: updated.content,
+    }).form,
+  );
+  assert.deepEqual(
+    JSON.parse(reopenedUpdate("save").content).ticketLink.readback.details,
+    refreshed.details,
+  );
+  assert.deepEqual(
+    JSON.parse(reopenedUpdate("save").content).ticketLink.readback.notes,
+    refreshed.notes,
+  );
+  assert.deepEqual(
+    JSON.parse(reopenedUpdate("save").content).ticketLink.readback.emails,
+    refreshed.emails,
+  );
+  assert.equal(
+    JSON.parse(reopenedUpdate("save").content).ticketLink.readback.status,
+    "Closed",
+  );
+  const syncAgain = (changes: Partial<typeof refreshed>) =>
+    bridge()("link-existing-ticket", {
+      app,
+      workspace,
+      record: updated.content,
+      readback: JSON.stringify({
+        ...refreshed,
+        observationId: randomUUID(),
+        ...changes,
+      }),
+    });
+  const compatible = syncAgain({ notes: undefined, emails: undefined });
+  assert.ok(compatible.content, compatible.error);
+  assert.deepEqual(
+    JSON.parse(compatible.content).ticketLink.readback.notes,
+    refreshed.notes,
+  );
+  assert.deepEqual(
+    JSON.parse(compatible.content).ticketLink.readback.emails,
+    refreshed.emails,
+  );
+  assert.ok(syncAgain({ notes: [] }).error);
+  assert.ok(
+    syncAgain({ notes: [{ ...refreshed.notes[0], body: "Changed." }] }).error,
+  );
+  assert.ok(
+    syncAgain({ notes: [...refreshed.notes, ...refreshed.notes] }).error,
+  );
+  assert.ok(syncAgain({ emails: [] }).error);
+  const [email] = refreshed.emails;
+  assert.ok(syncAgain({ emails: [{ ...email, subject: "Changed." }] }).error);
+  assert.ok(syncAgain({ emails: [email, email] }).error);
+  assert.ok(
+    syncAgain({
+      emails: [{ ...email, to: "user@example.test, other@example.test" }],
+    }).error,
+  );
+  assert.ok(
+    syncAgain({ emails: [{ ...email, sentAt: refreshed.observedAt + 1 }] })
+      .error,
+  );
+  assert.ok(linkFresh({ ...freshReadback, lookup: undefined }).error);
+  assert.ok(linkFresh({ ...freshReadback, details: readback.details }).error);
+  const otherPath = "fixture-created-v3m2q";
+  assert.ok(
+    linkFresh({
+      ...freshReadback,
+      pathId: otherPath,
+      lookup: {
+        ...freshReadback.lookup,
+        list: { ...freshReadback.lookup.list, pathId: otherPath },
+      },
+    }).error,
   );
 });

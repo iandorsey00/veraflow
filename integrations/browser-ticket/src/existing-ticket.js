@@ -119,5 +119,74 @@ export function readExistingTicket(expectedUrl, expectedId, labels) {
       status: detailStatus,
     });
   }
-  return { pathId: expectedId, ticketNumber, status, assignee, details };
+  const history = (attribute, maxRows, readRow) => {
+    const lists = ticket.querySelectorAll(`ol[${attribute}]`);
+    if (!lists.length) return undefined;
+    const [list] = lists;
+    if (
+      lists.length !== 1 ||
+      list.children.length > maxRows ||
+      list.getAttribute(attribute) !== String(list.children.length)
+    )
+      return null;
+    const entries = [];
+    for (const row of list.children) {
+      const entry = readRow(row);
+      if (!entry) return null;
+      entries.push(entry);
+    }
+    return entries;
+  };
+  const visibleLeaf = (element, selector) =>
+    element?.matches(selector) && !element.children.length && visible(element)
+      ? element.textContent
+      : null;
+  const notes = history("data-ticket-notes", 20, (row) => {
+    if (
+      !row.matches("li[data-ticket-note][data-created-at]") ||
+      row.children.length !== 1
+    )
+      return null;
+    const body = visibleLeaf(row.firstElementChild, "p[data-ticket-note-body]");
+    if (body === null) return null;
+    return {
+      id: row.dataset.ticketNote,
+      body,
+      createdAt: Number(row.dataset.createdAt),
+    };
+  });
+  const emails = history("data-ticket-emails", 10, (row) => {
+    if (
+      !row.matches("li[data-ticket-email][data-sent-at]") ||
+      row.children.length !== 3
+    )
+      return null;
+    const [heading, recipient, paragraph] = row.children;
+    if (!recipient.matches("div") || recipient.children.length !== 1)
+      return null;
+    const to = visibleLeaf(
+      recipient.firstElementChild,
+      "span[data-ticket-email-to]",
+    );
+    const subject = visibleLeaf(heading, "strong[data-ticket-email-subject]");
+    const body = visibleLeaf(paragraph, "p[data-ticket-email-body]");
+    if (to === null || subject === null || body === null) return null;
+    return {
+      id: row.dataset.ticketEmail,
+      to,
+      subject,
+      body,
+      sentAt: Number(row.dataset.sentAt),
+    };
+  });
+  if (notes === null || emails === null) return null;
+  return {
+    pathId: expectedId,
+    ticketNumber,
+    status,
+    assignee,
+    details,
+    ...(notes !== undefined && { notes }),
+    ...(emails !== undefined && { emails }),
+  };
 }

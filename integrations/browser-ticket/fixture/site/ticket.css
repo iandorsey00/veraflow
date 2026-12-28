@@ -53,3 +53,51 @@ select {
   padding: 0.3rem;
   cursor: pointer;
 }
+.ticket-serial-editor,
+.ticket-note-editor,
+.ticket-email-editor,
+.ticket-close-editor {
+  margin: 1rem 0;
+  padding: 0.8rem;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+}
+.ticket-serial-editor summary,
+.ticket-note-editor summary,
+.ticket-email-editor summary,
+.ticket-close-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ticket-serial-editor form,
+.ticket-note-editor form,
+.ticket-email-editor form {
+  margin-top: 0.8rem;
+  max-width: 22rem;
+}
+.ticket-serial-editor label,
+.ticket-note-editor label,
+.ticket-email-editor label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.ticket-serial-model,
+.ticket-serial-status {
+  margin: 0.5rem 0;
+}
+.ticket-note-editor [role="status"]:empty,
+.ticket-note-editor ol:empty,
+.ticket-email-editor [role="status"]:empty,
+.ticket-email-editor ol:empty,
+.ticket-close-editor [role="status"]:empty {
+  display: none;
+}
+[data-ticket-note-body],
+[data-ticket-email-body] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ticket-email-editor input,
+.ticket-email-editor textarea {
+  margin-bottom: 0.75rem;
+}
