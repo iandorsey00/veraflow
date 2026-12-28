@@ -21,6 +21,8 @@ try {
     $destination = Join-Path $PSScriptRoot ".build/$Runtime"
     & dotnet publish apps/windows/Desktop/VeraFlow.Windows.csproj -c Release -r $Runtime --self-contained true -o $destination
     if ($LASTEXITCODE) { throw 'The Windows app publish failed.' }
+    & dotnet publish apps/windows/Bridge/VeraFlow.Bridge.csproj -c Release -r $Runtime --self-contained true -o $destination
+    if ($LASTEXITCODE) { throw "The Windows bridge publish failed." }
 
     if ($Smoke) {
         $fixture = Join-Path $root 'examples/source/profiles/troubleshooting-demo.veraflow'

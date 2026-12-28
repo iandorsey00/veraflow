@@ -9,6 +9,12 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var smoke = e.Args.Length is 2 or 3 && e.Args[0] == "--smoke";
+        if (e.Args.Length==0 && File.Exists(Path.Combine(AppContext.BaseDirectory,"Review","profile.json")))
+        {
+            try { MainWindow=new LinkedReview(); MainWindow.Show(); }
+            catch { MessageBox.Show("Could not open the Review library. Close other Review windows and check the extracted package."); Shutdown(1); }
+            return;
+        }
         void ReportSmokeFailure(Exception error)
         {
             if (e.Args.Length == 3) File.WriteAllText(e.Args[2], error.ToString());

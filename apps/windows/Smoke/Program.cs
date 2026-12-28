@@ -1,6 +1,7 @@
 using System.Text.Json;
 using VeraFlow.Windows.Engine;
 
+LinkedTicketChecks.Run();
 var root = args.Length > 0 ? args[0] : Directory.GetCurrentDirectory();
 string Example(string path) => File.ReadAllText(Path.Combine(root, "examples", "source", path));
 var engine = new FormEngine();
