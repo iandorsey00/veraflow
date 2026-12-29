@@ -51,6 +51,11 @@
     <MenuItem x:Name="AboutMenu" Header="_About VeraFlow…" Click="AboutClick"/>
    </MenuItem>
   </Menu>
+  <TextBlock x:Name="AppCredit" Visibility="Collapsed" DockPanel.Dock="Bottom" Margin="12,6" FontSize="12"
+             TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}">
+   <Run x:Name="AppCreditPrefix"/><Hyperlink NavigateUri="https://github.com/iandorsey00/veraflow" Foreground="{DynamicResource Blue}"
+     RequestNavigate="OpenRepository" ToolTip="GitHub">VeraFlow</Hyperlink><Run x:Name="AppCreditVersion"/>
+  </TextBlock>
   <StatusBar DockPanel.Dock="Bottom">
    <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
   </StatusBar>

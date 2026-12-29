@@ -301,12 +301,39 @@ public partial class MainWindow : Window
     {
         var snapshot = engine.Send(new { action = "open-app-record", app, record, workspace }).Form!;
         ShowForm(snapshot, input.RecordPath, appFiles: input);
+        ShowAppCredit(app, input.AppPath);
     }
 
     private void CreateAppRecord(string appPath, string app, string workspace)
     {
         var snapshot = engine.Send(new { action = "create-app-record", app, workspace }).Form!;
         ShowForm(snapshot, sourcePath: null, appFiles: new(appPath, RecordPath: null));
+        ShowAppCredit(app, appPath);
+    }
+
+    private void ShowAppCredit(string package, string file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file);
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(package);
+            if (json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                json.RootElement.TryGetProperty("experience", out var info) &&
+                info.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                info.TryGetProperty("name", out var title) && title.ValueKind == System.Text.Json.JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(title.GetString()))
+                name = title.GetString();
+        }
+        catch (System.Text.Json.JsonException) { /* Use the filename for nonstandard JSON. */ }
+        var version = typeof(MainWindow).Assembly.GetName().Version!.ToString(3);
+        AppCreditPrefix.Text = name + T(" was built with ", " 使用 ");
+        AppCreditVersion.Text = " " + version + T(".", " 构建。");
+    }
+
+    private void OpenRepository(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        Run(() => Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }));
     }
 
     private void UpdateDesktopImportMenu()
@@ -712,6 +739,7 @@ public partial class MainWindow : Window
         updating = true;
         try
         {
+            AppCredit.Visibility = form?.AppRecord is null ? Visibility.Collapsed : Visibility.Visible;
             Welcome.Visibility = form is null ? Visibility.Visible : Visibility.Collapsed;
             Workspace.Visibility = form is null ? Visibility.Collapsed : Visibility.Visible;
             SaveMenu.IsEnabled = form is { Snippets: false };
@@ -1624,7 +1652,8 @@ public partial class MainWindow : Window
 
         OpenAppRecord(inputs, app, record, selected);
         UpdateLayout();
-        if (form?.AppRecord is not { WorkspaceId: "front-desk" } ||
+        if (AppCredit.Visibility != Visibility.Visible || !AppCreditPrefix.Text.Contains("dispatch") ||
+            form?.AppRecord is not { WorkspaceId: "front-desk" } ||
             form.Outputs.Single().Id != "desk" || AppWorkspace.Text != "Front desk" ||
             Tabs.SelectedItem != ReviewTab || ExportMenu.IsEnabled || DesktopMenu.IsEnabled)
             throw new InvalidOperationException("The App Record did not appear in its selected Review workspace.");
