@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         }
         FilePalette.Apply(Resources);
         Translate();
+        SetupAppMenu();
         UpdateRecentButtons();
         UpdateDesktopImportMenu();
         var importError = ReloadDesktopAppearance(force: true);
@@ -236,7 +237,11 @@ public partial class MainWindow : Window
     private void PickAppRecord()
     {
         var appPath = PickAppPackage();
-        if (appPath is null) return;
+        if (appPath is not null) OpenRecordFor(appPath);
+    }
+
+    private void OpenRecordFor(string appPath)
+    {
         var picker = new OpenFileDialog
         {
             Filter = "JSON (*.json)|*.json",
@@ -256,7 +261,11 @@ public partial class MainWindow : Window
     private void PickNewAppRecord()
     {
         var appPath = PickAppPackage();
-        if (appPath is null) return;
+        if (appPath is not null) NewRecordFor(appPath);
+    }
+
+    private void NewRecordFor(string appPath)
+    {
         var app = Files.Read(appPath, Files.AppInputLimit);
         var workspaces = engine.Send(new { action = "inspect-app-package", app }).AppWorkspaces!;
         var selected = SelectAppWorkspace(workspaces, T("Create Record", "创建记录"));
@@ -1627,6 +1636,20 @@ public partial class MainWindow : Window
         var temp = Directory.CreateTempSubdirectory("veraflow-app-record-smoke-");
         try
         {
+            var originalLibrary = libraryPath;
+            try
+            {
+                libraryPath = Path.Combine(temp.FullName, "apps.json");
+                AddPackage(inputs.AppPath);
+                AddPackage(inputs.AppPath);
+                if (ReadApps() is not [var saved] || saved != inputs.AppPath)
+                    throw new InvalidOperationException("Adding a package twice must keep one shortcut.");
+                RemovePackage(inputs.AppPath);
+                if (ReadApps().Length != 0 || Files.Read(inputs.AppPath, Files.AppInputLimit) != app ||
+                    Files.Read(input, Files.AppInputLimit) != record)
+                    throw new InvalidOperationException("Removing a shortcut changed an App or record.");
+            }
+            finally { libraryPath = originalLibrary; }
             var packages = (TextBox)editors["packages"].Control;
             var rejectedCount = packages.Text == "5" ? "7" : "5";
             packages.Text = rejectedCount;

@@ -2,6 +2,10 @@
 
 The native Windows preview shares VeraFlow’s source language and record engine with the released Desktop app. Open a form directly or use **Open Recent**, then switch among **Review**, **Output**, and **Guided Entry**. The preview uses system light, dark, and contrast themes.
 
+## Manage apps
+
+In **Apps → Add App…**, choose a trusted local App package. VeraFlow checks the package and remembers its location for this Windows account. Keep the file in place. Choose the app in **Apps** to create a record, open one, or **Remove from VeraFlow**. Removing a shortcut leaves the package and saved records on disk.
+
 ## Try the preview
 
 Build this checkout to try App Records. The earlier unsigned x64 preview is available on GitHub. Extract the entire preview ZIP and run **VeraFlow.Windows.exe**. Keep the application files together. An installed copy of VeraFlow Desktop can run alongside the preview. [Build from source](#build-from-source) · [Published v0.1.0 preview](https://github.com/iandorsey00/veraflow/releases/tag/windows-native-v0.1.0)
