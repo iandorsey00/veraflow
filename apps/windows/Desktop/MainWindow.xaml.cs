@@ -703,6 +703,7 @@ public partial class MainWindow : Window
         updating = true;
         try
         {
+            ResetAssistant();
             Welcome.Visibility = form is null ? Visibility.Visible : Visibility.Collapsed;
             Workspace.Visibility = form is null ? Visibility.Collapsed : Visibility.Visible;
             SaveMenu.IsEnabled = form is { Snippets: false };
@@ -793,6 +794,7 @@ public partial class MainWindow : Window
             editors.Add(field.Id, new(control, value, state, verifyButton));
             void InvalidatePreview()
             {
+                if (!updating && assistantId != null) ResetAssistant();
                 if (updating || previewNeedsCommit) return;
                 output = null;
                 previewNeedsCommit = true;
@@ -1370,6 +1372,7 @@ public partial class MainWindow : Window
     }
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        ResetAssistant();
         if (closingConfirmed || smoke) return;
         try { e.Cancel = !CanLeave(); closingConfirmed = !e.Cancel; }
         catch (Exception error) { e.Cancel = true; Feedback(error.Message); }

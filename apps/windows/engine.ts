@@ -1,4 +1,9 @@
 import {
+  Assistant,
+  registration,
+  type Command,
+} from "../../src/assistance/host";
+import {
   applyCollectionResponse,
   closeCollection,
   collectionQuestions,
@@ -90,6 +95,7 @@ type Values = [string, string | null][];
 type LinkedAppRecord = ReturnType<typeof openNativeAppRecord>;
 type CsvContext = { data: CSVRecords; index: number };
 type Request =
+  | Command
   | {
       action: "desktop-library-prepare" | "desktop-library-browse";
       content: string;
@@ -180,6 +186,7 @@ export function createBridge(chinese = false) {
   const words = chinese ? zh : en;
   const message = (key: string) =>
     Object.hasOwn(words, key) ? words[key as keyof typeof en] : key;
+  const assistant = new Assistant(chinese);
   let session: Session | undefined;
   let csv: CsvContext | undefined;
   let appRecord: LinkedAppRecord | undefined;
@@ -243,6 +250,7 @@ export function createBridge(chinese = false) {
       instructions: source.instructions,
       workflow: context.csv ? "csv" : (source.workflow ?? "form"),
       appRecord: context.appRecord?.binding,
+      assistantEnabled: registration(context.appRecord) ? true : undefined,
       snippets: source.snippets,
       readOnly: s.readOnlySource ?? false,
       fields: s.fields.flatMap((field, index) => {
@@ -403,6 +411,32 @@ export function createBridge(chinese = false) {
 
   async function execute(request: Request) {
     switch (request.action) {
+      case "assistant-start":
+      case "assistant-answer":
+      case "assistant-cancel":
+      case "assistant-accept": {
+        const result = assistant.run(request, appRecord);
+        return "changed" in result && result.changed && appRecord
+          ? { changed: true, form: snapshot(appRecord.session) }
+          : result;
+      }
+    }
+    if (
+      [
+        "edit",
+        "apply",
+        "verify",
+        "accept-ticket-model",
+        "open",
+        "create-app-record",
+        "open-app-record",
+        "close",
+        "step",
+        "output",
+      ].includes(request.action)
+    )
+      assistant.cancel();
+    switch (request.action) {
       case "desktop-library-prepare":
         return prepareDesktopLibraryMigration(request.content);
       case "desktop-library-browse":
@@ -426,7 +460,8 @@ export function createBridge(chinese = false) {
       }
       case "inspect-app-package":
         return {
-          appWorkspaces: inspectNativeAppPackage(request.app, digest).workspaces,
+          appWorkspaces: inspectNativeAppPackage(request.app, digest)
+            .workspaces,
         };
       case "inspect-app-record":
         return {
@@ -559,7 +594,10 @@ export function createBridge(chinese = false) {
         const output = selectedSourceOutput(s);
         let parts: ReturnType<typeof prepareSections>;
         try {
-          checkAppActionRequirements(s, appRecord?.requirements.get(s.outputId));
+          checkAppActionRequirements(
+            s,
+            appRecord?.requirements.get(s.outputId),
+          );
           parts = prepareSections(s);
         } catch (error) {
           if (request.action !== "preview-output" || !(error instanceof Error))

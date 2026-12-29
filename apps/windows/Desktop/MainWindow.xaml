@@ -127,7 +127,12 @@
           <RowDefinition x:Name="PreviewRow" Height="0"/>
          </Grid.RowDefinitions>
          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="FieldsPanel" MaxWidth="820" Margin="15,14" HorizontalAlignment="Stretch"/>
+          <StackPanel MaxWidth="820" Margin="15,14">
+           <GroupBox x:Name="AssistantBox" Visibility="Collapsed" Margin="0,0,0,12" Padding="12">
+            <StackPanel x:Name="AssistantItems" AutomationProperties.LiveSetting="Polite"/>
+           </GroupBox>
+           <StackPanel x:Name="FieldsPanel"/>
+          </StackPanel>
          </ScrollViewer>
          <Border x:Name="ReviewPreviewHost" Grid.Column="1" Visibility="Collapsed" BorderThickness="1,0,0,0"
           BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">

@@ -305,6 +305,7 @@ struct FormsView: View {
                         GuidedEntryView(form: form) { model.problem = $0.localizedDescription }
                             .id(form.outputId)
                     } else {
+                        if form.assistantEnabled == true { AssistantPanel(model: model) }
                         VStack(spacing: 0) {
                             ForEach(form.fields) { field in
                                 fieldRow(field)

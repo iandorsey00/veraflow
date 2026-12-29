@@ -1,6 +1,7 @@
 import Foundation
 
 struct FormSnapshot: Decodable {
+    let assistantEnabled: Bool?
     let appRecord: AppRecordBinding?
     let title: String
     let instructions: String?
@@ -159,6 +160,7 @@ struct OutputPreviewToken: Decodable {
 }
 
 struct EngineReply: Decodable {
+    let assistance: AssistanceReview?
     let version: Int
     let form: FormSnapshot?
     let appWorkspaces: [FormChoice]?

@@ -132,3 +132,41 @@ struct FormEngineTests {
         return (engine, source)
     }
 }
+
+extension FormEngineTests {
+    @Test func offlineAssistance() throws {
+        let (engine, _) = try loadFixture("VERAFLOW_MACOS_APP")
+        let file = try #require(ProcessInfo.processInfo.environment["VERAFLOW_MACOS_APP"])
+        let folder = URL(fileURLWithPath: file).deletingLastPathComponent()
+        let app = try String(contentsOf: folder.appendingPathComponent("lamp.app.json"), encoding: .utf8)
+        let record = try String(contentsOf: folder.appendingPathComponent("lamp.record.json"), encoding: .utf8)
+        func open(_ text: String) throws -> FormSnapshot {
+            try #require(engine.request("open-app-record", ["app": app, "workspace": "support", "record": text]).form)
+        }
+        func ask() throws -> AssistanceReview {
+            let args = ["requestId": UUID().uuidString]
+            _ = try engine.request("assistant-start", args)
+            return try #require(engine.request("assistant-answer", args).assistance)
+        }
+        let form = try open(record)
+        #expect(form.assistantEnabled == true)
+        let first = try ask()
+        #expect(first.questions == ["Was another outlet tested?"])
+        #expect(first.evidence.first?.articleId == "lamp-7")
+        _ = try engine.request("assistant-cancel", ["requestId": first.requestId])
+        #expect(throws: FormError.self) { try engine.request("assistant-accept", ["requestId": first.requestId]) }
+        let pending = try ask()
+        _ = try engine.request("edit", ["field": "outlet", "value": "yes"])
+        #expect(throws: FormError.self) { try engine.request("assistant-accept", ["requestId": pending.requestId]) }
+        let next = try ask()
+        #expect(next.questions == ["Did the flicker persist?"])
+        let edit = try #require(next.edit)
+        _ = try engine.request("assistant-accept", ["requestId": next.requestId])
+        let saved = try #require(engine.request("save").content)
+        let copy = try open(saved)
+        #expect(copy.fields.first(where: { $0.id == "notes" })?.value == edit.value)
+        _ = try engine.request("edit", ["field": "model", "value": "Unknown"])
+        let unknown = try ask()
+        #expect(unknown.edit == nil && unknown.evidence.isEmpty)
+    }
+}

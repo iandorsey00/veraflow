@@ -131,3 +131,12 @@
 "The Desktop import changed. Review it again before rolling back." = "桌面版导入已发生变化，请重新确认后再撤销。";
 "The clipboard could not be updated." = "无法更新剪贴板。";
 "Choose a new filename at a location you can write to." = "请选择可写入位置中的新文件名。";
+"Assistant" = "助手";
+"Ask" = "提问";
+"Retry" = "重试";
+"Evidence" = "依据";
+"Before" = "更改前";
+"After" = "更改后";
+"Accept change" = "接受更改";
+"Dismiss" = "忽略";
+"Assistant unavailable. Your fields are unchanged." = "助手不可用。字段未更改。";

@@ -1,0 +1,45 @@
+{
+  "format": "veraflow-app",
+  "version": 1,
+  "id": "example.lamp",
+  "release": "1.0.0",
+  "templates": [
+    {
+      "id": "lamp",
+      "source": "--- veraflow 2\n{\n  title: 'Desk lamp support',\n  workflow: 'form',\n  fields: {\n    model: {type:'text'},\n    symptom: {type:'text'},\n    outlet: {type:'text', optional:true},\n    notes: {type:'textarea', optional:true},\n    contact: {type:'text', optional:true}\n  }\n}\n---\n{{#output summary 'Lamp summary'}}\nModel: {{model}}\nSymptom: {{symptom}}\nAnother outlet tested (yes/no): {{outlet}}\nNotes: {{notes}}\nContact: {{contact}}\n{{/output}}\n"
+    }
+  ],
+  "records": [
+    {
+      "id": "visit",
+      "template": "lamp"
+    }
+  ],
+  "actions": [
+    {
+      "id": "show",
+      "record": "visit",
+      "effect": "local",
+      "kind": "render",
+      "output": "summary"
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "support",
+      "label": "Lamp support",
+      "record": "visit",
+      "actions": [
+        "show"
+      ]
+    },
+    {
+      "id": "archive",
+      "label": "Archive",
+      "record": "visit",
+      "actions": [
+        "show"
+      ]
+    }
+  ]
+}

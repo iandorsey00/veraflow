@@ -585,6 +585,7 @@ function linkAppRecord(
   );
   return {
     session,
+    packageRevision: app.revision,
     ticketProfile: app.experience?.workspaces.find(
       ({ id }) => id === workspace.id,
     )?.ticketProfile,

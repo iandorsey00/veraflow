@@ -479,3 +479,29 @@ Check(Send(new { action = "desktop-library-snippet", content = shelf, id = gateS
     "Use the fictional North Depot gate.", "The snippet needed an open record.");
 Reject(new { action = "save" }, "Copying an imported snippet opened a draft.");
 Console.WriteLine("PASS Desktop template dropdowns, radios, checkboxes, switches, and numbers, exact comparison, email drafts, records, snippets, appearance, and older shelves");
+
+var lampApp = File.ReadAllText(Path.Combine(root, "examples/apps/lamp.app.json"));
+var lampInput = File.ReadAllText(Path.Combine(root, "examples/apps/lamp.record.json"));
+FormSnapshot Lamp(string content) =>
+    Send(new { action = "open-app-record", app = lampApp, record = content, workspace = "support" }).Form!;
+Check(!frontDesk.AssistantEnabled && Lamp(lampInput).AssistantEnabled, "Assistant scope");
+AssistanceReview AskLamp()
+{
+    var requestId = Guid.NewGuid().ToString();
+    Send(new { action = "assistant-start", requestId });
+    return Send(new { action = "assistant-answer", requestId }).Assistance!;
+}
+var initialLamp = AskLamp();
+Check(initialLamp.Questions.Single() == "Was another outlet tested?" && initialLamp.Evidence.Single().ArticleId == "lamp-7", "Lamp evidence");
+Send(new { action = "assistant-cancel", requestId = initialLamp.RequestId });
+Reject(new { action = "assistant-accept", requestId = initialLamp.RequestId }, "Dismissed edit");
+var pendingLamp = AskLamp();
+Send(new { action = "edit", values = Values(("outlet","yes")) });
+Reject(new { action = "assistant-accept", requestId = pendingLamp.RequestId }, "Stale edit");
+var updatedLamp = AskLamp();
+Check(updatedLamp.Questions.Single() == "Did the flicker persist?", "Follow-up");
+Send(new { action = "assistant-accept", requestId = updatedLamp.RequestId });
+Check(FieldValue(Lamp(Send(new { action = "save" }).Content!), "notes") == updatedLamp.Edit!.Value, "Reopen assisted note");
+Send(new { action = "edit", values = Values(("model","Unknown")) });
+Check(AskLamp() is { Edit: null, Evidence.Length: 0 }, "Missing evidence");
+Console.WriteLine("PASS offline assistance");

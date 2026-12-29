@@ -1,0 +1,9 @@
+{
+  "format": "veraflow-app-record",
+  "version": 1,
+  "id": "12aabf84-296d-4c12-8422-5f006f555ce4",
+  "app": "example.lamp",
+  "appRevision": "cb247f3d758e0cd698d4b8be356f1c84b1b479fea0304ec4630b748cb6590247",
+  "definition": "visit",
+  "form": "--- veraflow 2\n{\n  \"title\": \"Desk lamp support\",\n  \"workflow\": \"form\",\n  \"fields\": {\n    \"model\": {\n      \"type\": \"text\"\n    },\n    \"symptom\": {\n      \"type\": \"text\"\n    },\n    \"outlet\": {\n      \"type\": \"text\",\n      \"optional\": true\n    },\n    \"notes\": {\n      \"type\": \"textarea\",\n      \"optional\": true\n    },\n    \"contact\": {\n      \"type\": \"text\",\n      \"optional\": true\n    }\n  },\n  \"responses\": {\n    \"model\": \"Lumen 7\",\n    \"symptom\": \"Lamp flickers\",\n    \"contact\": \"Fictional operator\"\n  },\n  \"recordState\": {\n    \"version\": 1,\n    \"history\": {\n      \"model\": {\n        \"origin\": {\n          \"source\": \"json\"\n        }\n      },\n      \"symptom\": {\n        \"origin\": {\n          \"source\": \"json\"\n        }\n      },\n      \"contact\": {\n        \"origin\": {\n          \"source\": \"json\"\n        }\n      }\n    }\n  }\n}\n---\n{{#output summary 'Lamp summary'}}\nModel: {{model}}\nSymptom: {{symptom}}\nAnother outlet tested (yes/no): {{outlet}}\nNotes: {{notes}}\nContact: {{contact}}\n{{/output}}\n"
+}

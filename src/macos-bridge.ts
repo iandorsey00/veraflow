@@ -1,3 +1,4 @@
+import { Assistant, registration, type Command } from "./assistance/host";
 import { defaultPreferences, type Session } from "./core/model";
 import { checkAppActionRequirements } from "./core/app-package";
 import { emailDraftText } from "./core/email-draft";
@@ -54,6 +55,7 @@ import { en } from "./locales/en";
 import { zh } from "./locales/zh-CN";
 
 type Request =
+  | Command
   | {
       action: "desktop-library-prepare" | "desktop-library-browse";
       content: string;
@@ -154,6 +156,7 @@ function snapshot(s: Session, appRecord?: AppRecordContext) {
   const requirements = output && appRecord?.requirements.get(output.id);
   return {
     appRecord: appRecord?.binding,
+    assistantEnabled: registration(appRecord) ? true : undefined,
     title: s.template.name,
     instructions: source.instructions,
     fields: s.fields.flatMap((field, index) => {
@@ -247,6 +250,7 @@ export function createBridge(
   makeAppRecordId?: () => string,
 ) {
   const strings = chinese ? zh : en;
+  const assistant = new Assistant(chinese);
   let session: Session | undefined;
   let appRecord: AppRecordContext | undefined;
 
@@ -310,6 +314,32 @@ export function createBridge(
   }
 
   function execute(request: Request) {
+    switch (request.action) {
+      case "assistant-start":
+      case "assistant-answer":
+      case "assistant-cancel":
+      case "assistant-accept": {
+        const result = assistant.run(request, appRecord);
+        return "changed" in result && result.changed && appRecord
+          ? { changed: true, form: snapshot(appRecord.session, appRecord) }
+          : result;
+      }
+    }
+    if (
+      [
+        "edit",
+        "apply",
+        "verify",
+        "accept-ticket-model",
+        "open",
+        "create-app-record",
+        "open-app-record",
+        "close",
+        "step",
+        "output",
+      ].includes(request.action)
+    )
+      assistant.cancel();
     if (request.action === "desktop-library-prepare")
       return prepareDesktopLibraryMigration(request.content, cloneJSON);
     if (request.action === "desktop-library-browse")

@@ -45,6 +45,11 @@ final class FormModel: ObservableObject {
     private static let recentLimit = 12
     private static let themeKey = "nativeTheme"
     private static let hideLivePreviewKey = "nativeHideLivePreview"
+    @Published private(set) var assistance: AssistanceReview?
+    @Published private(set) var asking = false
+    @Published private(set) var assistantFailed = false
+    private var assistantID: String?
+    private var assistantTask: Task<Void, Never>?
     private var engine: FormEngine?
     private var outputPreviewVisible = false
 
@@ -276,6 +281,7 @@ final class FormModel: ObservableObject {
 
     func closeForm() {
         guard resolveEdits() else { return }
+        cancelAssistance()
         if engine != nil { _ = try? request("close") }
         engine = nil
         form = nil
@@ -407,7 +413,54 @@ final class FormModel: ObservableObject {
         commitDraft(field.id)
     }
 
+    func cancelAssistance() {
+        guard assistantID != nil || assistantFailed else { return }
+        assistantTask?.cancel()
+        assistantTask = nil
+        if let id = assistantID { _ = try? engine?.request("assistant-cancel", ["requestId": id]) }
+        assistantID = nil
+        asking = false
+        assistance = nil
+        assistantFailed = false
+    }
+
+    func askAssistant() {
+        cancelAssistance()
+        guard commitDrafts(), form?.assistantEnabled == true else { return }
+        let id = UUID().uuidString
+        do {
+            _ = try request("assistant-start", ["requestId": id])
+            assistantID = id
+            asking = true
+            assistantTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard let self, !Task.isCancelled, self.assistantID == id else { return }
+                self.asking = false
+                guard let result = try? self.request("assistant-answer", ["requestId": id]).assistance,
+                      result.requestId == id else {
+                    self.assistantFailed = true
+                    return
+                }
+                self.assistance = result
+            }
+        } catch { assistantFailed = true }
+    }
+
+    func acceptAssistance(_ id: String) {
+        guard assistantID == id, assistance?.edit != nil, drafts.isEmpty else { return }
+        do {
+            let reply = try request("assistant-accept", ["requestId": id])
+            try update(reply)
+            dirty = dirty || reply.changed == true
+            if outputPreviewVisible { refreshOutputPreview() }
+        } catch {
+            cancelAssistance()
+            assistantFailed = true
+        }
+    }
+
     func draftValue(_ value: String, for field: FormField) {
+        cancelAssistance()
         if drafts.keys.contains(where: { $0 != field.id }), !commitDrafts() { return }
         guard let current = form?.fields.first(where: { $0.id == field.id }) else { return }
         drafts[field.id] = value == (current.value ?? "") ? nil : FieldDraft(text: value)
@@ -517,6 +570,7 @@ final class FormModel: ObservableObject {
 
     private func update(_ reply: EngineReply) throws {
         guard let snapshot = reply.form else { throw FormError.invalidReply }
+        cancelAssistance()
         if reply.changed != false { preparedOutput = nil }
         form = snapshot
     }

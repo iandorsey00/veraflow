@@ -88,7 +88,7 @@ public sealed record GuidedItem(
 public sealed record FormSnapshot(
     string Title, string? Instructions, string Workflow, bool Snippets, bool ReadOnly,
     Field[] Fields, Choice[] Outputs, string? OutputId, string? OutputInstructions,
-    GuidedItem[] Items, FormStep? Step, CsvPosition? Csv, AppRecordBinding? AppRecord);
+    GuidedItem[] Items, FormStep? Step, CsvPosition? Csv, AppRecordBinding? AppRecord, bool AssistantEnabled = false);
 public sealed record SourceInfo(string? Title, string? Workflow, string? Csv, string? Append);
 public sealed record OutputFile(string Text, string Filename);
 public sealed record OutputSection(string Id, string Label, string Text);
@@ -117,4 +117,9 @@ public sealed record EngineReply(
     PreparedOutput? Output, string? Content, string? Filename, Profile? Profile, SourcePreview? Preview,
     Candidate[]? Candidates, AppendPlan? Append, string[]? Required,
     CollectionQuestion[]? Questions, CollectionChange[]? CollectionChanges, CollectionRequest[]? CollectionRequests,
-    OutputFile? CollectionFile, OutputPreview? OutputPreview, Choice[]? AppWorkspaces, DesktopLibraryMigration? Migration);
+    OutputFile? CollectionFile, OutputPreview? OutputPreview, Choice[]? AppWorkspaces, DesktopLibraryMigration? Migration, AssistanceReview? Assistance = null);
+
+public sealed record AssistanceSource(string ArticleId, string Language, string Title, string Revision, string? Section, string Excerpt);
+public sealed record AssistanceEdit(string Field, string Before, string Value);
+public sealed record AssistanceReview(string RequestId, string Answer, string[] Questions, string[] Suggestions,
+    AssistanceSource[] Evidence, AssistanceEdit? Edit);
