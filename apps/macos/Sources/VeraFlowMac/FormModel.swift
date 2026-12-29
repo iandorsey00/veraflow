@@ -49,7 +49,7 @@ final class FormModel: ObservableObject {
     @Published private(set) var asking = false
     @Published private(set) var assistantFailed = false
     private var assistantID: String?
-    private var assistantTask: Task<Void, Never>?
+    private(set) var assistantTask: Task<Void, Never>?
     private var engine: FormEngine?
     private var outputPreviewVisible = false
 

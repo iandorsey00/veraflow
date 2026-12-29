@@ -1,5 +1,7 @@
 # VeraFlow for Windows
 
+See [Offline Assistance](../../docs/assistance.md) for the fictional lamp App Record demo.
+
 The native Windows preview shares VeraFlow’s source language and record engine with the released Desktop app. Open a form directly or use **Open Recent**, then switch among **Review**, **Output**, and **Guided Entry**. The preview uses system light, dark, and contrast themes.
 
 ## Try the preview

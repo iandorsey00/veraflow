@@ -1,5 +1,7 @@
 # VeraFlow Swift for macOS
 
+See [Offline Assistance](../../docs/assistance.md) for the fictional lamp App Record demo.
+
 ## Managed Apps
 
 Choose **Open App Package…** once to add a managed App to the launcher. Opening its tile shows the package's Home Workspace. Start or open a Record from the App, and move between its Workspaces with the same Record. Edits and unfinished drafts are saved in VeraFlow's private preview storage. On relaunch, the last App opens at Home and its records are available under Recent records and the configured Workspace lists.

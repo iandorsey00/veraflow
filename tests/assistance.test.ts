@@ -198,3 +198,22 @@ for (const platform of ["Windows", "macOS"])
       assert.equal(fetch.mock.callCount(), 0);
     },
   );
+
+test("bilingual guide resolution and exact package revision opt-in", () => {
+  const context = openNativeAppRecord(app, record, "support", digest);
+  const host = new Assistant(true);
+  host.run({ action: "assistant-start", requestId: id }, context);
+  const result = host.run(
+    { action: "assistant-answer", requestId: id },
+    context,
+  );
+  assert.ok("assistance" in result && result.assistance);
+  assert.equal(result.assistance.evidence[0].language, "zh-CN");
+  assert.match(result.assistance.questions[0], /插座/);
+  assert.throws(() =>
+    host.run(
+      { action: "assistant-start", requestId: randomUUID() },
+      { ...context, packageRevision: "0".repeat(64) },
+    ),
+  );
+});

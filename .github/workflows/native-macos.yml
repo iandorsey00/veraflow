@@ -52,7 +52,13 @@ jobs:
       - name: Rehearse managed App and existing native workflows
         run: |
           xcodebuild -version
-          ./apps/macos/test.sh
+          set -o pipefail
+          ./apps/macos/test.sh 2>&1 | tee "$RUNNER_TEMP/native-tests.log" || {
+            grep -Eo '[[:alnum:]_]+[.]swift:[0-9]+(:[0-9]+)?' "$RUNNER_TEMP/native-tests.log" | sort -u | head -20 | while read -r location; do
+              echo "::error::Check native test diagnostics at $location"
+            done
+            exit 1
+          }
       - name: Build and verify the managed App preview
         run: |
           ./apps/macos/build.sh
@@ -86,7 +92,13 @@ jobs:
           export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
           export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
-          ./apps/macos/test.sh
+          set -o pipefail
+          ./apps/macos/test.sh 2>&1 | tee "$RUNNER_TEMP/native-tests.log" || {
+            grep -Eo '[[:alnum:]_]+[.]swift:[0-9]+(:[0-9]+)?' "$RUNNER_TEMP/native-tests.log" | sort -u | head -20 | while read -r location; do
+              echo "::error::Check native test diagnostics at $location"
+            done
+            exit 1
+          }
           node scripts/native-dispatch-acceptance.mjs check "$VERAFLOW_DISPATCH_INPUT" "$VERAFLOW_DISPATCH_OUTPUT"
       - name: Build the hosted acceptance app
         run: |
@@ -128,7 +140,13 @@ jobs:
           export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
           export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
-          ./apps/macos/test.sh
+          set -o pipefail
+          ./apps/macos/test.sh 2>&1 | tee "$RUNNER_TEMP/native-tests.log" || {
+            grep -Eo '[[:alnum:]_]+[.]swift:[0-9]+(:[0-9]+)?' "$RUNNER_TEMP/native-tests.log" | sort -u | head -20 | while read -r location; do
+              echo "::error::Check native test diagnostics at $location"
+            done
+            exit 1
+          }
           node scripts/native-dispatch-acceptance.mjs check "$VERAFLOW_DISPATCH_INPUT" "$VERAFLOW_DISPATCH_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
         if: github.ref_name == 'codex/managed-native-chrome'

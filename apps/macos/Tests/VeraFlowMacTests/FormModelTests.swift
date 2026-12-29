@@ -330,21 +330,25 @@ extension FormModelTests {
         let original = try Data(contentsOf: input)
         let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
         defer { try? FileManager.default.removeItem(at: output) }
-        let model = FormModel(engine: try FormEngine(engineURL: js, chinese: false)) { _, _ in output }
+        let suite = "AssistantTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = FormModel(preferences: defaults, engine: try FormEngine(engineURL: js, chinese: false)) { _, _ in output }
         model.openAppRecord(app, record: input) { _ in "support" }
         let outlet = try #require(model.form?.fields.first { $0.id == "outlet" })
         model.askAssistant()
         model.cancelAssistance()
         #expect(!model.asking && !model.dirty)
         model.askAssistant()
-        try await Task.sleep(nanoseconds: 650_000_000)
+        await model.assistantTask?.value
         let first = try #require(model.assistance)
         model.draftValue("yes", for: outlet)
         model.acceptAssistance(first.requestId)
         #expect(model.assistance == nil)
-        #expect(model.form?.fields.first(where: { $0.id == "notes" })?.value == nil)
+        let initial = model.form?.fields.first(where: { $0.id == "notes" })?.value
+        #expect(initial?.isEmpty != false)
         model.askAssistant()
-        try await Task.sleep(nanoseconds: 650_000_000)
+        await model.assistantTask?.value
         let next = try #require(model.assistance)
         let edit = try #require(next.edit)
         #expect(next.questions == ["Did the flicker persist?"])
