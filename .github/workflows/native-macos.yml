@@ -12,6 +12,8 @@ on:
       - "src/cli*.ts"
       - "src/macos-bridge.ts"
       - "src/core/**"
+      - "src/assistance/**"
+      - "tests/assistance.test.ts"
       - "src/locales/**"
       - "src-tauri/icons/icon.icns"
       - "examples/apps/**"
@@ -80,7 +82,7 @@ jobs:
       - name: Check native Dispatch and Desktop library migration
         run: |
           xcodebuild -version
-          node --import tsx --test tests/desktop-library-migration.test.ts
+          node --import tsx --test tests/desktop-library-migration.test.ts tests/assistance.test.ts
           export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
           export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"
@@ -122,7 +124,7 @@ jobs:
       - run: npm ci
       - name: Check the shared bridge and JavaScriptCore
         run: |
-          node --import tsx --test tests/macos-bridge.test.ts tests/native-app-record.test.ts tests/desktop-library-migration.test.ts tests/existing-ticket-readback.test.ts
+          node --import tsx --test tests/macos-bridge.test.ts tests/native-app-record.test.ts tests/desktop-library-migration.test.ts tests/existing-ticket-readback.test.ts tests/assistance.test.ts
           export VERAFLOW_DISPATCH_INPUT="$RUNNER_TEMP/dispatch-cli.record.json"
           export VERAFLOW_DISPATCH_OUTPUT="$RUNNER_TEMP/dispatch-mac.record.json"
           node scripts/native-dispatch-acceptance.mjs seed "$VERAFLOW_DISPATCH_INPUT"

@@ -57,7 +57,7 @@ export class Assistant {
       !host ||
       !record ||
       typeof requestId !== "string" ||
-      !/^[a-f0-9-]{36}$/i.test(requestId)
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)
     )
       throw Error("invalidSource");
     if (action === "assistant-start") {

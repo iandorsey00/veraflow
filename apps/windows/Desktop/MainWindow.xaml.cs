@@ -1697,6 +1697,7 @@ public partial class MainWindow : Window
             CopyOutputButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             if (form?.AppRecord?.RecordId != createdId || smokeClipboard != "Expect 3 packages for Fictional Dispatch.")
                 throw new InvalidOperationException("The new App Record lost its ID or workspace output after reopening.");
+            SmokeAssistant(examples, temp.FullName);
         }
         finally
         {

@@ -20,7 +20,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: npm ci
-      - run: node --import tsx --test tests/native-app-record.test.ts tests/desktop-library-migration.test.ts
+      - run: node --import tsx --test tests/native-app-record.test.ts tests/desktop-library-migration.test.ts tests/assistance.test.ts
       - name: Build and run the native Windows preview
         shell: pwsh
         run: |

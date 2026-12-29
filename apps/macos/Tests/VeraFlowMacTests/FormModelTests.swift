@@ -319,3 +319,41 @@ struct FormModelTests {
         #expect(clipboard.string(forType: .string)?.contains("Casey 林") == true)
     }
 }
+
+extension FormModelTests {
+    @Test func assistedReviewUsesDraftsAndSavesOnlyOnRequest() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let js = URL(fileURLWithPath: try #require(env["VERAFLOW_MACOS_ENGINE"]))
+        let folder = URL(fileURLWithPath: try #require(env["VERAFLOW_MACOS_APP"])).deletingLastPathComponent()
+        let app = folder.appendingPathComponent("lamp.app.json")
+        let input = folder.appendingPathComponent("lamp.record.json")
+        let original = try Data(contentsOf: input)
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: output) }
+        let model = FormModel(engine: try FormEngine(engineURL: js, chinese: false)) { _, _ in output }
+        model.openAppRecord(app, record: input) { _ in "support" }
+        let outlet = try #require(model.form?.fields.first { $0.id == "outlet" })
+        model.askAssistant()
+        model.cancelAssistance()
+        #expect(!model.asking && !model.dirty)
+        model.askAssistant()
+        try await Task.sleep(nanoseconds: 650_000_000)
+        let first = try #require(model.assistance)
+        model.draftValue("yes", for: outlet)
+        model.acceptAssistance(first.requestId)
+        #expect(model.assistance == nil)
+        #expect(model.form?.fields.first(where: { $0.id == "notes" })?.value == nil)
+        model.askAssistant()
+        try await Task.sleep(nanoseconds: 650_000_000)
+        let next = try #require(model.assistance)
+        let edit = try #require(next.edit)
+        #expect(next.questions == ["Did the flicker persist?"])
+        model.acceptAssistance(next.requestId)
+        #expect(model.dirty && !FileManager.default.fileExists(atPath: output.path))
+        try #require(model.saveCopy())
+        model.openAppRecord(app, record: output) { _ in "support" }
+        #expect(model.form?.fields.first(where: { $0.id == "notes" })?.value == edit.value)
+        let unchanged = try Data(contentsOf: input)
+        #expect(original == unchanged)
+    }
+}
